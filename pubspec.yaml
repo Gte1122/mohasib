@@ -1,0 +1,30 @@
+name: mohasib
+description: "المحاسب المالي - clean-room rebuild of a POS / accounting app (sales, purchases, stock, clients, suppliers, cash boxes, reports)."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.19.0
+  sqflite: ^2.3.3
+  path: ^1.9.0
+  shared_preferences: ^2.2.3
+  pdf: ^3.11.0
+  printing: ^5.13.0
+  share_plus: ^9.0.0
+  file_picker: ^8.0.0
+  path_provider: ^2.1.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

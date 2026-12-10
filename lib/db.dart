@@ -1,0 +1,89 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+/// SQLite layer. Table/column names follow the schema recovered from the
+/// original app's compiled code so the data model stays familiar.
+class Db {
+  static Database? _db;
+
+  static Future<String> filePath() async =>
+      p.join(await getDatabasesPath(), 'mohasib.db');
+
+  static Future<Database> get() async =>
+      _db ??= await openDatabase(await filePath(), version: 1, onCreate: _create);
+
+  static Future<void> close() async {
+    await _db?.close();
+    _db = null;
+  }
+
+  static const _invoiceCols = '''
+    _id INTEGER PRIMARY KEY AUTOINCREMENT,
+    boxId INTEGER, tax REAL, cashier TEXT, notes TEXT, isArchived BOOLEAN,
+    isIncTax BOOLEAN, invoiceNum INTEGER, client_id INTEGER,
+    type BOOLEAN NOT NULL, returnedinvoice BOOLEAN NOT NULL,
+    prepayment REAL NOT NULL, total REAL NOT NULL, profit REAL,
+    time TEXT NOT NULL, name TEXT, currency TEXT, cliTaxNum TEXT,
+    payMeth INTEGER, discounttype INTEGER, discount REAL''';
+
+  static const _transCols = '''
+    _id INTEGER PRIMARY KEY AUTOINCREMENT,
+    prodBarcode TEXT, storageName TEXT, unitName TEXT,
+    returnedinvoice BOOLEAN NOT NULL, isArchived BOOLEAN,
+    brandname TEXT NOT NULL, quantity REAL NOT NULL, price REAL NOT NULL,
+    profit REAL, total REAL NOT NULL, time TEXT, tax REAL, taxPrecen REAL,
+    batchNum TEXT, invoice_id INTEGER, product_id INTEGER''';
+
+  static Future<void> _create(Database d, int v) async {
+    final stmts = <String>[
+      'CREATE TABLE moneyboxes (_id INTEGER PRIMARY KEY AUTOINCREMENT, currency TEXT, name TEXT, total REAL)',
+      '''CREATE TABLE moneybox (_id INTEGER PRIMARY KEY AUTOINCREMENT, process TEXT,
+         money REAL NOT NULL, moneyafter REAL NOT NULL, time TEXT, isArchived BOOLEAN,
+         payMethod INTEGER, notes TEXT, boxId INTEGER)''',
+      'CREATE TABLE product_category (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, time TEXT NOT NULL)',
+      'CREATE TABLE product_storage (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, time TEXT NOT NULL)',
+      'CREATE TABLE product_units (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, time TEXT NOT NULL)',
+      '''CREATE TABLE products (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+         notes TEXT, category TEXT, storageN TEXT, currency TEXT, barcode TEXT,
+         buyprice REAL NOT NULL, price REAL NOT NULL, price_1 REAL NOT NULL, price_2 REAL NOT NULL,
+         price_3 REAL NOT NULL, quantity REAL NOT NULL, unit TEXT, minQty REAL,
+         taxValue REAL, isServProd BOOLEAN, time TEXT NOT NULL, expairy TEXT)''',
+      '''CREATE TABLE product_traffic (_id INTEGER PRIMARY KEY AUTOINCREMENT, isArchived BOOLEAN,
+         isIn BOOLEAN, prodId INTEGER, accountName TEXT, invoiceNum INTEGER, time TEXT,
+         process TEXT, price REAL, tax REAL, quantity REAL, prodUnit TEXT, total REAL, storageName TEXT)''',
+      '''CREATE TABLE clients (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+         address TEXT, phone TEXT, notes TEXT, totalremainOne REAL, money_limitOne REAL,
+         cliTaxNum TEXT, lastTransaction TEXT, isArchived BOOLEAN, time TEXT NOT NULL)''',
+      '''CREATE TABLE suppliers (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+         address TEXT, phone TEXT, notes TEXT, totalremainOne REAL,
+         suppTaxNum TEXT, lastTransaction TEXT, isArchived BOOLEAN, time TEXT NOT NULL)''',
+      '''CREATE TABLE clientstrans (_id INTEGER PRIMARY KEY AUTOINCREMENT, process TEXT NOT NULL,
+         forHim REAL, onHim REAL, time TEXT NOT NULL, billnum INTEGER, totalOnHim REAL,
+         client_id INTEGER, inv_id INTEGER, boxId INTEGER, notes TEXT, isArchived BOOLEAN, currency TEXT)''',
+      '''CREATE TABLE suppliertrans (_id INTEGER PRIMARY KEY AUTOINCREMENT, process TEXT NOT NULL,
+         forHim REAL, onHim REAL, time TEXT NOT NULL, billnum INTEGER, totalForHim REAL,
+         supplier_id INTEGER, inv_id INTEGER, boxId INTEGER, notes TEXT, isArchived BOOLEAN, currency TEXT)''',
+      'CREATE TABLE saleinvoices ($_invoiceCols)',
+      'CREATE TABLE buyinvoices ($_invoiceCols)',
+      'CREATE TABLE saleinvoicestrans ($_transCols)',
+      'CREATE TABLE buyinvoicestrans ($_transCols)',
+      '''CREATE TABLE expenses (_id INTEGER PRIMARY KEY AUTOINCREMENT, money REAL NOT NULL,
+         time TEXT NOT NULL, isArchived BOOLEAN, boxId INTEGER, notes TEXT NOT NULL)''',
+      '''CREATE TABLE employee (_id INTEGER PRIMARY KEY AUTOINCREMENT, isEmp BOOLEAN, name TEXT,
+         notes TEXT, phone TEXT, currency TEXT, salary REAL)''',
+      '''CREATE TABLE employeeTrans (_id INTEGER PRIMARY KEY AUTOINCREMENT, boxId INTEGER, money REAL,
+         notes TEXT, isArchived BOOLEAN, time TEXT NOT NULL, isAbsent BOOLEAN NOT NULL, employeeId INTEGER)''',
+      '''CREATE TABLE purchase_orders (_id INTEGER PRIMARY KEY AUTOINCREMENT, productName TEXT NOT NULL,
+         notes TEXT, quantity TEXT, clientName TEXT, time TEXT NOT NULL)''',
+    ];
+    for (final s in stmts) {
+      await d.execute(s);
+    }
+    final now = DateTime.now().toIso8601String();
+    await d.insert('moneyboxes', {'name': 'الصندوق الرئيسي', 'currency': '', 'total': 0});
+    await d.insert('product_storage', {'name': 'المخزن الرئيسي', 'time': now});
+    for (final u in ['قطعة', 'كرتون', 'كيلو', 'متر']) {
+      await d.insert('product_units', {'name': u, 'time': now});
+    }
+  }
+}

@@ -1,0 +1,252 @@
+import 'package:sqflite/sqflite.dart';
+import 'db.dart';
+
+enum Kind { sale, buy }
+
+extension KindX on Kind {
+  String get invTable => this == Kind.sale ? 'saleinvoices' : 'buyinvoices';
+  String get transTable => this == Kind.sale ? 'saleinvoicestrans' : 'buyinvoicestrans';
+  String get partyTable => this == Kind.sale ? 'clients' : 'suppliers';
+  String get ledgerTable => this == Kind.sale ? 'clientstrans' : 'suppliertrans';
+  String get partyFk => this == Kind.sale ? 'client_id' : 'supplier_id';
+  String get partyLabel => this == Kind.sale ? 'العميل' : 'المورد';
+  String get title => this == Kind.sale ? 'المبيعات' : 'المشتريات';
+}
+
+class Line {
+  int? productId;
+  String name;
+  double qty;
+  double price;
+  double cost;
+  String unit;
+  String? barcode;
+  Line({this.productId, required this.name, this.qty = 1, required this.price, this.cost = 0, this.unit = '', this.barcode});
+  double get total => qty * price;
+}
+
+class InvoiceTotals {
+  final double sub, discount, tax, total;
+  InvoiceTotals(this.sub, this.discount, this.tax, this.total);
+  factory InvoiceTotals.of(List<Line> lines, double discount, double taxPercent) {
+    final sub = lines.fold<double>(0, (a, l) => a + l.total);
+    final taxable = (sub - discount).clamp(0, double.infinity).toDouble();
+    final tax = taxable * taxPercent / 100;
+    return InvoiceTotals(sub, discount, tax, taxable + tax);
+  }
+}
+
+String nowIso() => DateTime.now().toIso8601String();
+
+class Svc {
+  // ---------- cash boxes ----------
+  /// Adds a signed [amount] to a box and writes a ledger row.
+  static Future<void> _box(DatabaseExecutor t, int boxId, double amount, String process, String? notes) async {
+    final r = await t.query('moneyboxes', where: '_id = ?', whereArgs: [boxId]);
+    final cur = r.isEmpty ? 0.0 : (r.first['total'] as num?)?.toDouble() ?? 0;
+    final after = cur + amount;
+    await t.update('moneyboxes', {'total': after}, where: '_id = ?', whereArgs: [boxId]);
+    await t.insert('moneybox', {
+      'process': process, 'money': amount, 'moneyafter': after,
+      'time': nowIso(), 'isArchived': 0, 'notes': notes, 'boxId': boxId,
+    });
+  }
+
+  static Future<void> transferBetweenBoxes(int from, int to, double amount, {double rate = 1, String? notes}) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      await _box(t, from, -amount, 'تحويل إلى صندوق آخر', notes);
+      await _box(t, to, amount * rate, 'تحويل من صندوق آخر', notes);
+    });
+  }
+
+  // ---------- parties (clients / suppliers) ----------
+  /// [delta] > 0 increases what the party owes us (client) / what we owe (supplier).
+  static Future<void> _party(DatabaseExecutor t, Kind k, int id, double delta, String process,
+      {int? billNum, int? invId, int? boxId, String? notes}) async {
+    final r = await t.query(k.partyTable, where: '_id = ?', whereArgs: [id]);
+    if (r.isEmpty) return;
+    final after = ((r.first['totalremainOne'] as num?)?.toDouble() ?? 0) + delta;
+    await t.update(k.partyTable, {'totalremainOne': after, 'lastTransaction': nowIso()},
+        where: '_id = ?', whereArgs: [id]);
+    final up = delta > 0 ? delta : 0.0, down = delta < 0 ? -delta : 0.0;
+    final totalKey = k == Kind.sale ? 'totalOnHim' : 'totalForHim';
+    await t.insert(k.ledgerTable, {
+      'process': process,
+      // clients: onHim = he owes more, forHim = he paid. suppliers: forHim = we owe more, onHim = we paid.
+      'onHim': k == Kind.sale ? up : down,
+      'forHim': k == Kind.sale ? down : up,
+      totalKey: after,
+      'time': nowIso(), 'billnum': billNum, 'inv_id': invId, 'boxId': boxId, 'notes': notes,
+      k.partyFk: id, 'isArchived': 0,
+    });
+  }
+
+  /// سند قبض (from client) / سند صرف (to supplier).
+  static Future<void> settle(Kind k, int partyId, double amount, int boxId, {String? notes}) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final receipt = k == Kind.sale;
+      await _party(t, k, partyId, -amount, receipt ? 'سند قبض' : 'سند صرف', boxId: boxId, notes: notes);
+      await _box(t, boxId, receipt ? amount : -amount, receipt ? 'سند قبض' : 'سند صرف', notes);
+    });
+  }
+
+  // ---------- invoices ----------
+  static Future<int> saveInvoice({
+    required Kind kind,
+    required bool isReturn,
+    int? partyId,
+    String? partyName,
+    required List<Line> lines,
+    double discount = 0,
+    double taxPercent = 0,
+    required double paid,
+    required int boxId,
+    String? notes,
+    String cashier = '',
+    int payMeth = 0,
+  }) async {
+    if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
+    final tot = InvoiceTotals.of(lines, discount, taxPercent);
+    if (paid > tot.total + 0.0001) paid = tot.total;
+    if (partyId == null && paid < tot.total - 0.0001) {
+      throw 'اختر ${kind.partyLabel} للعمليات الآجلة';
+    }
+    final d = await Db.get();
+    return d.transaction((t) async {
+      final sale = kind == Kind.sale;
+      final sign = isReturn ? -1 : 1;
+      final stockUp = sale == isReturn; // sale-return or buy -> stock increases
+      final time = nowIso();
+
+      // stock check for outgoing goods
+      if (!stockUp) {
+        for (final l in lines.where((l) => l.productId != null)) {
+          final r = await t.query('products', where: '_id = ?', whereArgs: [l.productId]);
+          if (r.isNotEmpty && (r.first['isServProd'] ?? 0) != 1) {
+            final have = (r.first['quantity'] as num).toDouble();
+            if (have < l.qty) throw 'الكمية بالمخزن لا تكفي: ${l.name} (المتوفر ${_n(have)})';
+          }
+        }
+      }
+
+      final c = await t.rawQuery('SELECT COALESCE(MAX(invoiceNum),0)+1 AS n FROM ${kind.invTable}');
+      final invNum = (c.first['n'] as num).toInt();
+      final profit = sale
+          ? lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty) - discount
+          : 0.0;
+
+      final invId = await t.insert(kind.invTable, {
+        'boxId': boxId, 'tax': tot.tax, 'cashier': cashier, 'notes': notes, 'isArchived': 0,
+        'isIncTax': 0, 'invoiceNum': invNum, 'client_id': partyId,
+        'type': paid >= tot.total - 0.0001 ? 1 : 0,
+        'returnedinvoice': isReturn ? 1 : 0, 'prepayment': paid, 'total': tot.total,
+        'profit': profit, 'time': time, 'name': partyName, 'payMeth': payMeth,
+        'discounttype': 0, 'discount': discount,
+      });
+
+      for (final l in lines) {
+        await t.insert(kind.transTable, {
+          'prodBarcode': l.barcode, 'unitName': l.unit, 'returnedinvoice': isReturn ? 1 : 0,
+          'isArchived': 0, 'brandname': l.name, 'quantity': l.qty, 'price': l.price,
+          'profit': sale ? (l.price - l.cost) * l.qty : 0, 'total': l.total, 'time': time,
+          'invoice_id': invId, 'product_id': l.productId,
+        });
+        if (l.productId != null) {
+          final r = await t.query('products', where: '_id = ?', whereArgs: [l.productId]);
+          if (r.isNotEmpty) {
+            final serv = (r.first['isServProd'] ?? 0) == 1;
+            final q = (r.first['quantity'] as num).toDouble();
+            final upd = <String, Object?>{};
+            if (!serv) upd['quantity'] = stockUp ? q + l.qty : q - l.qty;
+            if (!sale && !isReturn) upd['buyprice'] = l.price; // last purchase cost
+            if (upd.isNotEmpty) {
+              await t.update('products', upd, where: '_id = ?', whereArgs: [l.productId]);
+            }
+            await t.insert('product_traffic', {
+              'isArchived': 0, 'isIn': stockUp ? 1 : 0, 'prodId': l.productId,
+              'accountName': partyName ?? '', 'invoiceNum': invNum, 'time': time,
+              'process': '${isReturn ? 'مردود ' : ''}${kind.title}', 'price': l.price,
+              'quantity': l.qty, 'prodUnit': l.unit, 'total': l.total,
+              'storageName': r.first['storageN'],
+            });
+          }
+        }
+      }
+
+      final label = '${isReturn ? 'مردود ' : 'فاتورة '}${kind.title}';
+      if (partyId != null) {
+        await _party(t, kind, partyId, (tot.total - paid) * sign, label, billNum: invNum, invId: invId, boxId: boxId);
+      }
+      if (paid > 0) {
+        final cashIn = sale != isReturn;
+        await _box(t, boxId, cashIn ? paid : -paid, '$label رقم $invNum', notes);
+      }
+      return invId;
+    });
+  }
+
+  // ---------- expenses & employees ----------
+  static Future<void> addExpense(double amount, String notes, int boxId) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      await t.insert('expenses', {'money': amount, 'time': nowIso(), 'isArchived': 0, 'boxId': boxId, 'notes': notes});
+      await _box(t, boxId, -amount, 'مصروف', notes);
+    });
+  }
+
+  static Future<void> employeePay(int empId, double amount, int boxId, String? notes) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      await t.insert('employeeTrans', {
+        'boxId': boxId, 'money': amount, 'notes': notes, 'isArchived': 0,
+        'time': nowIso(), 'isAbsent': 0, 'employeeId': empId,
+      });
+      await _box(t, boxId, -amount, 'سحبية موظف', notes);
+    });
+  }
+
+  static Future<void> employeeAbsent(int empId) async {
+    final d = await Db.get();
+    await d.insert('employeeTrans', {
+      'money': 0, 'isArchived': 0, 'time': nowIso(), 'isAbsent': 1, 'employeeId': empId,
+    });
+  }
+
+  // ---------- reports ----------
+  static Future<Map<String, double>> summary(DateTime from, DateTime to) async {
+    final d = await Db.get();
+    final a = from.toIso8601String(), b = to.add(const Duration(days: 1)).toIso8601String();
+    Future<double> sum(String sql) async {
+      final r = await d.rawQuery(sql, [a, b]);
+      return (r.first.values.first as num?)?.toDouble() ?? 0;
+    }
+    const act = '(isArchived IS NULL OR isArchived = 0) AND time >= ? AND time < ?';
+    final sales = await sum('SELECT SUM(total) FROM saleinvoices WHERE returnedinvoice=0 AND $act');
+    final saleRet = await sum('SELECT SUM(total) FROM saleinvoices WHERE returnedinvoice=1 AND $act');
+    final buys = await sum('SELECT SUM(total) FROM buyinvoices WHERE returnedinvoice=0 AND $act');
+    final buyRet = await sum('SELECT SUM(total) FROM buyinvoices WHERE returnedinvoice=1 AND $act');
+    final profit = await sum('SELECT SUM(profit) FROM saleinvoices WHERE returnedinvoice=0 AND $act');
+    final profitRet = await sum('SELECT SUM(profit) FROM saleinvoices WHERE returnedinvoice=1 AND $act');
+    final saleTax = await sum('SELECT SUM(tax) FROM saleinvoices WHERE returnedinvoice=0 AND $act');
+    final saleTaxRet = await sum('SELECT SUM(tax) FROM saleinvoices WHERE returnedinvoice=1 AND $act');
+    final buyTax = await sum('SELECT SUM(tax) FROM buyinvoices WHERE returnedinvoice=0 AND $act');
+    final buyTaxRet = await sum('SELECT SUM(tax) FROM buyinvoices WHERE returnedinvoice=1 AND $act');
+    final exp = await sum('SELECT SUM(money) FROM expenses WHERE $act');
+    final onClients = (await d.rawQuery('SELECT SUM(totalremainOne) s FROM clients')).first['s'] as num?;
+    final forSuppliers = (await d.rawQuery('SELECT SUM(totalremainOne) s FROM suppliers')).first['s'] as num?;
+    final capCost = (await d.rawQuery('SELECT SUM(buyprice*quantity) s FROM products WHERE isServProd IS NOT 1')).first['s'] as num?;
+    final capSale = (await d.rawQuery('SELECT SUM(price*quantity) s FROM products WHERE isServProd IS NOT 1')).first['s'] as num?;
+    return {
+      'sales': sales - saleRet, 'buys': buys - buyRet, 'expenses': exp,
+      'grossProfit': profit - profitRet, 'netProfit': profit - profitRet - exp,
+      'saleTax': saleTax - saleTaxRet, 'buyTax': buyTax - buyTaxRet,
+      'taxDue': (saleTax - saleTaxRet) - (buyTax - buyTaxRet),
+      'onClients': onClients?.toDouble() ?? 0, 'forSuppliers': forSuppliers?.toDouble() ?? 0,
+      'capitalCost': capCost?.toDouble() ?? 0, 'capitalSale': capSale?.toDouble() ?? 0,
+    };
+  }
+
+  static String _n(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+}

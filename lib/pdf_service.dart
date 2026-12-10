@@ -1,0 +1,75 @@
+import 'dart:typed_data';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'db.dart';
+import 'prefs.dart';
+import 'services.dart';
+import 'widgets.dart';
+
+/// Builds an A4 invoice PDF. Arabic font is fetched via `printing` (needs internet on first use).
+class PdfService {
+  static Future<Uint8List> invoice(Kind kind, int invId) async {
+    final d = await Db.get();
+    final inv = (await d.query(kind.invTable, where: '_id = ?', whereArgs: [invId])).first;
+    final lines = await d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [invId]);
+    final font = await PdfGoogleFonts.cairoRegular();
+    final bold = await PdfGoogleFonts.cairoBold();
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
+    final ret = inv['returnedinvoice'] == 1;
+    final title = '${ret ? 'مردود ' : 'فاتورة '}${kind.title} رقم ${inv['invoiceNum']}';
+    final total = (inv['total'] as num).toDouble();
+    final paid = (inv['prepayment'] as num).toDouble();
+
+    pw.Widget cell(String t, {bool head = false}) => pw.Padding(
+          padding: const pw.EdgeInsets.all(5),
+          child: pw.Text(t, style: head ? pw.TextStyle(fontWeight: pw.FontWeight.bold) : null),
+        );
+
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      textDirection: pw.TextDirection.rtl,
+      margin: const pw.EdgeInsets.all(28),
+      build: (_) => [
+        pw.Center(child: pw.Text(Prefs.shopName, style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold))),
+        if (Prefs.shopPhone.isNotEmpty) pw.Center(child: pw.Text('هاتف: ${Prefs.shopPhone}')),
+        if (Prefs.taxNumber.isNotEmpty) pw.Center(child: pw.Text('الرقم الضريبي: ${Prefs.taxNumber}')),
+        pw.SizedBox(height: 10),
+        pw.Text(title, style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+        pw.Text('التاريخ: ${fmtDate('${inv['time']}')}'),
+        if ((inv['name'] ?? '').toString().isNotEmpty) pw.Text('${kind.partyLabel}: ${inv['name']}'),
+        pw.SizedBox(height: 8),
+        pw.Table(
+          border: pw.TableBorder.all(color: PdfColors.grey600),
+          columnWidths: {0: const pw.FlexColumnWidth(4), 1: const pw.FlexColumnWidth(1.2), 2: const pw.FlexColumnWidth(1.5), 3: const pw.FlexColumnWidth(1.7)},
+          children: [
+            pw.TableRow(decoration: const pw.BoxDecoration(color: PdfColors.grey300), children: [
+              cell('الصنف', head: true), cell('الكمية', head: true), cell('السعر', head: true), cell('الإجمالي', head: true),
+            ]),
+            for (final l in lines)
+              pw.TableRow(children: [
+                cell('${l['brandname']}'), cell(money(l['quantity'] as num)), cell(money(l['price'] as num)), cell(money(l['total'] as num)),
+              ]),
+          ],
+        ),
+        pw.SizedBox(height: 10),
+        if (((inv['discount'] as num?) ?? 0) > 0) pw.Text('الخصم: ${moneyC(inv['discount'] as num)}'),
+        if (((inv['tax'] as num?) ?? 0) > 0) pw.Text('الضريبة: ${moneyC(inv['tax'] as num)}'),
+        pw.Text('إجمالي الفاتورة: ${moneyC(total)}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 14)),
+        pw.Text('المدفوع: ${moneyC(paid)}'),
+        if (total - paid > 0.001) pw.Text('المتبقي: ${moneyC(total - paid)}'),
+        if ((inv['cashier'] ?? '').toString().isNotEmpty) pw.Text('الكاشير: ${inv['cashier']}'),
+      ],
+    ));
+    return doc.save();
+  }
+
+  static Future<void> share(Kind kind, int invId) async {
+    final bytes = await invoice(kind, invId);
+    await Printing.sharePdf(bytes: bytes, filename: 'invoice_$invId.pdf');
+  }
+
+  static Future<void> print(Kind kind, int invId) async {
+    await Printing.layoutPdf(onLayout: (_) => invoice(kind, invId));
+  }
+}
