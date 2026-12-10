@@ -15,6 +15,7 @@ jobs:
         with: { channel: stable, cache: true }
       - name: Generate Android platform files
         run: flutter create . --platforms=android --org app.rebuild --project-name mohasib
+      - run: rm -f test/widget_test.dart
       - name: Patch manifest (label + INTERNET for PDF fonts)
         run: |
           M=android/app/src/main/AndroidManifest.xml
