@@ -53,7 +53,7 @@ class _ScanPageState extends State<_ScanPage> {
               done = true;
               Navigator.pop(context, v);
             },
-            errorBuilder: (c, e) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('تعذر فتح الكاميرا. تأكد من منح إذن الكاميرا للتطبيق من إعدادات الجهاز.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)))),
+            errorBuilder: (c, e, _) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('تعذر فتح الكاميرا. تأكد من منح إذن الكاميرا للتطبيق من إعدادات الجهاز.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)))),
           ),
           Center(child: Container(width: 260, height: 160, decoration: BoxDecoration(border: Border.all(color: C.blue2, width: 3), borderRadius: BorderRadius.circular(12)))),
         ]),
