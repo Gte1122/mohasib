@@ -106,6 +106,8 @@ class Svc {
     String? notes,
     String cashier = '',
     int payMeth = 0,
+    List<(DateTime, double)> installments = const [],
+    String? payRef,
   }) async {
     if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
     final tot = InvoiceTotals.of(lines, discount, taxPercent);
@@ -164,6 +166,9 @@ class Svc {
             if (upd.isNotEmpty) {
               await t.update('products', upd, where: '_id = ?', whereArgs: [l.productId]);
             }
+            if (!serv) {
+              await _stock(t, l.productId!, (r.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? l.qty : -l.qty);
+            }
             await t.insert('product_traffic', {
               'isArchived': 0, 'isIn': stockUp ? 1 : 0, 'prodId': l.productId,
               'accountName': partyName ?? '', 'invoiceNum': invNum, 'time': time,
@@ -175,6 +180,12 @@ class Svc {
         }
       }
 
+      for (final i in installments) {
+        await t.insert('installments', {
+          'inv_id': invId, 'client_id': partyId, 'dueDate': i.$1.toIso8601String(),
+          'amount': i.$2, 'paid': 0, 'isPaid': 0,
+        });
+      }
       final label = '${isReturn ? 'مردود ' : 'فاتورة '}${kind.title}';
       if (partyId != null) {
         await _party(t, kind, partyId, (tot.total - paid) * sign, label, billNum: invNum, invId: invId, boxId: boxId);
@@ -185,6 +196,54 @@ class Svc {
       }
       return invId;
     });
+  }
+
+  // ---------- stores ----------
+  static Future<void> _stock(DatabaseExecutor t, int prodId, String storage, double delta) async {
+    final r = await t.query('product_stock', where: 'prodId = ? AND storage = ?', whereArgs: [prodId, storage]);
+    if (r.isEmpty) {
+      await t.insert('product_stock', {'prodId': prodId, 'storage': storage, 'qty': delta});
+    } else {
+      await t.update('product_stock', {'qty': (r.first['qty'] as num).toDouble() + delta},
+          where: '_id = ?', whereArgs: [r.first['_id']]);
+    }
+  }
+
+  /// kind: transfer | supply | issue
+  static Future<void> storeMove(String kind, String? from, String? to, String? notes, List<Line> lines) async {
+    if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
+    final d = await Db.get();
+    await d.transaction((t) async {
+      for (final l in lines) {
+        final id = l.productId!;
+        if (kind == 'transfer') {
+          final have = await t.query('product_stock', where: 'prodId = ? AND storage = ?', whereArgs: [id, from]);
+          final q = have.isEmpty ? 0.0 : (have.first['qty'] as num).toDouble();
+          if (q < l.qty) throw 'الكمية في المخزن المحوّل منه لا تكفي: ${l.name}';
+          await _stock(t, id, from!, -l.qty);
+          await _stock(t, id, to!, l.qty);
+        } else {
+          final sign = kind == 'supply' ? 1 : -1;
+          final store = (kind == 'supply' ? to : from)!;
+          await _stock(t, id, store, sign * l.qty);
+          final r = await t.query('products', where: '_id = ?', whereArgs: [id]);
+          final cur = (r.first['quantity'] as num).toDouble();
+          await t.update('products', {'quantity': cur + sign * l.qty}, where: '_id = ?', whereArgs: [id]);
+        }
+        await t.insert('store_moves', {
+          'kind': kind, 'fromStore': from, 'toStore': to, 'notes': notes, 'time': nowIso(),
+          'prodId': id, 'prodName': l.name, 'qty': l.qty,
+        });
+      }
+    });
+  }
+
+  static Future<void> bumpPrices(String? company, double percent, bool increase) async {
+    final d = await Db.get();
+    final f = 1 + (increase ? percent : -percent) / 100;
+    await d.rawUpdate(
+        'UPDATE products SET price = price * ?, price_1 = price_1 * ?, price_2 = price_2 * ?, price_3 = price_3 * ? ${company == null ? '' : 'WHERE company = ?'}',
+        [f, f, f, f, if (company != null) company]);
   }
 
   // ---------- expenses & employees ----------

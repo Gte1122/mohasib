@@ -10,7 +10,17 @@ class Db {
       p.join(await getDatabasesPath(), 'mohasib.db');
 
   static Future<Database> get() async =>
-      _db ??= await openDatabase(await filePath(), version: 1, onCreate: _create);
+      _db ??= await openDatabase(
+        await filePath(),
+        version: 2,
+        onCreate: (d, v) async {
+          await _create(d, v);
+          await _v2(d, fresh: true);
+        },
+        onUpgrade: (d, o, n) async {
+          if (o < 2) await _v2(d, fresh: false);
+        },
+      );
 
   static Future<void> close() async {
     await _db?.close();
@@ -84,6 +94,42 @@ class Db {
     await d.insert('product_storage', {'name': 'المخزن الرئيسي', 'time': now});
     for (final u in ['قطعة', 'كرتون', 'كيلو', 'متر']) {
       await d.insert('product_units', {'name': u, 'time': now});
+    }
+  }
+
+  /// v2: companies, per-store stock, store movements, instalments, service orders.
+  static Future<void> _v2(Database d, {required bool fresh}) async {
+    const stmts = [
+      'ALTER TABLE products ADD COLUMN company TEXT',
+      'ALTER TABLE products ADD COLUMN details TEXT',
+      'ALTER TABLE products ADD COLUMN batchNum TEXT',
+      'ALTER TABLE products ADD COLUMN unit2 TEXT',
+      'ALTER TABLE products ADD COLUMN unit3 TEXT',
+      'ALTER TABLE products ADD COLUMN unit2Qty REAL',
+      'ALTER TABLE products ADD COLUMN unit3Qty REAL',
+      'ALTER TABLE products ADD COLUMN isTaxed BOOLEAN',
+      'ALTER TABLE products ADD COLUMN useSerial BOOLEAN',
+      'CREATE TABLE product_company (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, time TEXT NOT NULL)',
+      'CREATE TABLE product_stock (_id INTEGER PRIMARY KEY AUTOINCREMENT, prodId INTEGER NOT NULL, storage TEXT NOT NULL, qty REAL NOT NULL)',
+      '''CREATE TABLE store_moves (_id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, fromStore TEXT,
+         toStore TEXT, notes TEXT, time TEXT NOT NULL, prodId INTEGER, prodName TEXT, qty REAL)''',
+      '''CREATE TABLE installments (_id INTEGER PRIMARY KEY AUTOINCREMENT, inv_id INTEGER, client_id INTEGER,
+         dueDate TEXT NOT NULL, amount REAL NOT NULL, paid REAL NOT NULL, isPaid BOOLEAN NOT NULL)''',
+      '''CREATE TABLE service_orders (_id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL,
+         phone TEXT, address TEXT, notes TEXT, balance REAL, limitDebt REAL, commercialNo TEXT,
+         notifyVia TEXT, status TEXT, time TEXT NOT NULL)''',
+      'CREATE TABLE accounts (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)',
+      'CREATE TABLE currencies (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, rate REAL NOT NULL)',
+    ];
+    for (final s in stmts) {
+      await d.execute(s);
+    }
+    await d.insert('currencies', {'name': 'ريال يمني', 'rate': 1});
+    await d.insert('currencies', {'name': 'ريال سعودي', 'rate': 1});
+    await d.insert('currencies', {'name': 'دولار', 'rate': 1});
+    if (!fresh) {
+      await d.execute(
+          "INSERT INTO product_stock(prodId, storage, qty) SELECT _id, COALESCE(storageN,'المخزن الرئيسي'), quantity FROM products");
     }
   }
 }

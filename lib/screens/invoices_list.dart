@@ -6,7 +6,8 @@ import '../widgets.dart';
 
 class InvoicesList extends StatefulWidget {
   final Kind kind;
-  const InvoicesList({super.key, required this.kind});
+  final bool returnsOnly;
+  const InvoicesList({super.key, required this.kind, this.returnsOnly = false});
   @override
   State<InvoicesList> createState() => _InvoicesListState();
 }
@@ -24,7 +25,7 @@ class _InvoicesListState extends State<InvoicesList> {
   Future<void> load() async {
     final d = await Db.get();
     final r = await d.query(widget.kind.invTable,
-        where: '(isArchived IS NULL OR isArchived = 0) AND time >= ? AND time < ?',
+        where: '(isArchived IS NULL OR isArchived = 0) AND time >= ? AND time < ?${widget.returnsOnly ? ' AND returnedinvoice = 1' : ''}',
         whereArgs: [range.start.toIso8601String(), range.end.add(const Duration(days: 1)).toIso8601String()],
         orderBy: '_id DESC');
     if (mounted) setState(() => rows = r);
@@ -34,7 +35,7 @@ class _InvoicesListState extends State<InvoicesList> {
   Widget build(BuildContext context) {
     final sum = rows.fold<double>(0, (a, e) => a + ((e['returnedinvoice'] == 1 ? -1 : 1) * (e['total'] as num)).toDouble());
     return Scaffold(
-      appBar: AppBar(title: Text('فواتير ${widget.kind.title}'), actions: [
+      appBar: AppBar(title: Text(widget.returnsOnly ? 'مردود فواتير ${widget.kind == Kind.sale ? 'البيع' : 'الشراء'}' : 'فواتير ${widget.kind.title}'), actions: [
         IconButton(
           icon: const Icon(Icons.date_range),
           onPressed: () async {
