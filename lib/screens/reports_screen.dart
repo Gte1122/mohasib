@@ -6,6 +6,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
 import 'product_screens.dart';
+import 'store_moves.dart';
 import 'service_screens.dart';
 import '../prefs.dart';
 
