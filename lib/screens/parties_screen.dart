@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../services.dart';
+import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
 
@@ -75,45 +76,40 @@ class _PartiesScreenState extends State<PartiesScreen> {
   @override
   Widget build(BuildContext context) {
     final total = rows.fold<double>(0, (a, e) => a + (((e['totalremainOne'] as num?) ?? 0)).toDouble());
-    return Scaffold(
-      appBar: AppBar(title: Text(isClient ? 'العملاء' : 'الموردين')),
-      floatingActionButton: FloatingActionButton(onPressed: () => edit(), child: const Icon(Icons.person_add)),
+    return AppPage(
+      title: isClient ? 'العملاء' : 'الموردين',
+      fab: FloatingActionButton(backgroundColor: C.blue, onPressed: () => edit(), child: const Icon(Icons.person_add, color: Colors.white)),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(8),
-          child: TextField(
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'بحث بالاسم أو الهاتف', border: OutlineInputBorder(), isDense: true),
-            onChanged: (v) {
-              q = v;
-              load();
-            },
-          ),
+          child: WField(hint: 'بحث بالاسم أو الهاتف', prefix: const Icon(Icons.search, color: Colors.black45), onChanged: (v) {
+            q = v;
+            load();
+          }),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(children: [
             Text(isClient ? 'إجمالي المتبقي عند العملاء:' : 'إجمالي المتبقي للموردين:'),
             const SizedBox(width: 6),
             Text(moneyC(total), style: const TextStyle(fontWeight: FontWeight.bold)),
           ]),
         ),
+        THead(const ['الرصيد', 'الهاتف', 'الاسم'], flex: const [2, 2, 3]),
         Expanded(
-          child: ListView.separated(
+          child: ListView.builder(
             itemCount: rows.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (_, i) {
               final p = rows[i];
               final bal = (p['totalremainOne'] as num?)?.toDouble() ?? 0;
-              return ListTile(
-                title: Text('${p['name']}'),
-                subtitle: Text('${p['phone'] ?? ''}'),
-                trailing: Text(moneyC(bal),
-                    style: TextStyle(fontWeight: FontWeight.bold, color: bal > 0 ? Colors.red : Colors.green)),
-                onTap: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyDetail(kind: widget.kind, party: p, onEdit: () => edit(p))));
-                  load();
-                },
-              );
+              return TRow([
+                Text(money(bal), style: TextStyle(fontWeight: FontWeight.bold, color: bal > 0 ? Colors.red : Colors.green.shade800)),
+                Text('${p['phone'] ?? ''}'),
+                Text('${p['name']}'),
+              ], flex: const [2, 2, 3], index: i, onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyDetail(kind: widget.kind, party: p, onEdit: () => edit(p))));
+                load();
+              });
             },
           ),
         ),
@@ -191,14 +187,16 @@ class _PartyDetailState extends State<PartyDetail> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('${widget.party['name']}'), actions: [
+  Widget build(BuildContext context) => AppPage(
+        title: '${widget.party['name']}',
+        actions: [
           IconButton(icon: const Icon(Icons.edit), onPressed: () {
             Navigator.pop(context);
             widget.onEdit();
           }),
-        ]),
-        floatingActionButton: FloatingActionButton.extended(
+        ],
+        fab: FloatingActionButton.extended(
+          backgroundColor: C.blue,
           onPressed: settle,
           icon: const Icon(Icons.payments),
           label: Text(isClient ? 'سند قبض' : 'سند صرف'),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../services.dart';
+import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
 
@@ -52,21 +53,21 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('الموظفين')),
-        floatingActionButton: FloatingActionButton(onPressed: add, child: const Icon(Icons.person_add)),
-        body: ListView.separated(
-          itemCount: rows.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
-          itemBuilder: (_, i) => ListTile(
-            title: Text('${rows[i]['name']}'),
-            subtitle: Text('الراتب: ${moneyC(rows[i]['salary'] as num?)}'),
-            onTap: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeDetail(emp: rows[i])));
-              load();
-            },
+  Widget build(BuildContext context) => AppPage(
+        title: 'شؤون الموظفين والحسابات',
+        fab: FloatingActionButton(backgroundColor: C.blue, onPressed: add, child: const Icon(Icons.person_add, color: Colors.white)),
+        body: Column(children: [
+          const THead(['الراتب', 'اسم الموظف']),
+          Expanded(
+            child: ListView.builder(
+              itemCount: rows.length,
+              itemBuilder: (_, i) => TRow([Text(moneyC(rows[i]['salary'] as num?)), Text('${rows[i]['name']}')], index: i, onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeDetail(emp: rows[i])));
+                load();
+              }),
+            ),
           ),
-        ),
+        ]),
       );
 }
 
@@ -129,8 +130,9 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
     final salary = (widget.emp['salary'] as num?)?.toDouble() ?? 0;
     final daily = salary / 30;
     final due = salary - advances - absentDays * daily;
-    return Scaffold(
-      appBar: AppBar(title: Text('${widget.emp['name']}'), actions: [
+    return AppPage(
+      title: '${widget.emp['name']}',
+      actions: [
         IconButton(
           icon: const Icon(Icons.event_busy),
           tooltip: 'تغييب اليوم',
@@ -139,8 +141,8 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
             load();
           },
         ),
-      ]),
-      floatingActionButton: FloatingActionButton.extended(onPressed: pay, icon: const Icon(Icons.payments), label: const Text('صرف')),
+      ],
+      fab: FloatingActionButton.extended(backgroundColor: C.blue, onPressed: pay, icon: const Icon(Icons.payments), label: const Text('صرف')),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
