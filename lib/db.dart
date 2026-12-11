@@ -20,7 +20,11 @@ class Db {
         onUpgrade: (d, o, n) async {
           if (o < 2) await _v2(d, fresh: false);
         },
-        onOpen: (d) => d.execute('CREATE TABLE IF NOT EXISTS product_serials (_id INTEGER PRIMARY KEY AUTOINCREMENT, prodId INTEGER, serial TEXT, sold INTEGER DEFAULT 0)'),
+        onOpen: (d) async {
+          await d.execute('CREATE TABLE IF NOT EXISTS product_serials (_id INTEGER PRIMARY KEY AUTOINCREMENT, prodId INTEGER, serial TEXT, sold INTEGER DEFAULT 0)');
+          final cols = await d.rawQuery('PRAGMA table_info(products)');
+          if (!cols.any((c) => c['name'] == 'image')) await d.execute('ALTER TABLE products ADD COLUMN image TEXT');
+        },
       );
 
   static Future<void> close() async {

@@ -113,4 +113,29 @@ class PdfService {
       await Printing.sharePdf(bytes: bytes, filename: 'report.pdf');
     }
   }
+
+  /// Barcode stickers, laid out with the sizes chosen in the barcode settings.
+  static Future<void> barcodeLabels(Map<String, Object?> p, int copies) async {
+    final font = await PdfGoogleFonts.cairoRegular();
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font));
+    final w = Prefs.i('bc_width', 50).toDouble(), h = Prefs.i('bc_height', 30).toDouble();
+    final top = Prefs.i('bc_gapTop', 0).toDouble(), bottom = Prefs.i('bc_gapBottom', 0).toDouble(), between = Prefs.i('bc_gapBetween', 0).toDouble();
+    final code = '${p['barcode'] ?? ''}';
+    pw.Widget label() => pw.Container(
+          margin: pw.EdgeInsets.only(bottom: between),
+          child: pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
+            pw.SizedBox(height: top),
+            pw.BarcodeWidget(barcode: pw.Barcode.code128(), data: code, width: w * PdfPageFormat.mm, height: h * PdfPageFormat.mm, drawText: false),
+            if (Prefs.b('bc_num')) pw.Text(code, style: const pw.TextStyle(fontSize: 8)),
+            if (Prefs.b('bc_name')) pw.Text('${p['name']}  ${money(p['price'] as num?)}', textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: 9)),
+            pw.SizedBox(height: bottom),
+          ]),
+        );
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(20),
+      build: (_) => [pw.Wrap(spacing: 6, runSpacing: 6, children: [for (var i = 0; i < copies; i++) label()])],
+    ));
+    await Printing.layoutPdf(onLayout: (_) async => doc.save());
+  }
 }

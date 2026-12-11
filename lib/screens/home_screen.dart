@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'import_screen.dart';
 import '../services.dart';
 import '../ui.dart';
 import 'backup_screen.dart';
@@ -43,7 +44,7 @@ class HomeScreen extends StatelessWidget {
       ('تقرير بتعاملات الصندوق', Icons.attach_money, () => go(const BoxesScreen())),
       ('عرض مردود فواتير البيع', Icons.inventory, () => go(const InvoicesList(kind: Kind.sale, returnsOnly: true))),
       ('عرض مردود فواتير الشراء', Icons.inventory_outlined, () => go(const InvoicesList(kind: Kind.buy, returnsOnly: true))),
-      ('استيراد الأصناف من اكسل', Icons.import_export, () => info(context, 'استيراد الأصناف من ملف Excel سيُضاف في تحديث قادم.')),
+      ('استيراد الأصناف من اكسل', Icons.import_export, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportProductsScreen()))),
       ('تواصل معنا', Icons.phone, () => info(context, 'للتواصل مع مطوّر التطبيق الأصلي استخدم قنواته الرسمية.')),
       ('تفعيل التطبيق', Icons.vpn_key, () => info(context, 'هذه النسخة المعاد بناؤها لا تحتاج إلى تفعيل.')),
       ('شرح التطبيق', Icons.play_circle_outline, () => info(context, 'سيُضاف شرح مصوّر لاحقًا.')),

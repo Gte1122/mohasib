@@ -1,4 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import '../db.dart';
 import '../prefs.dart';
 import '../pdf_service.dart';
@@ -188,6 +192,7 @@ class _ProductFormState extends State<ProductForm> {
   String? category, company, storage, currency;
   List<String> cats = [], companies = [], stores = [], units = [], currencies = [];
   String serials = '';
+  String? image;
 
   bool get isNew => widget.product == null;
   bool get sBarcode => Prefs.b('prodBarcode', true);
@@ -215,6 +220,7 @@ class _ProductFormState extends State<ProductForm> {
     company = p?['company'] as String?;
     storage = p?['storageN'] as String?;
     currency = p?['currency'] as String?;
+    image = p?['image'] as String?;
     loadLists();
     if (isNew && sBarcode && sGen) genBarcode();
     if (!isNew) {
@@ -302,6 +308,45 @@ class _ProductFormState extends State<ProductForm> {
     loadLists();
   }
 
+  Future<void> pickImage() async {
+    final src = await showDialog<ImageSource>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          GradBtn('استخدام الكاميرا', icon: Icons.photo_camera, width: double.infinity, onTap: () => Navigator.pop(c, ImageSource.camera)),
+          const SizedBox(height: 8),
+          GradBtn('اختيار صورة من الجهاز', icon: Icons.photo_library, width: double.infinity, onTap: () => Navigator.pop(c, ImageSource.gallery)),
+          if (image != null) ...[const SizedBox(height: 8), GradBtn('إزالة الصورة', red: true, width: double.infinity, onTap: () {
+            Navigator.pop(c);
+            setState(() => image = null);
+          })],
+        ]),
+      ),
+    );
+    if (src == null) return;
+    try {
+      final f = await ImagePicker().pickImage(source: src, maxWidth: 800, imageQuality: 80);
+      if (f == null) return;
+      final dir = Directory(p.join((await getApplicationDocumentsDirectory()).path, 'prod_images'));
+      await dir.create(recursive: true);
+      final dest = p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}${p.extension(f.path)}');
+      await File(f.path).copy(dest);
+      if (mounted) setState(() => image = dest);
+    } catch (e) {
+      if (mounted) toast(context, 'تعذر فتح الكاميرا أو المعرض، تأكد من منح الإذن للتطبيق');
+    }
+  }
+
+  Future<void> printLabels() async {
+    final code = c['barcode']!.text.trim();
+    if (code.isEmpty) return toast(context, 'أدخل باركود الصنف أولًا');
+    final n = TextEditingController(text: '1');
+    if (!await appDialog(context, 'طباعة ملصقات الباركود', content: WField(c: n, number: true, center: true, label: 'عدد الملصقات'), ok: 'طباعة')) return;
+    await PdfService.barcodeLabels({'barcode': code, 'name': c['name']!.text, 'price': num0(c['price']!.text)}, num0(n.text).toInt().clamp(1, 500));
+  }
+
   Future<void> editSerials() async {
     final t = TextEditingController(text: serials);
     final ok = await appDialog(context, 'الرقم التسلسلي للصنف ${c['name']!.text}',
@@ -349,6 +394,7 @@ class _ProductFormState extends State<ProductForm> {
       'isTaxed': taxed ? 1 : 0,
       'taxValue': taxed ? num0(c['taxValue']!.text) : 0,
       'useSerial': serial ? 1 : 0,
+      'image': image,
     };
     final q = num0(c['quantity']!.text);
     int id;
@@ -417,7 +463,14 @@ class _ProductFormState extends State<ProductForm> {
           child: Theme(
             data: ThemeData(brightness: Brightness.light, useMaterial3: true),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Center(child: Icon(Icons.add_photo_alternate, size: 64, color: C.blue)),
+              Center(
+                child: InkWell(
+                  onTap: pickImage,
+                  child: image != null && File(image!).existsSync()
+                      ? ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(image!), width: 110, height: 110, fit: BoxFit.cover))
+                      : const Icon(Icons.add_photo_alternate, size: 64, color: C.blue),
+                ),
+              ),
               if (sBarcode)
                 Row(children: [
                   ScanButton(color: Colors.black87, size: 32, onCode: (v) => setState(() => c['barcode']!.text = v)),
@@ -468,6 +521,7 @@ class _ProductFormState extends State<ProductForm> {
               if (sSerial) check('ادخال رقم التسلسلي للصنف ${c['name']!.text}', serial, (v) => setState(() => serial = v!)),
               const SizedBox(height: 8),
               if (sSerial && serial) ...[GradBtn('إضافة وتعديل الرقم التسلسلي', height: 44, width: double.infinity, onTap: editSerials), const SizedBox(height: 8)],
+              if (sBarcode && sGen) ...[GradBtn('طباعة ملصق الباركود', icon: Icons.print, height: 44, width: double.infinity, onTap: printLabels), const SizedBox(height: 8)],
               GradBtn('حفظ البيانات', height: 46, width: double.infinity, onTap: save),
               if (!isNew) ...[const SizedBox(height: 8), GradBtn('حذف الصنف', red: true, height: 44, width: double.infinity, onTap: remove)],
             ]),
