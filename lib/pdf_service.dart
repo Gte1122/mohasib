@@ -72,4 +72,38 @@ class PdfService {
   static Future<void> print(Kind kind, int invId) async {
     await Printing.layoutPdf(onLayout: (_) => invoice(kind, invId));
   }
+
+  /// Generic table report as PDF (used by the report screens).
+  static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview}) async {
+    final font = await PdfGoogleFonts.cairoRegular();
+    final bold = await PdfGoogleFonts.cairoBold();
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      textDirection: pw.TextDirection.rtl,
+      margin: const pw.EdgeInsets.all(24),
+      header: (_) => pw.Column(children: [
+        pw.Center(child: pw.Text(Prefs.shopName, style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text(title)),
+        pw.SizedBox(height: 6),
+      ]),
+      footer: (c) => pw.Text('تاريخ التقرير: ${fmtDate(DateTime.now().toIso8601String())}   ${c.pageNumber}/${c.pagesCount}', style: const pw.TextStyle(fontSize: 9)),
+      build: (_) => [
+        pw.TableHelper.fromTextArray(
+          headers: head,
+          data: rows,
+          cellAlignment: pw.Alignment.center,
+          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+          cellStyle: const pw.TextStyle(fontSize: 9),
+          headerDecoration: const pw.BoxDecoration(color: PdfColors.lightBlue100),
+        ),
+      ],
+    ));
+    final bytes = await doc.save();
+    if (preview) {
+      await Printing.layoutPdf(onLayout: (_) async => bytes);
+    } else {
+      await Printing.sharePdf(bytes: bytes, filename: 'report.pdf');
+    }
+  }
 }

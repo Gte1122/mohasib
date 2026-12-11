@@ -1,69 +1,489 @@
-import 'dart:io';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 import '../db.dart';
 import '../prefs.dart';
+import '../services.dart';
+import '../ui.dart';
 import '../widgets.dart';
+import 'service_screens.dart';
 
-class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+class SettingsScreen extends StatelessWidget {
+  final bool openPrint;
+  const SettingsScreen({super.key, this.openPrint = false});
+
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  Widget build(BuildContext context) {
+    void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+    if (openPrint) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PrintSettings()));
+      });
+    }
+    final items = <(String, Widget)>[
+      ('إعدادات الفواتير', const SaleBuySettings()),
+      ('إعدادات الأصناف', const ProductSettings()),
+      ('إعدادات البيع والشراء', const SaleBuySettings()),
+      ('إعدادات الطباعة', const PrintSettings()),
+      ('إعدادات توليد الباركود', const BarcodeSettings()),
+      ('إعدادات النظام', const SystemSettings()),
+      ('إعدادات الضريبة', const TaxSettings()),
+      ('ترقيم السندات والفواتير', const NumberingSettings()),
+      ('تنسيق تقارير PDF', const PdfFormatSettings()),
+      ('إرسال الإشعارات', const NotifySettings()),
+      ('إعدادات العملة', const CurrencySettings()),
+      ('قفل الشاشات', const LockSettings()),
+      ('تفضيلات الطابعة الحرارية', const ThermalSettings()),
+      ('الإقفال السنوي', const YearCloseScreen()),
+    ];
+    return AppPage(
+      title: 'الإعدادات',
+      body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+        for (final i in items.where((e) => e.$1 != 'إعدادات الفواتير')) SettingNav(i.$1, () => go(i.$2)),
+        SettingNav('إعدادات الصناديق والبنوك', () => go(const BoxSettings())),
+      ]),
+    );
+  }
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
-  final shop = TextEditingController(text: Prefs.shopName);
-  final phone = TextEditingController(text: Prefs.shopPhone);
-  final taxNo = TextEditingController(text: Prefs.taxNumber);
-  final currency = TextEditingController(text: Prefs.currency);
-  final cashier = TextEditingController(text: Prefs.cashier);
-  final taxPct = TextEditingController(text: Prefs.taxPercent.toString());
-  bool taxOn = Prefs.taxEnabled;
+/// Helper that renders a list of toggle settings backed by Prefs.
+class _Toggles extends StatefulWidget {
+  final String title;
+  final List<(String key, String title, String sub, bool def)> items;
+  final Widget? header;
+  const _Toggles(this.title, this.items, {this.header});
+  @override
+  State<_Toggles> createState() => _TogglesState();
+}
 
-  void save() {
-    Prefs.shopName = shop.text.trim();
-    Prefs.shopPhone = phone.text.trim();
-    Prefs.taxNumber = taxNo.text.trim();
-    Prefs.currency = currency.text.trim();
-    Prefs.cashier = cashier.text.trim();
-    Prefs.taxEnabled = taxOn;
-    Prefs.taxPercent = num0(taxPct.text);
-    toast(context, 'تم حفظ الإعدادات');
-  }
+class _TogglesState extends State<_Toggles> {
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: widget.title,
+        body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
+          if (widget.header != null) widget.header!,
+          for (final i in widget.items) SettingToggle(i.$2, i.$3, Prefs.b(i.$1, i.$4), (v) async {
+            await Prefs.setB(i.$1, v);
+            setState(() {});
+          }),
+        ]),
+      );
+}
 
-  Future<void> backup() async {
-    final path = await Db.filePath();
-    await Share.shareXFiles([XFile(path)], subject: 'نسخة احتياطية - المحاسب المالي');
-  }
+class SaleBuySettings extends StatelessWidget {
+  const SaleBuySettings({super.key});
+  @override
+  Widget build(BuildContext context) => const _Toggles('إعدادات البيع والشراء', [
+        ('avgCost', 'حساب متوسط سعر الشراء للصنف', 'لحساب متوسط سعر الشراء عند تعديل سعر صنف في فاتورة المشتريات', true),
+        ('repeatItems', 'تكرار الصنف في الفاتورة', 'تكرار الصنف في الفاتورة في حال وجوده مسبقًا', false),
+        ('blockOutOfStock', 'منع بيع الصنف عند نفاد الكمية', 'منع إضافة الصنف إلى فاتورة المبيعات إذا نفدت الكمية', false),
+        ('bonus', 'الكميات المجانية (البونص)', 'السماح ببيع وشراء الكميات المجانية للأصناف', true),
+        ('quickSale', 'تفعيل البيع السريع', 'لإضافة خيار البيع النقدي السريع عند إضافة فاتورة البيع', true),
+        ('splitScreen', 'تقسيم شاشة البيع', 'لتقسيم شاشة البيع عند الوضع الأفقي للجهاز', true),
+        ('extScanner', 'استخدام قارئ باركود خارجي', 'للعمل بواسطة قارئ باركود لفحص الأصناف', false),
+        ('showTotalTop', 'إظهار إجمالي الفاتورة أعلى الشاشة', 'عرض إجمالي الفاتورة في شاشة المبيعات فوق رقم الفاتورة', false),
+        ('showTotalTopKeys', 'إظهار مربع الإجمالي أعلى لوحة المفاتيح', 'عرض مربع الإجمالي عند البحث عن صنف', false),
+        ('noLowStockAlert', 'منع التنبيه بنفاد كمية الصنف', 'منع ظهور التنبيه عند نفاد الصنف في فواتير المبيعات', false),
+        ('showProfit', 'إظهار مبلغ الربح عند البيع عليه', 'إظهار ربح الفاتورة عند إتمام البيع', false),
+        ('blockDiscount', 'منع الخصومات عليه عند البيع', 'منع إضافة خصم على فاتورة المبيعات', false),
+        ('allowEditPrice', 'السماح بتعديل سعر الصنف عند البيع عليه', 'السماح بتعديل سعر الصنف في فاتورة المبيعات', true),
+        ('blockBuyPriceEdit', 'منع تعديل سعر الشراء من فاتورة المشتريات', '', false),
+      ]);
+}
 
-  Future<void> restore() async {
-    if (!await confirm(context, 'سيتم استبدال جميع البيانات الحالية بالنسخة المختارة. متابعة؟')) return;
-    final r = await FilePicker.platform.pickFiles();
-    final src = r?.files.single.path;
-    if (src == null) return;
-    await Db.close();
-    await File(src).copy(await Db.filePath());
-    await Db.get();
-    if (mounted) toast(context, 'تم استعادة البيانات بنجاح');
+class ProductSettings extends StatelessWidget {
+  const ProductSettings({super.key});
+  @override
+  Widget build(BuildContext context) => const _Toggles('إعدادات الأصناف', [
+        ('showExpiry', 'تفعيل تاريخ انتهاء الصلاحية', 'إظهار الأيام المتبقية قبل انتهاء صلاحية الصنف', true),
+        ('autoBarcode', 'توليد الباركود تلقائيًا', 'إضافة رقم باركود تلقائي للصنف الجديد', true),
+        ('multiUnits', 'تفعيل الوحدات المتعددة', 'السماح بإدخال أكثر من وحدة للصنف', true),
+      ]);
+}
+
+class PrintSettings extends StatelessWidget {
+  const PrintSettings({super.key});
+  @override
+  Widget build(BuildContext context) => const _Toggles('إعدادات الطباعة', [
+        ('autoPrintSale', 'طباعة فواتير البيع تلقائيًا', 'لطباعة الفواتير بعد عملية البيع تلقائيًا', false),
+        ('autoPrintBuy', 'طباعة فواتير الشراء تلقائيًا', 'لطباعة الفواتير بعد عملية الشراء تلقائيًا', false),
+        ('printLastSale', 'طباعة آخر فاتورة مبيعات', 'لعرض زر طباعة آخر فاتورة مبيعات من شاشة المبيعات', false),
+        ('pdfA4', 'PDF (A4) فتح الفاتورة', 'فتح الفاتورة مباشرة بتنسيق A4 بعد عملية البيع أو الشراء', false),
+        ('pdf58', 'PDF (58مم) فتح الفاتورة', 'فتح الفاتورة مباشرة بتنسيق (58مم) بعد عملية البيع أو الشراء', false),
+        ('showSeller', 'عرض توقيع البائع بالفاتورة', 'لإظهار خيار توقيع البائع والمستلم في فاتورة المبيعات', false),
+        ('printClientPhone', 'طباعة العميل ورقم وعنوان', 'لإظهار اسم العميل ورقم وعنوانه في فاتورة المبيعات', false),
+        ('printStoreName', 'طباعة اسم مخزن الصنف', 'طباعة اسم مخزن الصنف في فواتير A4', false),
+        ('printDebt', 'طباعة المديونية في الفواتير', 'لطباعة مديونية العميل/المورد في الفاتورة', false),
+        ('printTwo', 'طباعة فاتورتين مبيعيتين', 'عند التفعيل سيتم طباعة فاتورتين مبيعيتين عند تفعيل خيار الطباعة المبكرة', false),
+      ]);
+}
+
+class BarcodeSettings extends StatefulWidget {
+  const BarcodeSettings({super.key});
+  @override
+  State<BarcodeSettings> createState() => _BarcodeSettingsState();
+}
+
+class _BarcodeSettingsState extends State<BarcodeSettings> {
+  late final Map<String, TextEditingController> n = {
+    for (final k in ['gapTop', 'gapBottom', 'gapBetween', 'height', 'width']) k: TextEditingController(text: '${Prefs.i('bc_$k', k == 'height' ? 30 : (k == 'width' ? 50 : 0))}')
+  };
+
+  Widget num(String k, String title) => NumSetting(title, null, n[k]!, (v) => Prefs.setI('bc_$k', int.tryParse(v) ?? 0));
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'إعدادات توليد الباركود',
+        body: ListView(children: [
+          SettingToggle('طباعة ملصقات الأصناف PDF', 'لطباعة الملصقات ب ملف PDF', Prefs.b('bc_pdf'), (v) async {
+            await Prefs.setB('bc_pdf', v);
+            setState(() {});
+          }),
+          SettingToggle('إظهار اسم الصنف والسعر', 'لإظهار بيانات الصنف أسفل الباركود', Prefs.b('bc_name'), (v) async {
+            await Prefs.setB('bc_name', v);
+            setState(() {});
+          }),
+          SettingToggle('إظهار رقم باركود الصنف', 'لإظهار رقم باركود الصنف أسفل ملصق الباركود', Prefs.b('bc_num'), (v) async {
+            await Prefs.setB('bc_num', v);
+            setState(() {});
+          }),
+          num('gapBetween', 'ادخل مسافة الفراغ بين الملصقات'),
+          num('gapTop', 'ادخل مسافة الفراغ أعلى الباركود'),
+          num('gapBottom', 'ادخل مسافة الفراغ أسفل الباركود'),
+          num('height', 'ادخل ارتفاع الباركود'),
+          num('width', 'ادخل عرض الباركود'),
+        ]),
+      );
+}
+
+class SystemSettings extends StatefulWidget {
+  const SystemSettings({super.key});
+  @override
+  State<SystemSettings> createState() => _SystemSettingsState();
+}
+
+class _SystemSettingsState extends State<SystemSettings> {
+  final dec = TextEditingController(text: '${Prefs.i('decimals', 2)}');
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'إعدادات النظام',
+        body: ListView(children: [
+          SettingToggle('إبقاء الشاشة قيد التشغيل', 'لمنع إطفاء الشاشة عند استخدام النظام', Prefs.b('keepAwake'), (v) async {
+            await Prefs.setB('keepAwake', v);
+            setState(() {});
+          }),
+          NumSetting('عدد الأرقام العشرية بعد الفاصلة', 'اضبط عدد الأرقام العشرية التي تظهر بعد الفاصلة في المبالغ', dec, (v) => Prefs.setI('decimals', int.tryParse(v) ?? 2)),
+          for (final s in const [('maintenance', 'قسم الصيانة', 'لتفعيل خاصية الصيانة وتقريرها'), ('programming', 'قسم البرمجة', 'لتفعيل خاصية البرمجة في شاشة الصيانة'), ('rental', 'قسم التأجير', 'لتفعيل خاصية التأجير وتقريره'), ('tailoring', 'قسم الخياطة', 'لتفعيل خاصية الخياطة وتقريرها')])
+            SettingToggle(s.$2, s.$3, Prefs.b('sec_${s.$1}'), (v) async {
+              await Prefs.setB('sec_${s.$1}', v);
+              setState(() {});
+              if (context.mounted) toast(context, 'قم بإعادة تشغيل النظام لحفظ التغييرات');
+            }),
+        ]),
+      );
+}
+
+class TaxSettings extends StatefulWidget {
+  const TaxSettings({super.key});
+  @override
+  State<TaxSettings> createState() => _TaxSettingsState();
+}
+
+class _TaxSettingsState extends State<TaxSettings> {
+  final pct = TextEditingController(text: '${Prefs.taxPercent}');
+  final no = TextEditingController(text: Prefs.taxNumber);
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'إعدادات الضريبة',
+        body: ListView(children: [
+          SettingToggle('تفعيل الضريبة على الفواتير', 'لإضافة قيمة الضريبة المضافة في فواتير المبيعات والمشتريات', Prefs.taxEnabled, (v) async {
+            Prefs.taxEnabled = v;
+            setState(() {});
+            if (v && context.mounted) {
+              if (await appDialog(context, 'تعديل ضريبة الأصناف', content: const Text('هل تريد تعديل قيمة الضريبة المضافة لكافة الأصناف المتوفرة في المخزن إلى النسبة', textAlign: TextAlign.center))) {
+                final d = await Db.get();
+                await d.update('products', {'isTaxed': 1, 'taxValue': Prefs.taxPercent});
+              }
+            }
+          }),
+          if (Prefs.taxEnabled) NumSetting('نسبة الضريبة %', null, pct, (v) => Prefs.taxPercent = num0(v)),
+          Container(
+            margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+            child: WField(c: no, label: 'الرقم الضريبي للمنشأة', onChanged: (v) => Prefs.taxNumber = v),
+          ),
+        ]),
+      );
+}
+
+class NumberingSettings extends StatefulWidget {
+  const NumberingSettings({super.key});
+  @override
+  State<NumberingSettings> createState() => _NumberingSettingsState();
+}
+
+class _NumberingSettingsState extends State<NumberingSettings> {
+  late final c = {for (final k in ['clientVoucher', 'supplierVoucher', 'buyStart', 'saleStart']) k: TextEditingController(text: '${Prefs.i(k, k.endsWith('Voucher') ? 0 : 10000)}')};
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'إعدادات ترقيم السندات والفواتير',
+        body: ListView(children: [
+          SettingToggle('ترقيم سندات القبض والصرف تلقائيًا', 'لزيادة أرقام السندات للعملاء والموردين بشكل تلقائي بعد كل عملية', Prefs.b('autoVoucher'), (v) async {
+            await Prefs.setB('autoVoucher', v);
+            setState(() {});
+          }),
+          if (Prefs.b('autoVoucher')) ...[
+            NumSetting('رقم سند العميل', null, c['clientVoucher']!, (v) => Prefs.setI('clientVoucher', int.tryParse(v) ?? 0)),
+            NumSetting('رقم سند المورد', null, c['supplierVoucher']!, (v) => Prefs.setI('supplierVoucher', int.tryParse(v) ?? 0)),
+          ],
+          NumSetting('رقم فاتورة المشتريات', null, c['buyStart']!, (v) => Prefs.setI('buyStart', int.tryParse(v) ?? 10000)),
+          NumSetting('رقم فاتورة المبيعات', null, c['saleStart']!, (v) => Prefs.setI('saleStart', int.tryParse(v) ?? 10000)),
+        ]),
+      );
+}
+
+class PdfFormatSettings extends StatefulWidget {
+  const PdfFormatSettings({super.key});
+  @override
+  State<PdfFormatSettings> createState() => _PdfFormatSettingsState();
+}
+
+class _PdfFormatSettingsState extends State<PdfFormatSettings> {
+  final colors = const [Color(0xFF123B5C), Color(0xFF3FA9C9), Color(0xFF2E7D32), Color(0xFFC62828), Color(0xFF6A1B9A), Color(0xFF455A64), Color(0xFFEF6C00), Color(0xFF000000)];
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'تغيير تنسيق التقارير',
+        body: ListView(padding: const EdgeInsets.all(10), children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+            child: Column(children: [
+              const Text('اضغط لتغيير ألوان الترويسة', style: TextStyle(color: Colors.black87, fontSize: 12)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, children: [
+                for (var i = 0; i < colors.length; i++)
+                  GestureDetector(
+                    onTap: () async {
+                      await Prefs.setI('pdfColor', colors[i].toARGB32());
+                      setState(() {});
+                    },
+                    child: CircleAvatar(radius: 16, backgroundColor: colors[i], child: Prefs.i('pdfColor', colors[1].toARGB32()) == colors[i].toARGB32() ? const Icon(Icons.check, color: Colors.white, size: 16) : null),
+                  ),
+              ]),
+              const Divider(),
+              Row(children: [const Text('تعبئة عنوان الترويسة', style: TextStyle(color: Colors.black87, fontSize: 12)), const Spacer(), Switch(value: Prefs.b('pdfFillHeader', true), onChanged: (v) async { await Prefs.setB('pdfFillHeader', v); setState(() {}); })]),
+              Row(children: [const Text('تمييز الصفوف بالألوان', style: TextStyle(color: Colors.black87, fontSize: 12)), const Spacer(), Switch(value: Prefs.b('pdfZebra', true), onChanged: (v) async { await Prefs.setB('pdfZebra', v); setState(() {}); })]),
+              Row(children: [const Text('خط فاصل بين الصفوف', style: TextStyle(color: Colors.black87, fontSize: 12)), const Spacer(), Switch(value: Prefs.b('pdfLines'), onChanged: (v) async { await Prefs.setB('pdfLines', v); setState(() {}); })]),
+            ]),
+          ),
+        ]),
+      );
+}
+
+class NotifySettings extends StatelessWidget {
+  const NotifySettings({super.key});
+  @override
+  Widget build(BuildContext context) => _Toggles(
+        'إرسال الإشعارات برسائل نصية',
+        const [
+          ('nItems', 'تضمين بيانات الأصناف في الإشعار', 'لإضافة أسماء الأصناف عند إرسال الفاتورة كرسالة نصية', false),
+          ('nSaleCash', 'إشعارات بفواتير المبيعات النقدية', 'لإرسال إشعار للعميل بفاتورة البيع النقدي', false),
+          ('nSaleCredit', 'إشعارات بفواتير المبيعات الآجلة', 'لإرسال إشعار للعميل بفاتورة البيع الآجل', false),
+          ('nBuyCash', 'إشعارات بفواتير المشتريات النقدية', 'لإرسال إشعار للمورد بفاتورة الشراء النقدي', false),
+          ('nBuyCredit', 'إشعارات بفواتير المشتريات الآجلة', 'لإرسال إشعار للمورد بفاتورة الشراء الآجل', false),
+          ('nClientVoucher', 'إرسال إشعارات بسندات العملاء', 'لإرسال إشعار للعميل عند عمل سند القبض أو السلفة', false),
+          ('nSupplierVoucher', 'إرسال إشعارات بسندات الموردين', 'لإرسال إشعار للمورد عند عمل سند قبض أو صرف', false),
+          ('nEmployee', 'إرسال إشعارات بسحبيات الموظف', 'لإرسال إشعار للموظف عند عملية سحب مبلغ', false),
+        ],
+        header: Container(
+          margin: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+          child: const Text('يمكن إرسال إشعارات للعملاء والموردين برسالة نصية sms أو عبر الواتس اب عند كل عملية وتتمثل الرسالة بإجمالي الفاتورة/السند والمديونية الحالية على العميل أو الرصيد الحالي للمورد.', style: TextStyle(color: Colors.black87, fontSize: 12)),
+        ),
+      );
+}
+
+class LockSettings extends StatelessWidget {
+  const LockSettings({super.key});
+  @override
+  Widget build(BuildContext context) => const _Toggles('اختر الشاشات والخصائص المراد قفلها', [
+        ('lockBio', 'تفعيل الدخول للنظام بالبصمة', '', false),
+        ('lockProducts', 'تعديل/حذف الأصناف', '', false),
+        ('lockAddParty', 'إضافة عميل/مورد', '', false),
+        ('lockClients', 'تعديل/حذف العملاء', '', false),
+        ('lockEmployees', 'إضافة/تعديل/حذف الموظفين', '', false),
+        ('lockSuppliers', 'تعديل/حذف الموردين', '', false),
+        ('lockReports', 'الاستعلامات والتقارير', '', false),
+        ('lockSaleView', 'عرض فواتير المبيعات', '', false),
+        ('lockSaleDelete', 'حذف فواتير المبيعات ومردوداتها', '', false),
+        ('lockBuyView', 'عرض فواتير المشتريات', '', false),
+        ('lockBuyDelete', 'حذف فواتير المشتريات ومردوداتها', '', false),
+        ('lockSettings', 'الإعدادات', '', false),
+      ]);
+}
+
+class ThermalSettings extends StatelessWidget {
+  const ThermalSettings({super.key});
+  @override
+  Widget build(BuildContext context) => _Toggles(
+        'تفضيلات الطابعة الحرارية',
+        const [
+          ('thermalInApp', 'الطباعة من داخل التطبيق', 'اختر هذا الخيار إذا قمت بتوصيلها من خلال التطبيق', true),
+          ('thermalExternal', 'الطباعة من خارج التطبيق', 'اختر هذا الخيار إذا كنت تطبع الفواتير باستخدام برامج أخرى خارج التطبيق', false),
+          ('thermalSunmi', 'الطباعة بواسطة جهاز Sunmi', 'فعل هذا الخيار إذا كنت تستخدم التطبيق على جهاز Sunmi', false),
+        ],
+        header: Container(
+          margin: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+          child: const Text('اختر طريقة الطباعة التي تناسب جهازك وطريقتك في العمل. إذا كنت تستخدم طابعة حرارية تدعم Bluetooth أو USB يمكنك توصيلها مباشرة بالتطبيق.', style: TextStyle(color: Colors.black87, fontSize: 12)),
+        ),
+      );
+}
+
+class CurrencySettings extends StatelessWidget {
+  const CurrencySettings({super.key});
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'تغيير عملات الأصناف',
+        body: ListView(padding: const EdgeInsets.all(8), children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+            child: const Text('يمكنك تغيير عملات الأصناف من عملة إلى أخرى في حال الرغبة في تغيير عملة مجموعة من الأصناف. مثلاً من الريال اليمني إلى الريال السعودي، ويتم تغيير جميع عملات الأصناف السابقة إلى الجديدة.', style: TextStyle(color: Colors.black87, fontSize: 12)),
+          ),
+          const SizedBox(height: 8),
+          GradBtn('تحديد عملات الصنف', height: 42, onTap: () async {
+            final d = await Db.get();
+            final cur = [for (final r in await d.query('currencies', orderBy: '_id')) '${r['name']}'];
+            String a = cur.first, b = cur.length > 1 ? cur[1] : cur.first;
+            if (!context.mounted) return;
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (c) => StatefulBuilder(
+                builder: (c, set) => AlertDialog(
+                  backgroundColor: Colors.white,
+                  title: const Text('اختر العملة السابقة والعملة الجديدة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 15)),
+                  content: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('تحويل الأصناف من العملة :', style: TextStyle(color: Colors.black87, fontSize: 12)),
+                    DropdownButton<String>(value: a, isExpanded: true, dropdownColor: Colors.white, style: const TextStyle(color: Colors.black87), items: [for (final x in cur) DropdownMenuItem(value: x, child: Text(x))], onChanged: (v) => set(() => a = v!)),
+                    const Text('إلى العملة :', style: TextStyle(color: Colors.black87, fontSize: 12)),
+                    DropdownButton<String>(value: b, isExpanded: true, dropdownColor: Colors.white, style: const TextStyle(color: Colors.black87), items: [for (final x in cur) DropdownMenuItem(value: x, child: Text(x))], onChanged: (v) => set(() => b = v!)),
+                  ]),
+                  actionsAlignment: MainAxisAlignment.spaceEvenly,
+                  actions: [GradBtn('إلغاء', red: true, onTap: () => Navigator.pop(c, false)), GradBtn('متابعة', onTap: () => Navigator.pop(c, true))],
+                ),
+              ),
+            );
+            if (ok == true) {
+              await d.update('products', {'currency': b}, where: 'currency = ? OR currency IS NULL', whereArgs: [a]);
+              if (context.mounted) toast(context, 'تم تغيير العملة');
+            }
+          }),
+        ]),
+      );
+}
+
+class BoxSettings extends StatefulWidget {
+  const BoxSettings({super.key});
+  @override
+  State<BoxSettings> createState() => _BoxSettingsState();
+}
+
+class _BoxSettingsState extends State<BoxSettings> {
+  List<Map<String, Object?>> boxes = [];
+  Future<void> load() async {
+    final b = await (await Db.get()).query('moneyboxes', orderBy: '_id');
+    if (mounted) setState(() => boxes = b);
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('الإعدادات')),
-        body: ListView(padding: const EdgeInsets.all(12), children: [
-          field(shop, 'اسم المنشأة'),
-          field(phone, 'هاتف المنشأة'),
-          field(taxNo, 'الرقم الضريبي'),
-          field(currency, 'العملة'),
-          field(cashier, 'المستخدم الحالي (يظهر في الفواتير)'),
-          SwitchListTile(title: const Text('تفعيل الضريبة على الفواتير'), value: taxOn, onChanged: (v) => setState(() => taxOn = v)),
-          if (taxOn) field(taxPct, 'نسبة الضريبة %', number: true),
-          FilledButton(onPressed: save, child: const Text('حفظ')),
-          const Divider(height: 32),
-          const Text('تخزين واستعادة البيانات', style: TextStyle(fontWeight: FontWeight.bold)),
-          ListTile(leading: const Icon(Icons.backup), title: const Text('أخذ نسخة احتياطية ومشاركتها'), onTap: backup),
-          ListTile(leading: const Icon(Icons.restore), title: const Text('استعادة نسخة احتياطية'), onTap: restore),
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> edit([Map<String, Object?>? b]) async {
+    final n = TextEditingController(text: '${b?['name'] ?? ''}');
+    final ok = await appDialog(context, b == null ? 'إضافة صندوق/بنك' : 'تعديل بيانات الصندوق', content: WField(c: n, label: 'اسم الصندوق'), ok: 'حفظ');
+    if (!ok || n.text.trim().isEmpty) return;
+    final d = await Db.get();
+    if (b == null) {
+      await d.insert('moneyboxes', {'name': n.text.trim(), 'currency': Prefs.currency, 'total': 0});
+    } else {
+      await d.update('moneyboxes', {'name': n.text.trim()}, where: '_id = ?', whereArgs: [b['_id']]);
+    }
+    load();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'إعدادات الصناديق والبنوك',
+        actions: [IconButton(icon: const Icon(Icons.add), onPressed: edit)],
+        body: ListView(children: [
+          SettingToggle('تفعيل تعدد الصناديق والبنوك', 'لإضافة أكثر من صندوق أو بنك', Prefs.b('multiBox', true), (v) async {
+            await Prefs.setB('multiBox', v);
+            setState(() {});
+          }),
+          for (final b in boxes)
+            Container(
+              margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              decoration: BoxDecoration(color: C.hl, borderRadius: BorderRadius.circular(8)),
+              child: ListTile(
+                title: Text('${b['name']}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+                subtitle: Text('العملة: ${b['currency'] ?? Prefs.currency}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+                trailing: Text(money(b['total'] as num?), style: const TextStyle(color: Colors.black87)),
+                leading: const Icon(Icons.edit, color: Colors.black87),
+                onTap: () => edit(b),
+              ),
+            ),
+        ]),
+      );
+}
+
+class YearCloseScreen extends StatelessWidget {
+  const YearCloseScreen({super.key});
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'الإقفال السنوي',
+        body: ListView(padding: const EdgeInsets.all(8), children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+            child: const Text('عملية الإقفال السنوي تتمثل بأرشفة كافة البيانات الموجودة في النظام لبدء سنة مالية جديدة مع الاحتفاظ بأرصدة العملاء والموردين وبيانات الأصناف وأسماء الصناديق وأرصدتها. وستُرشف جميع العمليات (الفواتير وكشوفات الحسابات والسندات) ويمكن الرجوع إليها لاحقًا.', style: TextStyle(color: Colors.black87, fontSize: 12)),
+          ),
+          const SizedBox(height: 8),
+          GradBtn('إتمام عملية الإقفال السنوي', height: 42, onTap: () async {
+            final from = TextEditingController(text: '${DateTime.now().year}-01-01');
+            final to = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+            final ok = await appDialog(context, 'تأكيد عملية الإقفال وأرشفة البيانات ؟',
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('اختر بداية ونهاية الوقت المراد أرشفة العمليات خلاله', textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                  WField(c: from, hint: 'yyyy-mm-dd', center: true),
+                  const SizedBox(height: 6),
+                  WField(c: to, hint: 'yyyy-mm-dd', center: true),
+                ]),
+                ok: 'متابعة');
+            if (!ok) return;
+            final a = DateTime.tryParse(from.text), b = DateTime.tryParse(to.text);
+            if (a == null || b == null) return toast(context, 'تاريخ غير صحيح');
+            final d = await Db.get();
+            final end = b.add(const Duration(days: 1)).toIso8601String();
+            for (final t in ['saleinvoices', 'buyinvoices', 'saleinvoicestrans', 'buyinvoicestrans', 'moneybox', 'expenses', 'clientstrans', 'suppliertrans', 'employeeTrans', 'product_traffic']) {
+              await d.update(t, {'isArchived': 1}, where: 'time >= ? AND time < ?', whereArgs: [a.toIso8601String(), end]);
+            }
+            if (context.mounted) toast(context, 'تمت أرشفة البيانات');
+          }),
+          const SizedBox(height: 8),
+          GradBtn('إلغاء أرشفة جميع البيانات', height: 42, onTap: () async {
+            if (!await appDialog(context, 'إلغاء الأرشفة', content: const Text('سيتم إلغاء أرشفة كافة البيانات وإظهارها في النظام.', textAlign: TextAlign.center))) return;
+            final d = await Db.get();
+            for (final t in ['saleinvoices', 'buyinvoices', 'saleinvoicestrans', 'buyinvoicestrans', 'moneybox', 'expenses', 'clientstrans', 'suppliertrans', 'employeeTrans', 'product_traffic']) {
+              await d.update(t, {'isArchived': 0});
+            }
+            if (context.mounted) toast(context, 'تم إلغاء الأرشفة');
+          }),
         ]),
       );
 }
