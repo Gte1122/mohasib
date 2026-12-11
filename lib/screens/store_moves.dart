@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../services.dart';
+import '../scanner.dart';
 import '../ui.dart';
 import '../widgets.dart';
 
@@ -188,6 +189,7 @@ class _StockMoveScreenState extends State<StockMoveScreen> {
 
 Future<Map<String, Object?>?> pickProduct(BuildContext context, List<Map<String, Object?>> all) {
   String q = '';
+  final sc = TextEditingController();
   return showModalBottomSheet<Map<String, Object?>>(
     context: context,
     isScrollControlled: true,
@@ -198,7 +200,7 @@ Future<Map<String, Object?>?> pickProduct(BuildContext context, List<Map<String,
         return SizedBox(
           height: MediaQuery.of(c).size.height * .8,
           child: Column(children: [
-            Padding(padding: const EdgeInsets.all(8), child: WField(hint: 'ابحث عن صنف أو باركود', prefix: const Icon(Icons.search, color: Colors.black38), onChanged: (v) => set(() => q = v))),
+            Padding(padding: const EdgeInsets.all(8), child: WField(c: sc, hint: 'ابحث عن صنف أو باركود', prefix: const Icon(Icons.search, color: Colors.black38), suffix: ScanButton(color: Colors.black87, onCode: (v) => set(() { sc.text = v; q = v; })), onChanged: (v) => set(() => q = v))),
             Expanded(
               child: ListView.builder(
                 itemCount: shown.length,

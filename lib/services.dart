@@ -1,3 +1,4 @@
+import 'prefs.dart';
 import 'package:sqflite/sqflite.dart';
 import 'db.dart';
 
@@ -162,7 +163,11 @@ class Svc {
             final q = (r.first['quantity'] as num).toDouble();
             final upd = <String, Object?>{};
             if (!serv) upd['quantity'] = stockUp ? q + l.qty : q - l.qty;
-            if (!sale && !isReturn) upd['buyprice'] = l.price; // last purchase cost
+            if (!sale && !isReturn) {
+              final old = (r.first['buyprice'] as num?)?.toDouble() ?? 0;
+              // متوسط سعر الشراء (إعداد البيع والشراء) أو آخر سعر شراء
+              upd['buyprice'] = Prefs.b('avgCost', true) && q > 0 && old > 0 ? (old * q + l.price * l.qty) / (q + l.qty) : l.price;
+            }
             if (upd.isNotEmpty) {
               await t.update('products', upd, where: '_id = ?', whereArgs: [l.productId]);
             }

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'prefs.dart';
 
-final _nf = NumberFormat('#,##0.##', 'en');
-String money(num? v) => _nf.format(v ?? 0);
+String money(num? v) {
+  final d = Prefs.i('decimals', 2).clamp(0, 6);
+  return NumberFormat(d == 0 ? '#,##0' : '#,##0.${'#' * d}', 'en').format(v ?? 0);
+}
 String moneyC(num? v) => '${money(v)} ${Prefs.currency}';
 String fmtDate(String? iso) {
   if (iso == null || iso.isEmpty) return '';

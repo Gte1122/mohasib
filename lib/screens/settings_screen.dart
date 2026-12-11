@@ -44,6 +44,18 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
+/// Explicit save button shown under settings screens that contain input fields.
+Widget saveBar(BuildContext context, Future<void> Function() save) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: GradBtn('حفظ الإعدادات', height: 42, width: double.infinity, onTap: () async {
+          FocusScope.of(context).unfocus();
+          await save();
+          if (context.mounted) toast(context, 'تم حفظ الإعدادات');
+        }),
+      ),
+    );
+
 /// Helper that renders a list of toggle settings backed by Prefs.
 class _Toggles extends StatefulWidget {
   final String title;
@@ -132,6 +144,11 @@ class _BarcodeSettingsState extends State<BarcodeSettings> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'إعدادات توليد الباركود',
+        bottom: saveBar(context, () async {
+          for (final e in n.entries) {
+            await Prefs.setI('bc_${e.key}', int.tryParse(e.value.text) ?? 0);
+          }
+        }),
         body: ListView(children: [
           SettingToggle('طباعة ملصقات الأصناف PDF', 'لطباعة الملصقات ب ملف PDF', Prefs.b('bc_pdf'), (v) async {
             await Prefs.setB('bc_pdf', v);
@@ -165,6 +182,10 @@ class _SystemSettingsState extends State<SystemSettings> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'إعدادات النظام',
+        bottom: saveBar(context, () async {
+          await Prefs.setI('decimals', (int.tryParse(dec.text) ?? 2).clamp(0, 6));
+          setState(() {});
+        }),
         body: ListView(children: [
           SettingToggle('إبقاء الشاشة قيد التشغيل', 'لمنع إطفاء الشاشة عند استخدام النظام', Prefs.b('keepAwake'), (v) async {
             await Prefs.setB('keepAwake', v);
@@ -193,6 +214,10 @@ class _TaxSettingsState extends State<TaxSettings> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'إعدادات الضريبة',
+        bottom: saveBar(context, () async {
+          Prefs.taxPercent = num0(pct.text).toDouble();
+          Prefs.taxNumber = no.text.trim();
+        }),
         body: ListView(children: [
           SettingToggle('تفعيل الضريبة على الفواتير', 'لإضافة قيمة الضريبة المضافة في فواتير المبيعات والمشتريات', Prefs.taxEnabled, (v) async {
             Prefs.taxEnabled = v;
@@ -226,6 +251,11 @@ class _NumberingSettingsState extends State<NumberingSettings> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'إعدادات ترقيم السندات والفواتير',
+        bottom: saveBar(context, () async {
+          for (final e in c.entries) {
+            await Prefs.setI(e.key, int.tryParse(e.value.text) ?? (e.key.endsWith('Voucher') ? 0 : 10000));
+          }
+        }),
         body: ListView(children: [
           SettingToggle('ترقيم سندات القبض والصرف تلقائيًا', 'لزيادة أرقام السندات للعملاء والموردين بشكل تلقائي بعد كل عملية', Prefs.b('autoVoucher'), (v) async {
             await Prefs.setB('autoVoucher', v);

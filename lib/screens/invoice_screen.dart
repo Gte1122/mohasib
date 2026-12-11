@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../db.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
+import '../scanner.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -70,6 +71,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   void addProduct(Map<String, Object?> p) {
     final price = (sale ? p['price'] : p['buyprice']) as num;
+    if (sale && !widget.isReturn && (p['isServProd'] ?? 0) != 1 && ((p['quantity'] as num?) ?? 0) <= 0) {
+      if (Prefs.b('blockOutOfStock')) return toast(context, 'نفدت كمية الصنف ${p['name']}');
+      if (!Prefs.b('noLowStockAlert')) toast(context, 'تنبيه: نفدت كمية الصنف ${p['name']}');
+    }
     final i = lines.indexWhere((l) => l.productId == p['_id'] && !Prefs.b('repeatItems'));
     setState(() {
       if (i >= 0 && !widget.isReturn) {
@@ -113,6 +118,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       builder: (_) => PaymentDialog(kind: kind, isReturn: widget.isReturn, number: number, total: totals.total, boxes: boxes),
     );
     if (res == null) return;
+    final profit = lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty) - discountValue;
     try {
       final id = await Svc.saveInvoice(
         kind: kind,
@@ -130,6 +136,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         installments: res.installments,
       );
       if (!mounted) return;
+      if (sale && !widget.isReturn && Prefs.b('showProfit')) toast(context, 'ربح الفاتورة: ${money(profit)}');
       if (Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy')) {
         await PdfService.print(kind, id);
       } else {
@@ -174,6 +181,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text('${lines.length}'),
+            if (Prefs.b('showTotalTop')) Text('الإجمالي: ${money(t.total)}', style: const TextStyle(fontWeight: FontWeight.bold)),
             Text('${now.day}-${now.month}-${now.year}  ${now.hour}:${now.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 12)),
           ]),
         ),
@@ -194,7 +202,11 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               ),
             ),
             const SizedBox(width: 6),
-            const Icon(Icons.qr_code_scanner, size: 26),
+            ScanButton(onCode: (v) {
+              search.text = v;
+              submitSearch(v);
+              setState(() {});
+            }),
           ]),
         ),
         if (found.isNotEmpty)
@@ -228,6 +240,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                   SizedBox(
                     width: 64,
                     child: TextFormField(
+                      readOnly: sale ? !Prefs.b('allowEditPrice', true) : Prefs.b('blockBuyPriceEdit'),
                       initialValue: money(l.price).replaceAll(',', ''),
                       textAlign: TextAlign.center,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -270,7 +283,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 alignment: Alignment.center,
                 child: Text(money(sale ? lines.fold<double>(0, (a, l) => a + l.total) : t.total), style: const TextStyle(fontSize: 15)),
               ),
-              if (sale && !widget.isReturn) ...[
+              if (sale && !widget.isReturn && !Prefs.b('blockDiscount')) ...[
                 const SizedBox(height: 6),
                 Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('بعد الخصم :'), const SizedBox(height: 3), _box(money(t.total))])),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../prefs.dart';
+import '../scanner.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -15,6 +16,8 @@ class _AvailableProductsState extends State<AvailableProducts> {
   List<Map<String, Object?>> rows = [];
   String q = '';
   String? category;
+  final searchCtl = TextEditingController();
+  bool get showExpiry => Prefs.b('showExpiry', true);
 
   @override
   void initState() {
@@ -79,17 +82,22 @@ class _AvailableProductsState extends State<AvailableProducts> {
           Padding(
             padding: const EdgeInsets.all(8),
             child: WField(
+              c: searchCtl,
               hint: 'اسم الصنف او رقم الباركود',
               fill: Colors.white,
               prefix: const Icon(Icons.search, color: Colors.black38, size: 18),
-              suffix: const Icon(Icons.qr_code_scanner, color: Colors.black87),
+              suffix: ScanButton(color: Colors.black87, onCode: (code) {
+                searchCtl.text = code;
+                q = code;
+                load();
+              }),
               onChanged: (v) {
                 q = v;
                 load();
               },
             ),
           ),
-          const THead(['الكمية', 'السعر', 'الصنف', 'الأيام المتبقية قبل الانتهاء']),
+          THead(['الكمية', 'السعر', 'الصنف', if (showExpiry) 'الأيام المتبقية قبل الانتهاء']),
           Expanded(
             child: ListView.builder(
               itemCount: rows.length,
@@ -100,7 +108,7 @@ class _AvailableProductsState extends State<AvailableProducts> {
                   Text(money(r['quantity'] as num)),
                   Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), color: C.field, child: Text(money(r['price'] as num))),
                   Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  Text(dl == null ? '—' : '$dl', style: TextStyle(color: (dl ?? 1) <= 0 ? Colors.red : null)),
+                  if (showExpiry) Text(dl == null ? '—' : '$dl', style: TextStyle(color: (dl ?? 1) <= 0 ? Colors.red : null)),
                 ], index: i, onTap: () async {
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductForm(product: r)));
                   load();
@@ -146,12 +154,20 @@ class _ProductFormState extends State<ProductForm> {
     taxed = (p?['isTaxed'] ?? 0) == 1;
     serial = (p?['useSerial'] ?? 0) == 1;
     service = (p?['isServProd'] ?? 0) == 1;
-    useUnits = ((p?['unit2'] ?? '') as String).isNotEmpty;
+    useUnits = ((p?['unit2'] ?? '') as String).isNotEmpty && Prefs.b('multiUnits', true);
     category = p?['category'] as String?;
     company = p?['company'] as String?;
     storage = p?['storageN'] as String?;
     currency = p?['currency'] as String?;
     loadLists();
+    if (isNew && Prefs.b('autoBarcode', true)) genBarcode();
+  }
+
+  Future<void> genBarcode() async {
+    final d = await Db.get();
+    final r = await d.rawQuery("SELECT MAX(CAST(barcode AS INTEGER)) m FROM products WHERE barcode GLOB '[0-9]*'");
+    final m = (r.first['m'] as num?)?.toInt() ?? 10000;
+    if (mounted) setState(() => c['barcode']!.text = '${(m < 10000 ? 10000 : m) + 1}');
   }
 
   Future<void> loadLists() async {
@@ -260,6 +276,7 @@ class _ProductFormState extends State<ProductForm> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: isNew ? 'إضافة صنف جديد' : 'تعديل صنف حالي',
+        actions: [IconButton(tooltip: 'حفظ', icon: const Icon(Icons.check), onPressed: save)],
         body: ListView(padding: const EdgeInsets.all(10), children: [
           Container(
             padding: const EdgeInsets.all(12),
@@ -268,7 +285,15 @@ class _ProductFormState extends State<ProductForm> {
               data: ThemeData(brightness: Brightness.light, useMaterial3: true),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const Center(child: Icon(Icons.add_photo_alternate, size: 54, color: C.blue)),
-                lbl('باركود الصنف', c['barcode']!, hint: 'اتركه فارغًا إن لم يوجد'),
+                Padding(padding: const EdgeInsets.only(top: 8, bottom: 4), child: Text('باركود الصنف', style: const TextStyle(color: Colors.black54, fontSize: 12))),
+                WField(
+                  c: c['barcode']!,
+                  hint: 'اتركه فارغًا إن لم يوجد',
+                  suffix: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(tooltip: 'توليد باركود', icon: const Icon(Icons.autorenew, color: Colors.black54), onPressed: genBarcode),
+                    ScanButton(color: C.blue, onCode: (v) => setState(() => c['barcode']!.text = v)),
+                  ]),
+                ),
                 CheckboxListTile(dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, title: const Text('الضريبة على الصنف', style: TextStyle(color: Colors.black54, fontSize: 12)), value: taxed, onChanged: (v) => setState(() => taxed = v!)),
                 lbl('اسم الصنف بالمواصفات تفصيلي', c['name']!),
                 lbl('ملاحظات على الصنف', c['notes']!),
@@ -285,7 +310,7 @@ class _ProductFormState extends State<ProductForm> {
                 lbl('سعر البيع - تجزئة', c['price']!, number: true),
                 lbl('سعر البيع - جملة', c['price_1']!, number: true),
                 lbl('سعر البيع - حد أدنى للسعر', c['price_2']!, number: true),
-                CheckboxListTile(
+                if (Prefs.b('multiUnits', true)) CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
@@ -315,7 +340,7 @@ class _ProductFormState extends State<ProductForm> {
                   lbl('الكمية المتوفرة في المخزن (بالحبة)', c['quantity']!, number: true, ro: !isNew),
                 lbl('حد التنبيه (الحد الأدنى للكمية)', c['minQty']!, number: true),
                 dd('اسم الشركة', company, companies, (v) => setState(() => company = v), hint: 'بدون اسم'),
-                lbl('تاريخ انتهاء صلاحية الصنف', c['expairy']!, hint: 'yyyy-mm-dd'),
+                if (Prefs.b('showExpiry', true)) lbl('تاريخ انتهاء صلاحية الصنف', c['expairy']!, hint: 'yyyy-mm-dd'),
                 dd('اسم المخزن', storage, stores, (v) => setState(() => storage = v)),
                 CheckboxListTile(dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, title: Text('إدخال الرقم التسلسلي للصنف ${c['name']!.text}', style: const TextStyle(color: Colors.black54, fontSize: 12)), value: serial, onChanged: (v) => setState(() => serial = v!)),
                 CheckboxListTile(dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, title: const Text('خدمة (بدون مخزون)', style: TextStyle(color: Colors.black54, fontSize: 12)), value: service, onChanged: (v) => setState(() => service = v!)),
