@@ -58,21 +58,27 @@ class GradBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Opacity(
         opacity: onTap == null ? .5 : 1,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Ink(
-            width: width,
-            height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
+        child: Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            gradient: LinearGradient(colors: red ? [C.red, C.red2] : [C.blue, C.blue2]),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              onTap: onTap,
               borderRadius: BorderRadius.circular(8),
-              gradient: LinearGradient(colors: red ? [C.red, C.red2] : [C.blue, C.blue2]),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  if (icon != null) ...[Icon(icon, size: 18, color: Colors.white), const SizedBox(width: 6)],
+                  Flexible(child: Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600))),
+                ]),
+              ),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-              if (icon != null) ...[Icon(icon, size: 18, color: Colors.white), const SizedBox(width: 6)],
-              Flexible(child: Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600))),
-            ]),
           ),
         ),
       );

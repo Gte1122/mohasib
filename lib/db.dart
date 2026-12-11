@@ -20,6 +20,7 @@ class Db {
         onUpgrade: (d, o, n) async {
           if (o < 2) await _v2(d, fresh: false);
         },
+        onOpen: (d) => d.execute('CREATE TABLE IF NOT EXISTS product_serials (_id INTEGER PRIMARY KEY AUTOINCREMENT, prodId INTEGER, serial TEXT, sold INTEGER DEFAULT 0)'),
       );
 
   static Future<void> close() async {

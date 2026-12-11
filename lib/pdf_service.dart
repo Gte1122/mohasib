@@ -1,3 +1,4 @@
+import 'package:share_plus/share_plus.dart';
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -74,7 +75,7 @@ class PdfService {
   }
 
   /// Generic table report as PDF (used by the report screens).
-  static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview}) async {
+  static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false}) async {
     final font = await PdfGoogleFonts.cairoRegular();
     final bold = await PdfGoogleFonts.cairoBold();
     final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
@@ -100,7 +101,13 @@ class PdfService {
       ],
     ));
     final bytes = await doc.save();
-    if (preview) {
+    if (image) {
+      await for (final page in Printing.raster(bytes, pages: [0], dpi: 150)) {
+        final png = await page.toPng();
+        await Share.shareXFiles([XFile.fromData(png, mimeType: 'image/png', name: 'report.png')]);
+        break;
+      }
+    } else if (preview) {
       await Printing.layoutPdf(onLayout: (_) async => bytes);
     } else {
       await Printing.sharePdf(bytes: bytes, filename: 'report.pdf');

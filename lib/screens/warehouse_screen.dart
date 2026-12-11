@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -11,16 +12,17 @@ class WarehouseScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+    final comp = Prefs.b('prodCompany', true), units = Prefs.b('multiUnits', true);
     final items = <(String, IconData, Widget)>[
       ('إضافة صنف جديد', Icons.add_circle_outline, const ProductForm()),
       ('الأصناف المتوفرة في المخزن', Icons.dialpad, const AvailableProducts()),
       ('حد أدنى للأصناف', Icons.format_list_bulleted, const MinStockScreen()),
       ('التحويلات المخزنية', Icons.move_to_inbox, const StoreMovesScreen()),
-      ('تعديل أسعار أصناف الشركات', Icons.attach_money, const PriceUpdateScreen()),
+      if (comp) ('تعديل أسعار أصناف الشركات', Icons.attach_money, const PriceUpdateScreen()),
       ('إضافة وتعديل المخازن', Icons.store, const NameListScreen(table: 'product_storage', title: 'إضافة مخزن جديد', label: 'اسم المخزن', saveLabel: 'حفظ المخزن', protectFirst: true)),
-      ('إضافة شركة جديدة', Icons.add_box_outlined, const NameListScreen(table: 'product_company', title: 'إضافة شركة جديدة', label: 'اسم الشركة', saveLabel: 'حفظ الشركة', column: 'company')),
+      if (comp) ('إضافة شركة جديدة', Icons.add_box_outlined, const NameListScreen(table: 'product_company', title: 'إضافة شركة جديدة', label: 'اسم الشركة', saveLabel: 'حفظ الشركة', column: 'company')),
       ('إضافة تصنيف جديد', Icons.reply, const NameListScreen(table: 'product_category', title: 'إضافة تصنيف جديد', label: 'اسم التصنيف', saveLabel: 'حفظ التصنيف', column: 'category')),
-      ('إضافة وحدة صنف', Icons.credit_card, const NameListScreen(table: 'product_units', title: 'إضافة وحدة صنف جديدة', label: 'اسم وحدة الصنف', saveLabel: 'حفظ الوحدة')),
+      if (units) ('إضافة وحدة صنف', Icons.credit_card, const NameListScreen(table: 'product_units', title: 'إضافة وحدة صنف جديدة', label: 'اسم وحدة الصنف', saveLabel: 'حفظ الوحدة')),
     ];
     return AppPage(
       title: 'المخزن',
@@ -34,21 +36,25 @@ class WarehouseScreen extends StatelessWidget {
             for (final i in items)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: InkWell(
-                  onTap: () => go(i.$3),
-                  child: Ink(
-                    height: 36,
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), gradient: const LinearGradient(colors: [C.blue, C.blue2])),
-                    child: Row(children: [
-                      Container(
-                        width: 36,
-                        margin: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4)),
-                        child: Icon(i.$2, size: 18, color: C.blue),
-                      ),
-                      Expanded(child: Text(i.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))),
-                      const SizedBox(width: 36),
-                    ]),
+                child: Container(
+                  height: 38,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), gradient: const LinearGradient(colors: [C.blue, C.blue2])),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () => go(i.$3),
+                      child: Row(children: [
+                        Container(
+                          width: 34,
+                          margin: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4)),
+                          child: Icon(i.$2, size: 18, color: C.blue),
+                        ),
+                        Expanded(child: Text(i.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600))),
+                        const SizedBox(width: 34),
+                      ]),
+                    ),
                   ),
                 ),
               ),
