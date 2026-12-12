@@ -4,9 +4,11 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../import_logic.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'duplicates_screen.dart';
 
 /// Imports products from an .xlsx / .csv file; the checked columns define the column order.
 class ImportProductsScreen extends StatefulWidget {
@@ -24,6 +26,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
   ];
   final sel = <String>{'name', 'buyprice', 'price'};
   bool busy = false;
+  final previewScroll = ScrollController(), exampleScroll = ScrollController();
 
   static String _unesc(String s) => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&amp;', '&');
 
@@ -97,31 +100,75 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
       final numAt = order.indexWhere((k) => const ['buyprice', 'price', 'quantity'].contains(k));
       final first = numAt >= 0 && rows.isNotEmpty && numAt < rows[0].length && double.tryParse(rows[0][numAt].replaceAll(',', '')) != null ? 0 : 1;
       final d = await Db.get();
-      var added = 0, skipped = 0;
+      final items = [
+        for (var i = first; i < rows.length; i++)
+          ImportItem({for (var k = 0; k < order.length; k++) order[k]: k < rows[i].length ? rows[i][k] : ''})
+      ].where((i) => i.name.isNotEmpty).toList();
+      final saved = await d.query('products', columns: ['_id', 'name', 'barcode']);
+      markDuplicates(items, saved);
+      if (items.any((i) => i.found.isNotEmpty)) {
+        if (!mounted) return;
+        final go = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => DuplicatesScreen(items: items, saved: saved)));
+        if (go != true) {
+          if (mounted) setState(() => busy = false);
+          return;
+        }
+      }
+      var added = 0, updated = 0, skipped = 0;
       final stores = [for (final r in await d.query('product_storage')) '${r['name']}'];
       final defStore = stores.isEmpty ? 'المخزن الرئيسي' : stores.first;
       await d.transaction((t) async {
-        for (var i = first; i < rows.length; i++) {
-          final r = rows[i];
-          final m = <String, String>{for (var k = 0; k < order.length; k++) order[k]: k < r.length ? r[k] : ''};
-          final name = m['name'] ?? '';
-          if (name.isEmpty || (await t.query('products', where: 'name = ?', whereArgs: [name])).isNotEmpty) {
+        Future<void> addName(String table, String name) async {
+          if (name.isNotEmpty && (await t.query(table, where: 'name = ?', whereArgs: [name])).isEmpty) await t.insert(table, {'name': name, 'time': nowIso()});
+        }
+
+        for (final item in items) {
+          if (item.action == 'skip') {
             skipped++;
             continue;
           }
-          final bc = m['barcode'] ?? '';
-          if (bc.isNotEmpty && (await t.query('products', where: 'barcode = ?', whereArgs: [bc])).isNotEmpty) {
-            skipped++;
+          final m = item.data;
+          for (final x in [('product_category', m['category']), ('product_units', m['unit']), ('product_units', m['unit2']), ('product_units', m['unit3'])]) {
+            await addName(x.$1, x.$2 ?? '');
+          }
+          final q = num0(m['quantity'] ?? '');
+          if (item.action == 'replace' || item.action == 'merge') {
+            final id = item.found.first['_id'] as int;
+            final old = (await t.query('products', where: '_id = ?', whereArgs: [id])).first;
+            final oldQty = (old['quantity'] as num?)?.toDouble() ?? 0;
+            // only filled cells of chosen columns overwrite; the product keeps its store
+            final data = <String, Object?>{
+              for (final k in const ['barcode', 'category', 'unit', 'unit2', 'unit3', 'currency'])
+                if ((m[k] ?? '').isNotEmpty) k: m[k],
+              for (final k in const ['buyprice', 'price', 'unit2Qty', 'unit3Qty'])
+                if ((m[k] ?? '').isNotEmpty) k: num0(m[k]!),
+              if ((m['expairy'] ?? '').isNotEmpty) 'expairy': date(m['expairy']!),
+            };
+            var delta = 0.0;
+            if ((m['quantity'] ?? '').isNotEmpty) {
+              final total = item.action == 'merge' ? oldQty + q : q.toDouble();
+              delta = total - oldQty;
+              data['quantity'] = total;
+            }
+            if (data.isNotEmpty) await t.update('products', data, where: '_id = ?', whereArgs: [id]);
+            if (delta != 0) {
+              final store = (old['storageN'] as String?) ?? defStore;
+              final n = await t.rawUpdate('UPDATE product_stock SET qty = qty + ? WHERE prodId = ? AND storage = ?', [delta, id, store]);
+              if (n == 0) await t.insert('product_stock', {'prodId': id, 'storage': store, 'qty': delta});
+              final buy = (data['buyprice'] ?? old['buyprice']) as num;
+              await t.insert('product_traffic', {
+                'isArchived': 0, 'isIn': delta > 0 ? 1 : 0, 'prodId': id, 'accountName': '', 'time': nowIso(), 'process': 'استيراد اكسل',
+                'price': buy, 'quantity': delta.abs(), 'prodUnit': old['unit'], 'total': delta.abs() * buy, 'storageName': store,
+              });
+            }
+            updated++;
             continue;
           }
           final store = (m['storageN'] ?? '').isEmpty ? defStore : m['storageN']!;
-          for (final x in [('product_storage', store), ('product_category', m['category'] ?? ''), ('product_units', m['unit'] ?? ''), ('product_units', m['unit2'] ?? ''), ('product_units', m['unit3'] ?? '')]) {
-            if (x.$2.isNotEmpty && (await t.query(x.$1, where: 'name = ?', whereArgs: [x.$2])).isEmpty) await t.insert(x.$1, {'name': x.$2, 'time': nowIso()});
-          }
-          final q = num0(m['quantity'] ?? '');
+          await addName('product_storage', store);
           final price = num0(m['price'] ?? '');
           final id = await t.insert('products', {
-            'name': name, 'barcode': bc.isEmpty ? null : bc, 'buyprice': num0(m['buyprice'] ?? ''), 'price': price, 'price_1': price, 'price_2': price, 'price_3': price,
+            'name': item.name, 'barcode': item.barcode.isEmpty ? null : item.barcode, 'buyprice': num0(m['buyprice'] ?? ''), 'price': price, 'price_1': price, 'price_2': price, 'price_3': price,
             'quantity': q, 'category': (m['category'] ?? '').isEmpty ? null : m['category'], 'unit': (m['unit'] ?? '').isEmpty ? 'حبة' : m['unit'],
             'unit2': m['unit2'] ?? '', 'unit3': m['unit3'] ?? '', 'unit2Qty': num0(m['unit2Qty'] ?? ''), 'unit3Qty': num0(m['unit3Qty'] ?? ''),
             'currency': (m['currency'] ?? '').isEmpty ? null : m['currency'], 'storageN': store, 'expairy': date(m['expairy'] ?? ''), 'time': nowIso(),
@@ -130,7 +177,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
           added++;
         }
       });
-      if (mounted) info(context, 'تم استيراد $added صنف${skipped > 0 ? ' وتخطي $skipped (مكرر أو بدون اسم)' : ''}.');
+      if (mounted) info(context, 'تمت إضافة $added صنف، وتحديث $updated، وتخطي $skipped.');
     } catch (e) {
       if (mounted) info(context, 'تعذر قراءة الملف. تأكد أنه بصيغة XLSX وأن الأعمدة بنفس الترتيب.\n$e');
     }
@@ -138,7 +185,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
   }
 
   /// The chosen columns side by side with sample rows; the first one is rightmost, like column A in an Arabic sheet.
-  Widget preview() {
+  Widget preview([ScrollController? scroll]) {
     const samples = {
       'barcode': '10001', 'name': 'بنادول', 'buyprice': '150', 'price': '250', 'quantity': '20', 'category': 'أدوية',
       'unit': 'حبة', 'unit2': 'شريط', 'unit2Qty': '10', 'unit3': 'كرتون', 'unit3Qty': '100', 'defUnit': '1',
@@ -151,7 +198,12 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
         child: Text(t, textAlign: TextAlign.center, softWrap: false, style: TextStyle(color: Colors.black87, fontSize: 12, fontWeight: head ? FontWeight.bold : FontWeight.normal)));
     return Container(
       color: const Color(0xFFE0E0E0),
-      child: SingleChildScrollView(
+      child: Scrollbar(
+        controller: scroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+        controller: scroll,
+        padding: const EdgeInsets.only(bottom: 12),
         scrollDirection: Axis.horizontal,
         child: Table(
           defaultColumnWidth: const IntrinsicColumnWidth(),
@@ -162,6 +214,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -170,7 +223,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
         builder: (c) => AlertDialog(
           backgroundColor: Colors.white,
           title: const Text('مثال لملف الاكسل', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 15)),
-          content: SizedBox(width: double.maxFinite, child: preview()),
+          content: SizedBox(width: double.maxFinite, child: preview(exampleScroll)),
         ),
       );
 
@@ -211,7 +264,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
             ]),
           ),
           Padding(padding: const EdgeInsets.only(top: 8), child: GradBtn('مثال لملف الاكسل', width: double.infinity, onTap: example)),
-          Padding(padding: const EdgeInsets.only(top: 8), child: preview()),
+          Padding(padding: const EdgeInsets.only(top: 8), child: preview(previewScroll)),
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: GradBtn('اختيار ملف الاكسل واستيراد الأصناف', icon: Icons.upload_file, width: double.infinity, height: 44, onTap: busy ? null : run),

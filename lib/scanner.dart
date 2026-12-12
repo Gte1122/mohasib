@@ -77,7 +77,13 @@ class _ScanPageState extends State<_ScanPage> with SingleTickerProviderStateMixi
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'قراءة الباركود',
-        actions: [IconButton(icon: const Icon(Icons.flash_on), onPressed: ctl.toggleTorch), IconButton(icon: const Icon(Icons.cameraswitch), onPressed: ctl.switchCamera)],
+        actions: [ValueListenableBuilder(
+            valueListenable: ctl,
+            builder: (_, s, __) => IconButton(
+              icon: Icon(s.torchState == TorchState.on ? Icons.flash_off : Icons.flash_on),
+              onPressed: s.torchState == TorchState.unavailable ? null : ctl.toggleTorch,
+            ),
+          ), IconButton(icon: const Icon(Icons.cameraswitch), onPressed: ctl.switchCamera)],
         body: Stack(children: [
           MobileScanner(
             controller: ctl,
@@ -89,7 +95,7 @@ class _ScanPageState extends State<_ScanPage> with SingleTickerProviderStateMixi
               _player.play(BytesSource(_beep, mimeType: 'audio/wav'));
               Navigator.pop(context, v);
             },
-            errorBuilder: (c, e, _) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('تعذر فتح الكاميرا. تأكد من منح إذن الكاميرا للتطبيق من إعدادات الجهاز.\n\n${e.errorCode.name}: ${e.errorDetails?.message ?? ''}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)))),
+            errorBuilder: (c, e) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('تعذر فتح الكاميرا. تأكد من منح إذن الكاميرا للتطبيق من إعدادات الجهاز.\n\n${e.errorCode.name}: ${e.errorDetails?.message ?? ''}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)))),
           ),
           Center(
             child: Container(

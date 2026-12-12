@@ -10,6 +10,7 @@ import '../scanner.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'import_screen.dart';
 
 class AvailableProducts extends StatefulWidget {
   const AvailableProducts({super.key});
@@ -132,6 +133,13 @@ class _AvailableProductsState extends State<AvailableProducts> {
   Widget build(BuildContext context) => AppPage(
         title: 'الأصناف المتوفرة في المخزن',
         actions: [
+          IconButton(
+              icon: const Icon(Icons.upload_file),
+              tooltip: 'استيراد الأصناف من اكسل',
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportProductsScreen()));
+                load();
+              }),
           IconButton(icon: const Icon(Icons.filter_alt_outlined), onPressed: filter),
           IconButton(icon: const Icon(Icons.picture_as_pdf_outlined), tooltip: 'طباعة تقرير للأصناف', onPressed: reportDialog),
         ],

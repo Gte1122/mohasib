@@ -40,7 +40,9 @@ jobs:
           fi
       - run: flutter pub get
       - run: flutter test
-      - run: flutter build apk --release
+      - run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }}
+      - name: Show the APK version and permissions
+        run: $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/aapt dump badging build/app/outputs/flutter-apk/app-release.apk | grep -E "^package|uses-permission"
       - uses: actions/upload-artifact@v4
         with:
           name: mohasib-apk
