@@ -22,8 +22,13 @@ class Line {
   double cost;
   String unit;
   String? barcode;
-  Line({this.productId, required this.name, this.qty = 1, required this.price, this.cost = 0, this.unit = '', this.barcode});
+  /// Base units in one [unit] (1 for the default unit).
+  double factor;
+  /// Bumped when the line is edited in a dialog, so its price field rebuilds.
+  int rev = 0;
+  Line({this.productId, required this.name, this.qty = 1, required this.price, this.cost = 0, this.unit = '', this.barcode, this.factor = 1});
   double get total => qty * price;
+  double get baseQty => qty * factor;
 }
 
 class InvoiceTotals {
@@ -35,6 +40,17 @@ class InvoiceTotals {
     final tax = taxable * taxPercent / 100;
     return InvoiceTotals(sub, discount, tax, taxable + tax);
   }
+}
+
+/// The units a product can be traded in, with how many base units each one holds.
+List<(String, double)> unitsOf(Map<String, Object?> p) {
+  final out = [('${p['unit'] ?? ''}', 1.0)];
+  for (final k in const ['unit2', 'unit3']) {
+    final name = '${p[k] ?? ''}';
+    final f = (p['${k}Qty'] as num?)?.toDouble() ?? 0;
+    if (name.isNotEmpty && f > 0) out.add((name, f));
+  }
+  return out;
 }
 
 String nowIso() => DateTime.now().toIso8601String();
@@ -109,6 +125,7 @@ class Svc {
     int payMeth = 0,
     List<(DateTime, double)> installments = const [],
     String? payRef,
+    DateTime? date,
   }) async {
     if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
     final tot = InvoiceTotals.of(lines, discount, taxPercent);
@@ -121,15 +138,19 @@ class Svc {
       final sale = kind == Kind.sale;
       final sign = isReturn ? -1 : 1;
       final stockUp = sale == isReturn; // sale-return or buy -> stock increases
-      final time = nowIso();
+      final time = date?.toIso8601String() ?? nowIso();
 
       // stock check for outgoing goods
       if (!stockUp) {
+        final need = <int, double>{};
         for (final l in lines.where((l) => l.productId != null)) {
-          final r = await t.query('products', where: '_id = ?', whereArgs: [l.productId]);
+          need[l.productId!] = (need[l.productId!] ?? 0) + l.baseQty;
+        }
+        for (final e in need.entries) {
+          final r = await t.query('products', where: '_id = ?', whereArgs: [e.key]);
           if (r.isNotEmpty && (r.first['isServProd'] ?? 0) != 1) {
             final have = (r.first['quantity'] as num).toDouble();
-            if (have < l.qty) throw 'الكمية بالمخزن لا تكفي: ${l.name} (المتوفر ${_n(have)})';
+            if (have < e.value) throw 'الكمية بالمخزن لا تكفي: ${r.first['name']} (المتوفر ${_n(have)})';
           }
         }
       }
@@ -151,7 +172,7 @@ class Svc {
 
       for (final l in lines) {
         await t.insert(kind.transTable, {
-          'prodBarcode': l.barcode, 'unitName': l.unit, 'returnedinvoice': isReturn ? 1 : 0,
+          'prodBarcode': l.barcode, 'unitName': l.unit, 'unitQty': l.factor, 'returnedinvoice': isReturn ? 1 : 0,
           'isArchived': 0, 'brandname': l.name, 'quantity': l.qty, 'price': l.price,
           'profit': sale ? (l.price - l.cost) * l.qty : 0, 'total': l.total, 'time': time,
           'invoice_id': invId, 'product_id': l.productId,
@@ -162,23 +183,23 @@ class Svc {
             final serv = (r.first['isServProd'] ?? 0) == 1;
             final q = (r.first['quantity'] as num).toDouble();
             final upd = <String, Object?>{};
-            if (!serv) upd['quantity'] = stockUp ? q + l.qty : q - l.qty;
+            if (!serv) upd['quantity'] = stockUp ? q + l.baseQty : q - l.baseQty;
             if (!sale && !isReturn) {
               final old = (r.first['buyprice'] as num?)?.toDouble() ?? 0;
               // متوسط سعر الشراء (إعداد البيع والشراء) أو آخر سعر شراء
-              upd['buyprice'] = Prefs.b('avgCost', true) && q > 0 && old > 0 ? (old * q + l.price * l.qty) / (q + l.qty) : l.price;
+              upd['buyprice'] = Prefs.b('avgCost', true) && q > 0 && old > 0 ? (old * q + l.total) / (q + l.baseQty) : l.price / l.factor;
             }
             if (upd.isNotEmpty) {
               await t.update('products', upd, where: '_id = ?', whereArgs: [l.productId]);
             }
             if (!serv) {
-              await _stock(t, l.productId!, (r.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? l.qty : -l.qty);
+              await _stock(t, l.productId!, (r.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? l.baseQty : -l.baseQty);
             }
             await t.insert('product_traffic', {
               'isArchived': 0, 'isIn': stockUp ? 1 : 0, 'prodId': l.productId,
               'accountName': partyName ?? '', 'invoiceNum': invNum, 'time': time,
-              'process': '${isReturn ? 'مردود ' : ''}${kind.title}', 'price': l.price,
-              'quantity': l.qty, 'prodUnit': l.unit, 'total': l.total,
+              'process': '${isReturn ? 'مردود ' : ''}${kind.title}', 'price': l.price / l.factor,
+              'quantity': l.baseQty, 'prodUnit': r.first['unit'], 'total': l.total,
               'storageName': r.first['storageN'],
             });
           }

@@ -49,7 +49,7 @@ class PdfService {
             ]),
             for (final l in lines)
               pw.TableRow(children: [
-                cell('${l['brandname']}'), cell(money(l['quantity'] as num)), cell(money(l['price'] as num)), cell(money(l['total'] as num)),
+                cell('${l['brandname']}'), cell('${money(l['quantity'] as num)} ${l['unitName'] ?? ''}'), cell(money(l['price'] as num)), cell(money(l['total'] as num)),
               ]),
           ],
         ),

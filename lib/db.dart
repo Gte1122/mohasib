@@ -24,6 +24,15 @@ class Db {
           await d.execute('CREATE TABLE IF NOT EXISTS product_serials (_id INTEGER PRIMARY KEY AUTOINCREMENT, prodId INTEGER, serial TEXT, sold INTEGER DEFAULT 0)');
           final cols = await d.rawQuery('PRAGMA table_info(products)');
           if (!cols.any((c) => c['name'] == 'image')) await d.execute('ALTER TABLE products ADD COLUMN image TEXT');
+          for (final (table, col) in const [
+            ('saleinvoicestrans', 'unitQty REAL'),
+            ('buyinvoicestrans', 'unitQty REAL'),
+            ('suppliers', 'commercialNo TEXT'),
+            ('suppliers', 'notifyVia TEXT'),
+          ]) {
+            final have = await d.rawQuery('PRAGMA table_info($table)');
+            if (!have.any((c) => c['name'] == col.split(' ').first)) await d.execute('ALTER TABLE $table ADD COLUMN $col');
+          }
         },
       );
 
