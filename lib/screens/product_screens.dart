@@ -140,14 +140,15 @@ class _AvailableProductsState extends State<AvailableProducts> {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportProductsScreen()));
                 load();
               }),
-          IconButton(icon: const Icon(Icons.filter_alt_outlined), onPressed: filter),
           IconButton(icon: const Icon(Icons.picture_as_pdf_outlined), tooltip: 'طباعة تقرير للأصناف', onPressed: reportDialog),
         ],
         body: Column(children: [
           Text('الأصناف المعرّفة : ${rows.length}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
           Padding(
             padding: const EdgeInsets.all(8),
-            child: WField(
+            child: Row(children: [
+              IconButton(icon: const Icon(Icons.category), tooltip: 'فرز حسب التصنيف', onPressed: filter),
+              Expanded(child: WField(
               c: searchCtl,
               hint: Prefs.b('prodBarcode', true) ? 'اسم الصنف او رقم الباركود' : 'اسم الصنف',
               fill: Colors.white,
@@ -161,7 +162,8 @@ class _AvailableProductsState extends State<AvailableProducts> {
                 q = v;
                 load();
               },
-            ),
+              )),
+            ]),
           ),
           THead(['الكمية', 'السعر', 'الصنف', if (showExpiry) 'الأيام المتبقية قبل الانتهاء']),
           Expanded(
@@ -174,7 +176,7 @@ class _AvailableProductsState extends State<AvailableProducts> {
                   Text(money(r['quantity'] as num)),
                   Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), color: C.field, child: Text(money(r['price'] as num))),
                   Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  if (showExpiry) Text(dl == null ? '—' : '$dl', style: TextStyle(color: (dl ?? 1) <= 0 ? Colors.red : null)),
+                  if (showExpiry) Text(dl == null ? '—' : '$dl', style: TextStyle(color: dl == null ? null : dl <= 0 ? Colors.red : dl <= 30 ? Colors.orange : null)),
                 ], index: i, onTap: () async {
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductForm(product: r)));
                   load();
@@ -283,6 +285,17 @@ class _ProductFormState extends State<ProductForm> {
           onChanged: on,
         ),
       ]);
+
+  /// Offers only the units the other two slots do not use; the 2nd and 3rd can be emptied again.
+  Widget unitPicker(String key) {
+    const none = 'فارغ';
+    final used = {for (final k in const ['unit', 'unit2', 'unit3']) if (k != key) c[k]!.text};
+    final value = c[key]!.text;
+    return dd('', value.isEmpty ? null : value, [if (key != 'unit') none, ...units.where((u) => !used.contains(u))], (v) => setState(() {
+          c[key]!.text = v == null || v == none ? '' : v;
+          if (c[key]!.text.isEmpty) c['${key}Qty']?.clear();
+        }), hint: none);
+  }
 
   Widget lbl(String t, TextEditingController ctl, {bool number = false, bool ro = false, String? hint}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [label(t), WField(c: ctl, number: number, readOnly: ro, hint: hint)]);
@@ -525,11 +538,11 @@ class _ProductFormState extends State<ProductForm> {
                   ),
                 ]),
                 Row(children: [
-                  Expanded(child: dd('', c['unit']!.text.isEmpty ? null : c['unit']!.text, units, (v) => setState(() => c['unit']!.text = v ?? ''))),
+                  Expanded(child: unitPicker('unit')),
                   const SizedBox(width: 6),
-                  Expanded(child: dd('', c['unit2']!.text.isEmpty ? null : c['unit2']!.text, units, (v) => setState(() => c['unit2']!.text = v ?? ''), hint: 'فارغ')),
+                  Expanded(child: unitPicker('unit2')),
                   const SizedBox(width: 6),
-                  Expanded(child: dd('', c['unit3']!.text.isEmpty ? null : c['unit3']!.text, units, (v) => setState(() => c['unit3']!.text = v ?? ''), hint: 'فارغ')),
+                  Expanded(child: unitPicker('unit3')),
                 ]),
                 const SizedBox(height: 6),
                 Row(children: [

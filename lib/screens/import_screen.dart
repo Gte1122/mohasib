@@ -170,7 +170,8 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
           final id = await t.insert('products', {
             'name': item.name, 'barcode': item.barcode.isEmpty ? null : item.barcode, 'buyprice': num0(m['buyprice'] ?? ''), 'price': price, 'price_1': price, 'price_2': price, 'price_3': price,
             'quantity': q, 'category': (m['category'] ?? '').isEmpty ? null : m['category'], 'unit': (m['unit'] ?? '').isEmpty ? 'حبة' : m['unit'],
-            'unit2': m['unit2'] ?? '', 'unit3': m['unit3'] ?? '', 'unit2Qty': num0(m['unit2Qty'] ?? ''), 'unit3Qty': num0(m['unit3Qty'] ?? ''),
+            'unit2': m['unit2'] == (m['unit'] ?? '') ? '' : m['unit2'] ?? '',
+            'unit3': m['unit3'] == (m['unit'] ?? '') || m['unit3'] == (m['unit2'] ?? '') ? '' : m['unit3'] ?? '', 'unit2Qty': num0(m['unit2Qty'] ?? ''), 'unit3Qty': num0(m['unit3Qty'] ?? ''),
             'currency': (m['currency'] ?? '').isEmpty ? null : m['currency'], 'storageN': store, 'expairy': date(m['expairy'] ?? ''), 'time': nowIso(),
           });
           await t.insert('product_stock', {'prodId': id, 'storage': store, 'qty': q});
