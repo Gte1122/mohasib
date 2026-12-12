@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main]
+    branches: [main, inventory-screen]
   workflow_dispatch:
 
 jobs:
@@ -24,6 +24,20 @@ jobs:
       - name: Skip release lint (it crashes inside a plugin's Java sources)
         run: |
           printf '\nallprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }\n}\n' >> android/build.gradle.kts
+      # R8 shrinking is a known cause of camera/ML Kit failures in release builds only
+      - name: Disable code shrinking
+        run: |
+          printf '\nandroid {\n    buildTypes {\n        getByName("release") {\n            isMinifyEnabled = false\n            isShrinkResources = false\n        }\n    }\n}\n' >> android/app/build.gradle.kts
+      # without a fixed key every build is signed differently and will not install over the previous one
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p ~/.android && echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          else
+            echo "::warning::KEYSTORE_B64 secret is not set; this APK is signed with a temporary key"
+          fi
       - run: flutter pub get
       - run: flutter test
       - run: flutter build apk --release

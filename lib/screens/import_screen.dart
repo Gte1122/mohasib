@@ -88,12 +88,20 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
       final isCsv = (f!.files.single.name).toLowerCase().endsWith('.csv');
       final rows = isCsv ? readCsv(utf8.decode(bytes, allowMalformed: true)) : readXlsx(bytes);
       final order = [for (final c in cols) if (sel.contains(c.$1)) c.$1];
+      // Excel stores dates as a day count since 1899-12-30
+      String date(String v) {
+        final n = double.tryParse(v);
+        return n == null ? v : DateTime(1899, 12, 30 + n.floor()).toIso8601String().substring(0, 10);
+      }
+      // the first row is a header only if a numeric column in it holds text
+      final numAt = order.indexWhere((k) => const ['buyprice', 'price', 'quantity'].contains(k));
+      final first = numAt >= 0 && rows.isNotEmpty && numAt < rows[0].length && double.tryParse(rows[0][numAt].replaceAll(',', '')) != null ? 0 : 1;
       final d = await Db.get();
       var added = 0, skipped = 0;
       final stores = [for (final r in await d.query('product_storage')) '${r['name']}'];
       final defStore = stores.isEmpty ? 'المخزن الرئيسي' : stores.first;
       await d.transaction((t) async {
-        for (var i = 1; i < rows.length; i++) {
+        for (var i = first; i < rows.length; i++) {
           final r = rows[i];
           final m = <String, String>{for (var k = 0; k < order.length; k++) order[k]: k < r.length ? r[k] : ''};
           final name = m['name'] ?? '';
@@ -116,7 +124,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
             'name': name, 'barcode': bc.isEmpty ? null : bc, 'buyprice': num0(m['buyprice'] ?? ''), 'price': price, 'price_1': price, 'price_2': price, 'price_3': price,
             'quantity': q, 'category': (m['category'] ?? '').isEmpty ? null : m['category'], 'unit': (m['unit'] ?? '').isEmpty ? 'حبة' : m['unit'],
             'unit2': m['unit2'] ?? '', 'unit3': m['unit3'] ?? '', 'unit2Qty': num0(m['unit2Qty'] ?? ''), 'unit3Qty': num0(m['unit3Qty'] ?? ''),
-            'currency': (m['currency'] ?? '').isEmpty ? null : m['currency'], 'storageN': store, 'expairy': m['expairy'] ?? '', 'time': nowIso(),
+            'currency': (m['currency'] ?? '').isEmpty ? null : m['currency'], 'storageN': store, 'expairy': date(m['expairy'] ?? ''), 'time': nowIso(),
           });
           await t.insert('product_stock', {'prodId': id, 'storage': store, 'qty': q});
           added++;
@@ -124,9 +132,37 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
       });
       if (mounted) info(context, 'تم استيراد $added صنف${skipped > 0 ? ' وتخطي $skipped (مكرر أو بدون اسم)' : ''}.');
     } catch (e) {
-      if (mounted) info(context, 'تعذر قراءة الملف. تأكد أنه بصيغة XLSX وأن الأعمدة بنفس الترتيب.');
+      if (mounted) info(context, 'تعذر قراءة الملف. تأكد أنه بصيغة XLSX وأن الأعمدة بنفس الترتيب.\n$e');
     }
     if (mounted) setState(() => busy = false);
+  }
+
+  /// The chosen columns side by side with sample rows; the first one is rightmost, like column A in an Arabic sheet.
+  Widget preview() {
+    const samples = {
+      'barcode': '10001', 'name': 'بنادول', 'buyprice': '150', 'price': '250', 'quantity': '20', 'category': 'أدوية',
+      'unit': 'حبة', 'unit2': 'شريط', 'unit2Qty': '10', 'unit3': 'كرتون', 'unit3Qty': '100', 'defUnit': '1',
+      'currency': 'ريال يمني', 'storageN': 'الرئيسي', 'expairy': '2027-01-31',
+    };
+    final shown = [for (final c in cols) if (sel.contains(c.$1)) c];
+    if (shown.isEmpty) return const SizedBox();
+    Widget cell(String t, {bool head = false}) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Text(t, textAlign: TextAlign.center, softWrap: false, style: TextStyle(color: Colors.black87, fontSize: 12, fontWeight: head ? FontWeight.bold : FontWeight.normal)));
+    return Container(
+      color: const Color(0xFFE0E0E0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          border: TableBorder.all(color: Colors.black26),
+          children: [
+            TableRow(children: [for (final c in shown) cell(c.$2, head: true)]),
+            for (var i = 0; i < 3; i++) TableRow(children: [for (final c in shown) cell(samples[c.$1]!)]),
+          ],
+        ),
+      ),
+    );
   }
 
   void example() => showDialog<void>(
@@ -134,10 +170,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
         builder: (c) => AlertDialog(
           backgroundColor: Colors.white,
           title: const Text('مثال لملف الاكسل', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 15)),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const THead(['سعر البيع', 'سعر الشراء', 'اسم الصنف']),
-            for (var i = 0; i < 3; i++) TRow(const [Text('250'), Text('150'), Text('بناول')], index: i),
-          ]),
+          content: SizedBox(width: double.maxFinite, child: preview()),
         ),
       );
 
@@ -170,7 +203,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
                 CheckboxListTile(
                   dense: true,
                   visualDensity: VisualDensity.compact,
-                  controlAffinity: ListTileControlAffinity.trailing,
+                  controlAffinity: ListTileControlAffinity.leading,
                   title: Text(c.$2, style: const TextStyle(color: Colors.black87, fontSize: 12)),
                   value: sel.contains(c.$1),
                   onChanged: (v) => setState(() => v! ? sel.add(c.$1) : sel.remove(c.$1)),
@@ -178,14 +211,10 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
             ]),
           ),
           Padding(padding: const EdgeInsets.only(top: 8), child: GradBtn('مثال لملف الاكسل', width: double.infinity, onTap: example)),
+          Padding(padding: const EdgeInsets.only(top: 8), child: preview()),
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Column(children: [
-              const Text('ترتيب أعمدة الملف المطلوب:', style: TextStyle(fontSize: 12)),
-              const SizedBox(height: 4),
-              THead([for (final c in cols.reversed) if (sel.contains(c.$1)) c.$2]),
-              TRow([for (final c in cols.reversed) if (sel.contains(c.$1)) const Text('...')]),
-            ]),
+            child: GradBtn('اختيار ملف الاكسل واستيراد الأصناف', icon: Icons.upload_file, width: double.infinity, height: 44, onTap: busy ? null : run),
           ),
         ]),
       );

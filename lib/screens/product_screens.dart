@@ -505,7 +505,17 @@ class _ProductFormState extends State<ProductForm> {
               lbl('سعر البيع - حد أدنى للسعر $u', c['price_2']!, number: true),
               if (sUnits) check('إدخال وحدة الصنف', useUnits, (v) => setState(() => useUnits = v!)),
               if (useUnits) ...[
-                Align(alignment: Alignment.centerRight, child: Text('الوحدة الافتراضية: $unitName', style: const TextStyle(color: Colors.black54, fontSize: 12))),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('الوحدة الافتراضية: $unitName', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  InkWell(
+                    onTap: () => quickAdd('product_units', 'إضافة وحدة جديدة', 'اسم الوحدة', (v) {
+                      // goes into the first empty slot of the three units
+                      final slot = ['unit', 'unit2', 'unit3'].where((k) => c[k]!.text.isEmpty).firstOrNull;
+                      if (slot != null) c[slot]!.text = v;
+                    }),
+                    child: const Text('إضافة وحدة جديدة', style: TextStyle(color: C.blue, fontSize: 11, fontWeight: FontWeight.bold)),
+                  ),
+                ]),
                 Row(children: [
                   Expanded(child: dd('', c['unit']!.text.isEmpty ? null : c['unit']!.text, units, (v) => setState(() => c['unit']!.text = v ?? ''))),
                   const SizedBox(width: 6),
