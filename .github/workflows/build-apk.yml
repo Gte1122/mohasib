@@ -21,6 +21,9 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|android:label="[^"]*"|android:label="المحاسب المالي"|' $M
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application|' $M
+      - name: Skip release lint (it crashes inside a plugin's Java sources)
+        run: |
+          printf '\nallprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }\n}\n' >> android/build.gradle.kts
       - run: flutter pub get
       - run: flutter test
       - run: flutter build apk --release
