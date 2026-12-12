@@ -414,6 +414,17 @@ class _ProductFormState extends State<ProductForm> {
       final old = (widget.product!['quantity'] as num?)?.toDouble() ?? 0;
       data['quantity'] = q;
       await d.update('products', data, where: '_id = ?', whereArgs: [id]);
+      final oldStore = widget.product!['storageN'];
+      if (oldStore != null && storage != null && oldStore != storage) {
+        final from = await d.query('product_stock', where: 'prodId = ? AND storage = ?', whereArgs: [id, oldStore]);
+        if (from.isNotEmpty) {
+          final moved = await d.rawUpdate('UPDATE product_stock SET qty = qty + ? WHERE prodId = ? AND storage = ?', [from.first['qty'], id, storage]);
+          if (moved == 0) {
+            await d.insert('product_stock', {'prodId': id, 'storage': storage, 'qty': from.first['qty']});
+          }
+          await d.delete('product_stock', where: '_id = ?', whereArgs: [from.first['_id']]);
+        }
+      }
       final delta = q - old;
       if (delta != 0 && storage != null) {
         final st = await d.query('product_stock', where: 'prodId = ? AND storage = ?', whereArgs: [id, storage]);
@@ -558,27 +569,32 @@ class _MinStockScreenState extends State<MinStockScreen> {
     load();
   }
 
+  Future<void> pickUnit() async {
+    final u = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Text('فرز كمية الأصناف حسب :', style: TextStyle(color: Colors.black87, fontSize: 13)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final e in const [(1, 'وحدة الصنف الأولى'), (2, 'وحدة الصنف الثانية'), (3, 'وحدة الصنف الثالثة')])
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: GradBtn('${e.$2}${e.$1 == unitNo ? '  ✓' : ''}', width: double.infinity, onTap: () => Navigator.pop(c, e.$1))),
+        ]),
+      ),
+    );
+    if (u == null || !mounted) return;
+    unitNo = u;
+    load();
+  }
+
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'أصناف تنفذ قريبًا من المخزن',
+        actions: [IconButton(icon: const Icon(Icons.filter_list), onPressed: pickUnit)],
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.all(8),
             child: GradBtn(threshold == null ? 'إضغط لتحديد الكمية' : 'الكمية أقل من أو تساوي ${money(threshold)}', onTap: () async {
-              final u = await showDialog<int>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  backgroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  title: const Text('فرز كمية الأصناف حسب :', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                  content: Column(mainAxisSize: MainAxisSize.min, children: [
-                    for (final e in const [(1, 'وحدة الصنف الأولى'), (2, 'وحدة الصنف الثانية'), (3, 'وحدة الصنف الثالثة')])
-                      Padding(padding: const EdgeInsets.only(bottom: 8), child: GradBtn('${e.$2}${e.$1 == unitNo ? '  ✓' : ''}', width: double.infinity, onTap: () => Navigator.pop(c, e.$1))),
-                  ]),
-                ),
-              );
-              if (u == null || !mounted) return;
-              unitNo = u;
               final q = TextEditingController();
               if (!await appDialog(context, 'الكمية', content: WField(c: q, hint: 'أدخل الكمية', number: true))) return;
               threshold = num0(q.text);
