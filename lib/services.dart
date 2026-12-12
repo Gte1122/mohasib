@@ -215,7 +215,7 @@ class Svc {
   }
 
   /// kind: transfer | supply | issue
-  static Future<void> storeMove(String kind, String? from, String? to, String? notes, List<Line> lines) async {
+  static Future<void> storeMove(String kind, String? from, String? to, String? notes, List<Line> lines, {bool deduct = true}) async {
     if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
     final d = await Db.get();
     await d.transaction((t) async {
@@ -227,7 +227,7 @@ class Svc {
           if (q < l.qty) throw 'الكمية في المخزن المحوّل منه لا تكفي: ${l.name}';
           await _stock(t, id, from!, -l.qty);
           await _stock(t, id, to!, l.qty);
-        } else {
+        } else if (deduct) {
           final sign = kind == 'supply' ? 1 : -1;
           final store = (kind == 'supply' ? to : from)!;
           await _stock(t, id, store, sign * l.qty);

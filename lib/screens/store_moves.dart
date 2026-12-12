@@ -37,6 +37,7 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
     final stores = [for (final r in await d.query('product_storage', orderBy: '_id')) '${r['name']}'];
     String? a = stores.isEmpty ? null : stores.first, b = stores.length > 1 ? stores[1] : null;
     final notes = TextEditingController();
+    var deduct = true;
     if (!mounted) return;
     Widget dd(String label, String? v, void Function(String?) on) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: const TextStyle(color: Colors.black87, fontSize: 12)),
@@ -64,6 +65,13 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
             if (kind == 'transfer') ...[const SizedBox(height: 8), dd('إلى المخزن :', b, (v) => set(() => b = v))],
             const SizedBox(height: 8),
             WField(c: notes, hint: 'البيان'),
+            if (kind == 'issue')
+              CheckboxListTile(
+                dense: true,
+                title: const Text('خصم الكميات من المخزن', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                value: deduct,
+                onChanged: (v) => set(() => deduct = v!),
+              ),
           ]),
           actionsAlignment: MainAxisAlignment.spaceEvenly,
           actions: [GradBtn('رجوع', red: true, onTap: () => Navigator.pop(c, false)), GradBtn('تأكيد', onTap: () => Navigator.pop(c, true))],
@@ -74,7 +82,7 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
     if (!mounted) return;
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => StockMoveScreen(kind: kind, title: title, from: kind == 'supply' ? null : a, to: kind == 'transfer' ? b : (kind == 'supply' ? a : null), notes: notes.text)),
+      MaterialPageRoute(builder: (_) => StockMoveScreen(kind: kind, title: title, from: kind == 'supply' ? null : a, to: kind == 'transfer' ? b : (kind == 'supply' ? a : null), notes: notes.text, deduct: deduct)),
     );
     load();
   }
@@ -130,7 +138,8 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
 class StockMoveScreen extends StatefulWidget {
   final String kind, title;
   final String? from, to, notes;
-  const StockMoveScreen({super.key, required this.kind, required this.title, this.from, this.to, this.notes});
+  final bool deduct;
+  const StockMoveScreen({super.key, required this.kind, required this.title, this.from, this.to, this.notes, this.deduct = true});
   @override
   State<StockMoveScreen> createState() => _StockMoveScreenState();
 }
@@ -175,7 +184,7 @@ class _StockMoveScreenState extends State<StockMoveScreen> {
                   : () async {
                       if (!await appDialog(context, 'اتمام العملية')) return;
                       try {
-                        await Svc.storeMove(widget.kind, widget.from, widget.to, widget.notes, lines);
+                        await Svc.storeMove(widget.kind, widget.from, widget.to, widget.notes, lines, deduct: widget.deduct);
                         if (mounted) Navigator.pop(context);
                       } catch (e) {
                         if (mounted) toast(context, '$e');

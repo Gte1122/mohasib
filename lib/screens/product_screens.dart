@@ -10,6 +10,7 @@ import '../scanner.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'import_screen.dart';
 
 class AvailableProducts extends StatefulWidget {
   const AvailableProducts({super.key});
@@ -132,14 +133,22 @@ class _AvailableProductsState extends State<AvailableProducts> {
   Widget build(BuildContext context) => AppPage(
         title: 'الأصناف المتوفرة في المخزن',
         actions: [
-          IconButton(icon: const Icon(Icons.filter_alt_outlined), onPressed: filter),
+          IconButton(
+              icon: const Icon(Icons.upload_file),
+              tooltip: 'استيراد الأصناف من اكسل',
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportProductsScreen()));
+                load();
+              }),
           IconButton(icon: const Icon(Icons.picture_as_pdf_outlined), tooltip: 'طباعة تقرير للأصناف', onPressed: reportDialog),
         ],
         body: Column(children: [
           Text('الأصناف المعرّفة : ${rows.length}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
           Padding(
             padding: const EdgeInsets.all(8),
-            child: WField(
+            child: Row(children: [
+              IconButton(icon: const Icon(Icons.category), tooltip: 'فرز حسب التصنيف', onPressed: filter),
+              Expanded(child: WField(
               c: searchCtl,
               hint: Prefs.b('prodBarcode', true) ? 'اسم الصنف او رقم الباركود' : 'اسم الصنف',
               fill: Colors.white,
@@ -153,7 +162,8 @@ class _AvailableProductsState extends State<AvailableProducts> {
                 q = v;
                 load();
               },
-            ),
+              )),
+            ]),
           ),
           THead(['الكمية', 'السعر', 'الصنف', if (showExpiry) 'الأيام المتبقية قبل الانتهاء']),
           Expanded(
@@ -166,7 +176,7 @@ class _AvailableProductsState extends State<AvailableProducts> {
                   Text(money(r['quantity'] as num)),
                   Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), color: C.field, child: Text(money(r['price'] as num))),
                   Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  if (showExpiry) Text(dl == null ? '—' : '$dl', style: TextStyle(color: (dl ?? 1) <= 0 ? Colors.red : null)),
+                  if (showExpiry) Text(dl == null ? '—' : '$dl', style: TextStyle(color: dl == null ? null : dl <= 0 ? Colors.red : dl <= 30 ? Colors.orange : null)),
                 ], index: i, onTap: () async {
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductForm(product: r)));
                   load();
@@ -275,6 +285,17 @@ class _ProductFormState extends State<ProductForm> {
           onChanged: on,
         ),
       ]);
+
+  /// Offers only the units the other two slots do not use; the 2nd and 3rd can be emptied again.
+  Widget unitPicker(String key) {
+    const none = 'فارغ';
+    final used = {for (final k in const ['unit', 'unit2', 'unit3']) if (k != key) c[k]!.text};
+    final value = c[key]!.text;
+    return dd('', value.isEmpty ? null : value, [if (key != 'unit') none, ...units.where((u) => !used.contains(u))], (v) => setState(() {
+          c[key]!.text = v == null || v == none ? '' : v;
+          if (c[key]!.text.isEmpty) c['${key}Qty']?.clear();
+        }), hint: none);
+  }
 
   Widget lbl(String t, TextEditingController ctl, {bool number = false, bool ro = false, String? hint}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [label(t), WField(c: ctl, number: number, readOnly: ro, hint: hint)]);
@@ -414,6 +435,17 @@ class _ProductFormState extends State<ProductForm> {
       final old = (widget.product!['quantity'] as num?)?.toDouble() ?? 0;
       data['quantity'] = q;
       await d.update('products', data, where: '_id = ?', whereArgs: [id]);
+      final oldStore = widget.product!['storageN'];
+      if (oldStore != null && storage != null && oldStore != storage) {
+        final from = await d.query('product_stock', where: 'prodId = ? AND storage = ?', whereArgs: [id, oldStore]);
+        if (from.isNotEmpty) {
+          final moved = await d.rawUpdate('UPDATE product_stock SET qty = qty + ? WHERE prodId = ? AND storage = ?', [from.first['qty'], id, storage]);
+          if (moved == 0) {
+            await d.insert('product_stock', {'prodId': id, 'storage': storage, 'qty': from.first['qty']});
+          }
+          await d.delete('product_stock', where: '_id = ?', whereArgs: [from.first['_id']]);
+        }
+      }
       final delta = q - old;
       if (delta != 0 && storage != null) {
         final st = await d.query('product_stock', where: 'prodId = ? AND storage = ?', whereArgs: [id, storage]);
@@ -494,13 +526,23 @@ class _ProductFormState extends State<ProductForm> {
               lbl('سعر البيع - حد أدنى للسعر $u', c['price_2']!, number: true),
               if (sUnits) check('إدخال وحدة الصنف', useUnits, (v) => setState(() => useUnits = v!)),
               if (useUnits) ...[
-                Align(alignment: Alignment.centerRight, child: Text('الوحدة الافتراضية: $unitName', style: const TextStyle(color: Colors.black54, fontSize: 12))),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('الوحدة الافتراضية: $unitName', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  InkWell(
+                    onTap: () => quickAdd('product_units', 'إضافة وحدة جديدة', 'اسم الوحدة', (v) {
+                      // goes into the first empty slot of the three units
+                      final slot = ['unit', 'unit2', 'unit3'].where((k) => c[k]!.text.isEmpty).firstOrNull;
+                      if (slot != null) c[slot]!.text = v;
+                    }),
+                    child: const Text('إضافة وحدة جديدة', style: TextStyle(color: C.blue, fontSize: 11, fontWeight: FontWeight.bold)),
+                  ),
+                ]),
                 Row(children: [
-                  Expanded(child: dd('', c['unit']!.text.isEmpty ? null : c['unit']!.text, units, (v) => setState(() => c['unit']!.text = v ?? ''))),
+                  Expanded(child: unitPicker('unit')),
                   const SizedBox(width: 6),
-                  Expanded(child: dd('', c['unit2']!.text.isEmpty ? null : c['unit2']!.text, units, (v) => setState(() => c['unit2']!.text = v ?? ''), hint: 'فارغ')),
+                  Expanded(child: unitPicker('unit2')),
                   const SizedBox(width: 6),
-                  Expanded(child: dd('', c['unit3']!.text.isEmpty ? null : c['unit3']!.text, units, (v) => setState(() => c['unit3']!.text = v ?? ''), hint: 'فارغ')),
+                  Expanded(child: unitPicker('unit3')),
                 ]),
                 const SizedBox(height: 6),
                 Row(children: [
@@ -558,27 +600,32 @@ class _MinStockScreenState extends State<MinStockScreen> {
     load();
   }
 
+  Future<void> pickUnit() async {
+    final u = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Text('فرز كمية الأصناف حسب :', style: TextStyle(color: Colors.black87, fontSize: 13)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final e in const [(1, 'وحدة الصنف الأولى'), (2, 'وحدة الصنف الثانية'), (3, 'وحدة الصنف الثالثة')])
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: GradBtn('${e.$2}${e.$1 == unitNo ? '  ✓' : ''}', width: double.infinity, onTap: () => Navigator.pop(c, e.$1))),
+        ]),
+      ),
+    );
+    if (u == null || !mounted) return;
+    unitNo = u;
+    load();
+  }
+
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'أصناف تنفذ قريبًا من المخزن',
+        actions: [IconButton(icon: const Icon(Icons.filter_list), onPressed: pickUnit)],
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.all(8),
             child: GradBtn(threshold == null ? 'إضغط لتحديد الكمية' : 'الكمية أقل من أو تساوي ${money(threshold)}', onTap: () async {
-              final u = await showDialog<int>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  backgroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  title: const Text('فرز كمية الأصناف حسب :', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                  content: Column(mainAxisSize: MainAxisSize.min, children: [
-                    for (final e in const [(1, 'وحدة الصنف الأولى'), (2, 'وحدة الصنف الثانية'), (3, 'وحدة الصنف الثالثة')])
-                      Padding(padding: const EdgeInsets.only(bottom: 8), child: GradBtn('${e.$2}${e.$1 == unitNo ? '  ✓' : ''}', width: double.infinity, onTap: () => Navigator.pop(c, e.$1))),
-                  ]),
-                ),
-              );
-              if (u == null || !mounted) return;
-              unitNo = u;
               final q = TextEditingController();
               if (!await appDialog(context, 'الكمية', content: WField(c: q, hint: 'أدخل الكمية', number: true))) return;
               threshold = num0(q.text);
