@@ -206,7 +206,7 @@ class InvoiceDetail extends StatelessWidget {
               ListTile(
                 dense: true,
                 title: Text('${l['brandname']}'),
-                subtitle: Text('${money(l['quantity'] as num)} ${l['unitName'] ?? ''} × ${money(l['price'] as num)}'),
+                subtitle: Text('${money(l['quantity'] as num)} ${l['unitName'] ?? ''} × ${money(l['price'] as num)}${((l['bonus'] as num?) ?? 0) > 0 ? '  + بونص ${money(l['bonus'] as num)}' : ''}'),
                 trailing: Text(money(l['total'] as num)),
               ),
             const Divider(),

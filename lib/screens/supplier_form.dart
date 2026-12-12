@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import '../db.dart';
 import '../prefs.dart';
 import '../services.dart';
@@ -18,12 +19,58 @@ class _SupplierFormState extends State<SupplierForm> {
   final address = TextEditingController();
   final balance = TextEditingController();
   final commercial = TextEditingController();
+  final balance2 = TextEditingController();
+  final balance3 = TextEditingController();
+  List<String> currencies = [];
+  String? cur2, cur3;
   String notify = 'whatsapp';
   bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Db.get().then((d) => d.query('currencies', orderBy: '_id')).then((r) {
+      if (mounted) setState(() => currencies = [for (final c in r) if (c['name'] != Prefs.currency) '${c['name']}']);
+    });
+  }
+
+  Future<void> fromContacts() async {
+    try {
+      final c = await FlutterNativeContactPicker().selectContact();
+      if (c == null || !mounted) return;
+      setState(() {
+        name.text = c.fullName ?? name.text;
+        phone.text = c.phoneNumbers?.firstOrNull ?? phone.text;
+      });
+    } catch (_) {
+      if (mounted) toast(context, 'تعذر فتح جهات الاتصال');
+    }
+  }
+
+  Widget foreign(String? value, ValueChanged<String?> on, TextEditingController c) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(children: [
+          Expanded(
+            child: DropdownButton<String>(
+              value: value,
+              isExpanded: true,
+              hint: const Text('العملة', style: TextStyle(color: Colors.black38)),
+              dropdownColor: Colors.white,
+              style: const TextStyle(color: Colors.black87, fontSize: 13),
+              items: [for (final x in currencies) DropdownMenuItem(value: x, child: Text(x))],
+              onChanged: on,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: WField(c: c, number: true, center: true, hint: '0')),
+        ]),
+      );
 
   Future<void> save() async {
     final n = name.text.trim();
     if (n.isEmpty) return toast(context, 'أدخل اسم المورد');
+    if ((num0(balance2.text) != 0 && cur2 == null) || (num0(balance3.text) != 0 && cur3 == null)) return toast(context, 'اختر عملة الرصيد');
+    if (cur2 != null && cur2 == cur3) return toast(context, 'لا تكرر العملة نفسها');
     if (saving) return;
     saving = true;
     final d = await Db.get();
@@ -37,11 +84,19 @@ class _SupplierFormState extends State<SupplierForm> {
       final id = await t.insert('suppliers', {
         'name': n, 'phone': phone.text.trim(), 'address': address.text.trim(),
         'commercialNo': commercial.text.trim(), 'notifyVia': notify,
-        'totalremainOne': open, 'isArchived': 0, 'time': nowIso(),
+        'totalremainOne': open, 'isArchived': 0,
+        'cur2': cur2, 'bal2': num0(balance2.text), 'cur3': cur3, 'bal3': num0(balance3.text), 'time': nowIso(),
       });
       if (open != 0) {
         await t.insert('suppliertrans', {
           'process': 'رصيد افتتاحي', 'forHim': open, 'onHim': 0, 'totalForHim': open,
+          'time': nowIso(), 'supplier_id': id, 'isArchived': 0,
+        });
+      }
+      for (final (cur, v) in [(cur2, num0(balance2.text)), (cur3, num0(balance3.text))]) {
+        if (cur == null || v == 0) continue;
+        await t.insert('suppliertrans', {
+          'process': 'رصيد افتتاحي', 'forHim': v, 'onHim': 0, 'totalForHim': v, 'currency': cur,
           'time': nowIso(), 'supplier_id': id, 'isArchived': 0,
         });
       }
@@ -79,9 +134,15 @@ class _SupplierFormState extends State<SupplierForm> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Icon(Icons.person_add_alt, size: 56, color: Colors.black87),
               field('الإسم بالكامل', name),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(onPressed: fromContacts, icon: const Icon(Icons.contacts, size: 18), label: const Text('من جهات الاتصال')),
+              ),
               field('رقم الهاتف', phone),
               field('العنوان', address),
               field('الرصيد الافتتاحي بالـ${Prefs.currency}', balance, number: true),
+              foreign(cur2, (v) => setState(() => cur2 = v), balance2),
+              foreign(cur3, (v) => setState(() => cur3 = v), balance3),
               field('رقم السجل التجاري', commercial),
               const SizedBox(height: 10),
               const Text('إرسال الإشعارات عبر', style: TextStyle(color: Colors.black54, fontSize: 12)),

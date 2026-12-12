@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../notify.dart';
+import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -130,6 +132,8 @@ class PartyDetail extends StatefulWidget {
 class _PartyDetailState extends State<PartyDetail> {
   List<Map<String, Object?>> ledger = [];
   double balance = 0;
+  /// Supplier balances in other currencies: (slot, currency, amount).
+  List<(int, String, double)> foreign = [];
   bool get isClient => widget.kind == Kind.sale;
 
   @override
@@ -146,6 +150,11 @@ class _PartyDetailState extends State<PartyDetail> {
     if (mounted) {
       setState(() {
         ledger = l;
+        foreign = [
+          if (!isClient && p.isNotEmpty)
+            for (final s in const [2, 3])
+              if (p.first['cur$s'] != null) (s, '${p.first['cur$s']}', (p.first['bal$s'] as num?)?.toDouble() ?? 0),
+        ];
         balance = p.isEmpty ? 0 : ((p.first['totalremainOne'] as num?)?.toDouble() ?? 0);
       });
     }
@@ -156,6 +165,14 @@ class _PartyDetailState extends State<PartyDetail> {
     final notes = TextEditingController();
     int? boxId = await defaultBoxId();
     final boxes = await listBoxes();
+    int slot = 1; // 1 = the main currency
+    final boxAmount = TextEditingController();
+    final d = await Db.get();
+    final rates = {for (final r in await d.query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
+    void convert() {
+      final f = foreign.where((f) => f.$1 == slot).firstOrNull;
+      if (f != null) boxAmount.text = '${num0(amount.text) * (rates[f.$2] ?? 1)}';
+    }
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -163,7 +180,18 @@ class _PartyDetailState extends State<PartyDetail> {
         builder: (c, set) => AlertDialog(
           title: Text(isClient ? 'سند قبض' : 'سند صرف'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            field(amount, 'المبلغ', number: true),
+            if (foreign.isNotEmpty)
+              DropdownButtonFormField<int>(
+                value: slot,
+                decoration: const InputDecoration(labelText: 'عملة الرصيد', isDense: true),
+                items: [DropdownMenuItem(value: 1, child: Text(Prefs.currency)), for (final f in foreign) DropdownMenuItem(value: f.$1, child: Text(f.$2))],
+                onChanged: (v) => set(() {
+                  slot = v!;
+                  convert();
+                }),
+              ),
+            field(amount, 'المبلغ', number: true, onChanged: (_) => convert()),
+            if (slot != 1) field(boxAmount, 'المخصوم من الصندوق بالـ${Prefs.currency}', number: true),
             DropdownButtonFormField<int>(
               value: boxId,
               decoration: const InputDecoration(labelText: 'الصندوق', isDense: true),
@@ -181,8 +209,15 @@ class _PartyDetailState extends State<PartyDetail> {
     );
     final v = num0(amount.text);
     if (ok == true && v > 0 && boxId != null) {
-      await Svc.settle(widget.kind, widget.party['_id'] as int, v, boxId!, notes: notes.text);
-      load();
+      final id = widget.party['_id'] as int;
+      if (slot == 1) {
+        await Svc.settle(widget.kind, id, v, boxId!, notes: notes.text);
+      } else {
+        if (num0(boxAmount.text) <= 0) return;
+        await Svc.settleForeign(id, slot, v, num0(boxAmount.text), boxId!, notes: notes.text);
+      }
+      await load();
+      if (!isClient) await notifySupplierVoucher(id, v, slot);
     }
   }
 
@@ -207,6 +242,11 @@ class _PartyDetailState extends State<PartyDetail> {
             child: StatCard(isClient ? 'الرصيد عليه (مستحق لكم)' : 'الرصيد له (مستحق عليكم)', moneyC(balance),
                 color: balance > 0 ? Colors.red : Colors.green),
           ),
+          for (final f in foreign)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: StatCard('الرصيد له بالـ${f.$2}', '${money(f.$3)} ${f.$2}', color: f.$3 > 0 ? Colors.red : Colors.green),
+            ),
           const Divider(height: 1),
           Expanded(
             child: ListView.separated(
@@ -218,7 +258,7 @@ class _PartyDetailState extends State<PartyDetail> {
                 final down = ((isClient ? e['forHim'] : e['onHim']) as num?) ?? 0;
                 return ListTile(
                   dense: true,
-                  title: Text('${e['process']}${e['billnum'] != null ? ' رقم ${e['billnum']}' : ''}'),
+                  title: Text('${e['process']}${e['billnum'] != null ? ' رقم ${e['billnum']}' : ''}${e['currency'] != null ? ' (${e['currency']})' : ''}'),
                   subtitle: Text(fmtDate('${e['time']}') + ((e['notes'] ?? '').toString().isEmpty ? '' : '  •  ${e['notes']}')),
                   trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                     if (up > 0) Text('+${money(up)}', style: const TextStyle(color: Colors.red)),

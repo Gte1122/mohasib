@@ -353,6 +353,7 @@ class LockSettings extends StatelessWidget {
         ('lockBuyView', 'عرض فواتير المشتريات', '', false),
         ('lockBuyDelete', 'حذف فواتير المشتريات ومردوداتها', '', false),
         ('lockSettings', 'الإعدادات', '', false),
+        ('autoSalePrice', 'تعديل أسعار البيع للصنف تلقائيا عند التعديل على سعر الصنف من فاتورة المشتريات', '', false),
       ]);
 }
 

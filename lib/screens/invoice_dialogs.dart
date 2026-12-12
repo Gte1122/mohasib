@@ -92,6 +92,9 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
   var factor = l.factor;
   final qty = TextEditingController(text: plain(l.qty));
   final price = TextEditingController(text: plain(l.price));
+  final bonus = TextEditingController(text: l.bonus > 0 ? plain(l.bonus) : '');
+  var serials = [...l.serials];
+  final useSerial = buy && Prefs.b('prodSerial', true) && (p?['useSerial'] ?? 0) == 1;
   return showDialog<bool>(
     context: context,
     builder: (_) => StatefulBuilder(
@@ -124,10 +127,25 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
             WField(c: qty, number: true, center: true, hint: 'الكمية'),
             const SizedBox(height: 4),
             Text('الكمية بالـ$unit', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+            if (Prefs.b('bonus', true)) ...[
+              const SizedBox(height: 8),
+              WField(c: bonus, number: true, center: true, hint: '0'),
+              const SizedBox(height: 4),
+              const Text('الكمية المجانية (البونص)', style: TextStyle(color: Colors.black54, fontSize: 11)),
+            ],
             const SizedBox(height: 8),
             WField(c: price, number: true, center: true, readOnly: priceLocked),
             const SizedBox(height: 4),
             Text(buy ? 'سعر الشراء' : 'سعر البيع', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+            if (useSerial) ...[
+              const SizedBox(height: 8),
+              GradBtn('الأرقام التسلسلية (${serials.length})', width: double.infinity, onTap: () async {
+                final t = TextEditingController(text: serials.join('\n'));
+                if (await appDialog(c, 'الأرقام التسلسلية', content: WField(c: t, lines: 6, hint: 'رقم في كل سطر'), ok: 'حفظ')) {
+                  set(() => serials = t.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().toList());
+                }
+              }),
+            ],
           ]),
         ),
         actionsAlignment: MainAxisAlignment.spaceEvenly,
@@ -141,7 +159,9 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               ..factor = factor
               ..cost = unitCost * factor
               ..qty = num0(qty.text)
-              ..price = num0(price.text);
+              ..price = num0(price.text)
+              ..bonus = num0(bonus.text)
+              ..serials = serials;
             Navigator.pop(c, false);
           }),
         ],

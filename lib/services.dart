@@ -24,11 +24,17 @@ class Line {
   String? barcode;
   /// Base units in one [unit] (1 for the default unit).
   double factor;
+  /// Free quantity, in [unit]: moves stock but is not charged.
+  double bonus = 0;
+  /// Serial numbers received (or returned) with a purchase line.
+  List<String> serials = [];
   /// Bumped when the line is edited in a dialog, so its price field rebuilds.
   int rev = 0;
   Line({this.productId, required this.name, this.qty = 1, required this.price, this.cost = 0, this.unit = '', this.barcode, this.factor = 1});
   double get total => qty * price;
   double get baseQty => qty * factor;
+  /// Base units that enter or leave the store, free ones included.
+  double get stockQty => (qty + bonus) * factor;
 }
 
 class InvoiceTotals {
@@ -109,6 +115,22 @@ class Svc {
     });
   }
 
+  /// سند صرف for a supplier balance held in another currency ([slot] 2 or 3).
+  /// [amount] is in that currency, [boxAmount] is what leaves the box.
+  static Future<void> settleForeign(int supplierId, int slot, double amount, double boxAmount, int boxId, {String? notes}) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final r = (await t.query('suppliers', where: '_id = ?', whereArgs: [supplierId])).first;
+      final after = ((r['bal$slot'] as num?)?.toDouble() ?? 0) - amount;
+      await t.update('suppliers', {'bal$slot': after, 'lastTransaction': nowIso()}, where: '_id = ?', whereArgs: [supplierId]);
+      await t.insert('suppliertrans', {
+        'process': 'سند صرف', 'onHim': amount, 'forHim': 0, 'totalForHim': after, 'currency': r['cur$slot'],
+        'time': nowIso(), 'supplier_id': supplierId, 'boxId': boxId, 'notes': notes, 'isArchived': 0,
+      });
+      await _box(t, boxId, -boxAmount, 'سند صرف', notes);
+    });
+  }
+
   // ---------- invoices ----------
   static Future<int> saveInvoice({
     required Kind kind,
@@ -144,7 +166,7 @@ class Svc {
       if (!stockUp) {
         final need = <int, double>{};
         for (final l in lines.where((l) => l.productId != null)) {
-          need[l.productId!] = (need[l.productId!] ?? 0) + l.baseQty;
+          need[l.productId!] = (need[l.productId!] ?? 0) + l.stockQty;
         }
         for (final e in need.entries) {
           final r = await t.query('products', where: '_id = ?', whereArgs: [e.key]);
@@ -158,7 +180,7 @@ class Svc {
       final c = await t.rawQuery('SELECT COALESCE(MAX(invoiceNum),0)+1 AS n FROM ${kind.invTable}');
       final invNum = (c.first['n'] as num).toInt();
       final profit = sale
-          ? lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty) - discount
+          ? lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty - l.cost * l.bonus) - discount
           : 0.0;
 
       final invId = await t.insert(kind.invTable, {
@@ -174,7 +196,7 @@ class Svc {
         await t.insert(kind.transTable, {
           'prodBarcode': l.barcode, 'unitName': l.unit, 'unitQty': l.factor, 'returnedinvoice': isReturn ? 1 : 0,
           'isArchived': 0, 'brandname': l.name, 'quantity': l.qty, 'price': l.price,
-          'profit': sale ? (l.price - l.cost) * l.qty : 0, 'total': l.total, 'time': time,
+          'profit': sale ? (l.price - l.cost) * l.qty - l.cost * l.bonus : 0, 'bonus': l.bonus, 'total': l.total, 'time': time,
           'invoice_id': invId, 'product_id': l.productId,
         });
         if (l.productId != null) {
@@ -183,25 +205,46 @@ class Svc {
             final serv = (r.first['isServProd'] ?? 0) == 1;
             final q = (r.first['quantity'] as num).toDouble();
             final upd = <String, Object?>{};
-            if (!serv) upd['quantity'] = stockUp ? q + l.baseQty : q - l.baseQty;
+            if (!serv) upd['quantity'] = stockUp ? q + l.stockQty : q - l.stockQty;
             if (!sale && !isReturn) {
               final old = (r.first['buyprice'] as num?)?.toDouble() ?? 0;
               // متوسط سعر الشراء (إعداد البيع والشراء) أو آخر سعر شراء
-              upd['buyprice'] = Prefs.b('avgCost', true) && q > 0 && old > 0 ? (old * q + l.total) / (q + l.baseQty) : l.price / l.factor;
+              upd['buyprice'] = Prefs.b('avgCost', true) && q > 0 && old > 0 ? (old * q + l.total) / (q + l.stockQty) : l.price / l.factor;
+              if (Prefs.b('autoSalePrice') && old > 0) {
+                // sale prices move by the same percentage as the purchase price
+                final ratio = l.price / l.factor / old;
+                for (final k in const ['price', 'price_1', 'price_2', 'price_3']) {
+                  upd[k] = (r.first[k] as num).toDouble() * ratio;
+                }
+              }
             }
             if (upd.isNotEmpty) {
               await t.update('products', upd, where: '_id = ?', whereArgs: [l.productId]);
             }
             if (!serv) {
-              await _stock(t, l.productId!, (r.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? l.baseQty : -l.baseQty);
+              await _stock(t, l.productId!, (r.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? l.stockQty : -l.stockQty);
             }
             await t.insert('product_traffic', {
               'isArchived': 0, 'isIn': stockUp ? 1 : 0, 'prodId': l.productId,
               'accountName': partyName ?? '', 'invoiceNum': invNum, 'time': time,
               'process': '${isReturn ? 'مردود ' : ''}${kind.title}', 'price': l.price / l.factor,
-              'quantity': l.baseQty, 'prodUnit': r.first['unit'], 'total': l.total,
+              'quantity': l.stockQty, 'prodUnit': r.first['unit'], 'total': l.total,
               'storageName': r.first['storageN'],
             });
+          }
+        }
+      }
+
+      if (!sale) {
+        for (final l in lines.where((l) => l.productId != null)) {
+          for (final s in l.serials) {
+            const where = 'prodId = ? AND serial = ?';
+            final args = [l.productId, s];
+            if (isReturn) {
+              await t.delete('product_serials', where: where, whereArgs: args);
+            } else if ((await t.query('product_serials', where: where, whereArgs: args)).isEmpty) {
+              await t.insert('product_serials', {'prodId': l.productId, 'serial': s, 'sold': 0});
+            }
           }
         }
       }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../notify.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
 import '../scanner.dart';
@@ -150,7 +151,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       builder: (_) => PaymentDialog(kind: kind, isReturn: widget.isReturn, number: number, total: totals.total, boxes: boxes),
     );
     if (res == null) return;
-    final profit = lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty) - discountValue;
+    final profit = lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty - l.cost * l.bonus) - discountValue;
     try {
       final id = await Svc.saveInvoice(
         kind: kind,
@@ -169,6 +170,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         installments: res.installments,
       );
       if (!mounted) return;
+      if (!sale && !widget.isReturn && res.partyId != null) {
+        await notifySupplierInvoice(res.partyId!, id);
+        if (!mounted) return;
+      }
       if (sale && !widget.isReturn && Prefs.b('showProfit')) toast(context, 'ربح الفاتورة: ${money(profit)}');
       if (Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy')) {
         await PdfService.print(kind, id);
@@ -289,7 +294,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 onDismissed: (_) => setState(() => lines.removeAt(i)),
                 child: TRow([
                   Text(money(l.total)),
-                  GestureDetector(onTap: () => editLine(l), child: Text('${money(l.qty)} ${l.unit}', style: const TextStyle(decoration: TextDecoration.underline))),
+                  GestureDetector(onTap: () => editLine(l), child: Text('${money(l.qty)}${l.bonus > 0 ? ' +${money(l.bonus)}' : ''} ${l.unit}', style: const TextStyle(decoration: TextDecoration.underline))),
                   SizedBox(
                     width: 64,
                     child: TextFormField(
