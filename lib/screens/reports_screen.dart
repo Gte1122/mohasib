@@ -28,6 +28,7 @@ class ReportsScreen extends StatelessWidget {
       ('الأقساط المتأخرة', const LateInstallments()),
       ('الإقرار الضريبي', const TaxReturn()),
       if (Prefs.b('sec_maintenance')) ('الصيانة', const ServiceScreen(kind: 'maintenance', title: 'الصيانة')),
+      if (Prefs.b('sec_maintenance')) ('تقرير بالصيانات الغير مكتملة', const OpenOrdersReport(kind: 'maintenance', title: 'الصيانة')),
       if (Prefs.b('sec_rental')) ('التأجير', const ServiceScreen(kind: 'rental', title: 'التأجير')),
       if (Prefs.b('sec_tailoring')) ('الخياطة', const ServiceScreen(kind: 'tailoring', title: 'الخياطة')),
     ];

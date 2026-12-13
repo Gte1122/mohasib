@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../db.dart';
+import '../notify.dart';
+import '../pdf_service.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -16,11 +20,18 @@ class ServiceScreen extends StatefulWidget {
 class _ServiceScreenState extends State<ServiceScreen> {
   List<Map<String, Object?>> rows = [];
   String q = '';
+  int waiting = 0;
 
   Future<void> load() async {
     final d = await Db.get();
     final r = await d.query('service_orders', where: 'kind = ? AND name LIKE ?', whereArgs: [widget.kind, '%$q%'], orderBy: '_id DESC');
-    if (mounted) setState(() => rows = r);
+    final open = await openOrders(widget.kind);
+    if (mounted) {
+      setState(() {
+        rows = r;
+        waiting = open.length;
+      });
+    }
   }
 
   @override
@@ -32,7 +43,16 @@ class _ServiceScreenState extends State<ServiceScreen> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: widget.title,
-        actions: [IconButton(icon: const Icon(Icons.notifications), onPressed: () => info(context, 'لا توجد إشعارات.'))],
+        actions: [
+          IconButton(
+            tooltip: 'غير المكتملة',
+            icon: Badge(label: Text('$waiting'), child: const Icon(Icons.notifications)),
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => OpenOrdersReport(kind: widget.kind, title: widget.title)));
+              load();
+            },
+          ),
+        ],
         fab: FloatingActionButton.extended(
           backgroundColor: C.blue,
           icon: const Icon(Icons.add, color: Colors.white),
@@ -50,17 +70,72 @@ class _ServiceScreenState extends State<ServiceScreen> {
               load();
             }),
           ),
-          const THead(['رقم الهاتف', 'بيانات العميل', 'الحالة'], flex: [2, 3, 2]),
+          const THead(['☎', 'بيانات العميل', 'رقم الهاتف'], flex: [1, 3, 2]),
           Expanded(
             child: ListView.builder(
               itemCount: rows.length,
-              itemBuilder: (_, i) => TRow([Text('${rows[i]['phone'] ?? ''}'), Text('${rows[i]['name']}'), Text('${rows[i]['status'] ?? 'جديد'}')], flex: const [2, 3, 2], index: i, onTap: () async {
-                final next = {'جديد': 'قيد العمل', 'قيد العمل': 'منتهي', 'منتهي': 'سُلّم'}[rows[i]['status'] ?? 'جديد'] ?? 'جديد';
-                if (await appDialog(context, 'تغيير الحالة إلى "$next"؟')) {
-                  await (await Db.get()).update('service_orders', {'status': next}, where: '_id = ?', whereArgs: [rows[i]['_id']]);
-                  load();
-                }
-              }),
+              itemBuilder: (_, i) {
+                final o = rows[i];
+                final phone = '${o['phone'] ?? ''}';
+                return TRow([
+                  IconButton(
+                    icon: const Icon(Icons.phone, size: 18, color: C.blue),
+                    onPressed: phone.isEmpty ? null : () => launchUrl(Uri.parse('tel:$phone')),
+                  ),
+                  Text('${o['name']}\n${o['status'] ?? 'جديد'}', textAlign: TextAlign.center),
+                  Text(phone),
+                ], flex: const [1, 3, 2], index: i, onTap: () async {
+                  final next = {'جديد': 'قيد العمل', 'قيد العمل': 'منتهي', 'منتهي': 'سُلّم'}[o['status'] ?? 'جديد'] ?? 'جديد';
+                  if (await appDialog(context, 'تغيير الحالة إلى "$next"؟')) {
+                    await (await Db.get()).update('service_orders', {'status': next}, where: '_id = ?', whereArgs: [o['_id']]);
+                    if (next == 'منتهي' && widget.kind == 'maintenance') await notifyServiceDone(o);
+                    load();
+                  }
+                });
+              },
+            ),
+          ),
+        ]),
+      );
+}
+
+/// Orders of one section that are not finished yet, oldest first.
+Future<List<Map<String, Object?>>> openOrders(String kind) async => (await Db.get()).query('service_orders',
+    where: "kind = ? AND COALESCE(status,'جديد') IN ('جديد','قيد العمل')", whereArgs: [kind], orderBy: '_id');
+
+class OpenOrdersReport extends StatefulWidget {
+  final String kind, title;
+  const OpenOrdersReport({super.key, required this.kind, required this.title});
+  @override
+  State<OpenOrdersReport> createState() => _OpenOrdersReportState();
+}
+
+class _OpenOrdersReportState extends State<OpenOrdersReport> {
+  static const head = ['العدد', 'اسم العميل', 'التاريخ', 'ايام التأخير'];
+  List<List<String>> rows = [];
+
+  @override
+  void initState() {
+    super.initState();
+    openOrders(widget.kind).then((r) {
+      if (!mounted) return;
+      setState(() => rows = [
+            for (final (i, o) in r.indexed)
+              ['${i + 1}', '${o['name']}', '${o['time']}'.substring(0, 10), '${DateTime.now().difference(DateTime.parse('${o['time']}')).inDays}'],
+          ]);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'غير المكتملة: ${widget.title}',
+        actions: [IconButton(icon: const Icon(Icons.picture_as_pdf), onPressed: () => PdfService.report('${widget.title}: غير المكتملة', head, rows, preview: true))],
+        body: Column(children: [
+          const THead(head, flex: [1, 3, 2, 2]),
+          Expanded(
+            child: ListView.builder(
+              itemCount: rows.length,
+              itemBuilder: (_, i) => TRow([for (final c in rows[i]) Text(c)], flex: const [1, 3, 2, 2], index: i),
             ),
           ),
         ]),
@@ -78,6 +153,19 @@ class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
   final name = TextEditingController(), phone = TextEditingController(), addr = TextEditingController(), open = TextEditingController(text: '0'), limit = TextEditingController(text: '0'), reg = TextEditingController(), notes = TextEditingController();
   String via = 'whatsapp';
 
+  Future<void> fromContacts() async {
+    try {
+      final c = await FlutterNativeContactPicker().selectContact();
+      if (c == null || !mounted) return;
+      setState(() {
+        name.text = c.fullName ?? name.text;
+        phone.text = c.phoneNumbers?.firstOrNull ?? phone.text;
+      });
+    } catch (_) {
+      if (mounted) toast(context, 'تعذر فتح جهات الاتصال');
+    }
+  }
+
   Widget f(String l, TextEditingController c, {bool n = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(padding: const EdgeInsets.only(top: 8, bottom: 4), child: Text(l, style: const TextStyle(color: Colors.black54, fontSize: 12))),
         WField(c: c, number: n, center: n),
@@ -86,6 +174,7 @@ class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'تسجيل عميل جديد',
+        actions: [IconButton(tooltip: 'من جهات الاتصال', icon: const Icon(Icons.account_circle), onPressed: fromContacts)],
         body: ListView(padding: const EdgeInsets.all(10), children: [
           Container(
             padding: const EdgeInsets.all(14),

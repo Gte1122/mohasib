@@ -59,3 +59,11 @@ Future<void> notifyEmployeePay(Map<String, Object?> emp, double amount) async {
   if (!Prefs.b('nEmployee')) return;
   await _send(emp, '${Prefs.shopName}\nتم صرف مبلغ ${moneyC(amount)} لكم');
 }
+
+const serviceDoneText = 'عزيزنا العميل، تم الانتهاء من صيانة جهازكم، يمكنكم استلامه.';
+
+/// Notice that a maintenance job is finished, with the message chosen in the settings.
+Future<void> notifyServiceDone(Map<String, Object?> order) async {
+  if (!Prefs.b('nMaintDone')) return;
+  await _send(order, '${Prefs.shopName}\n${Prefs.s('maintDoneText', serviceDoneText)}');
+}

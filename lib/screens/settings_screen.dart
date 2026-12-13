@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../db.dart';
 import '../lock.dart';
+import '../notify.dart';
 import '../prefs.dart';
 import '../screen_on.dart';
 import '../services.dart';
@@ -66,8 +67,8 @@ Widget saveBar(BuildContext context, Future<void> Function() save) => SafeArea(
 class _Toggles extends StatefulWidget {
   final String title;
   final List<(String key, String title, String sub, bool def)> items;
-  final Widget? header;
-  const _Toggles(this.title, this.items, {this.header});
+  final Widget? header, footer;
+  const _Toggles(this.title, this.items, {this.header, this.footer});
   @override
   State<_Toggles> createState() => _TogglesState();
 }
@@ -84,6 +85,7 @@ class _TogglesState extends State<_Toggles> {
             await Prefs.setB(i.$1, v);
             setState(() {});
           }),
+          if (widget.footer != null) widget.footer!,
         ]),
       );
 }
@@ -496,6 +498,14 @@ class _PdfFormatSettingsState extends State<PdfFormatSettings> {
 
 class NotifySettings extends StatelessWidget {
   const NotifySettings({super.key});
+
+  Future<void> editDoneText(BuildContext context) async {
+    final c = TextEditingController(text: Prefs.s('maintDoneText', serviceDoneText));
+    if (await appDialog(context, 'نص رسالة الانتهاء من الصيانة', ok: 'حفظ', content: SizedBox(width: 300, child: WField(c: c, lines: 4)))) {
+      await Prefs.setS('maintDoneText', c.text.trim().isEmpty ? serviceDoneText : c.text.trim());
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _Toggles(
         'إرسال الإشعارات برسائل نصية',
@@ -508,7 +518,12 @@ class NotifySettings extends StatelessWidget {
           ('nClientVoucher', 'إرسال إشعارات بسندات العملاء', 'لإرسال إشعار للعميل عند عمل سند القبض أو السلفة', false),
           ('nSupplierVoucher', 'إرسال إشعارات بسندات الموردين', 'لإرسال إشعار للمورد عند عمل سند قبض أو صرف', false),
           ('nEmployee', 'إرسال إشعارات بسحبيات الموظف', 'لإرسال إشعار للموظف عند عملية سحب مبلغ', false),
+          ('nMaintDone', 'إرسال إشعارات عند انتهاء الصيانة', 'لإرسال إشعار للعميل عند تغيير حالة الصيانة إلى منتهي', false),
         ],
+        footer: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          child: GradBtn('إضغط لاختيار نص رسالة الانتهاء من الصيانة', height: 42, onTap: () => editDoneText(context)),
+        ),
         header: Container(
           margin: const EdgeInsets.all(8),
           padding: const EdgeInsets.all(10),
