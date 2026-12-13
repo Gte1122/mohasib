@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mohasib/alerts.dart';
 import 'package:mohasib/db.dart';
 import 'package:mohasib/party_logic.dart';
 import 'package:mohasib/prefs.dart';
@@ -101,5 +102,16 @@ void main() {
     expect(s['salesCost'], 8);
     expect(s['grossProfit'], 12);
     expect(s['expenses'], 0);
+  });
+
+  test('alerts list low stock, expiring items and clients over their limit', () async {
+    final d = await Db.get();
+    await d.insert('products', {'name': 'low', 'buyprice': 1, 'price': 2, 'price_1': 2, 'price_2': 2, 'price_3': 2, 'quantity': 1, 'minQty': 5, 'time': nowIso()});
+    await d.insert('products', {'name': 'old', 'buyprice': 1, 'price': 2, 'price_1': 2, 'price_2': 2, 'price_3': 2, 'quantity': 9, 'expairy': '2020-01-01', 'time': nowIso()});
+    await d.insert('clients', {'name': 'over', 'totalremainOne': 50, 'money_limitOne': 10, 'time': nowIso()});
+    final titles = (await loadAlerts()).map((a) => a.title).join('|');
+    expect(titles, contains('low'));
+    expect(titles, contains('انتهى الصنف old'));
+    expect(titles, contains('over تجاوز'));
   });
 }

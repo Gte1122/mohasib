@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'import_screen.dart';
+import '../db.dart';
 import '../lock.dart';
+import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
+import '../widgets.dart';
+import 'alerts_screen.dart';
 import 'backup_screen.dart';
 import 'boxes_screen.dart';
 import 'company_screen.dart';
@@ -16,14 +20,24 @@ import 'settings_screen.dart';
 import 'voucher_dialog.dart';
 import 'warehouse_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final bell = GlobalKey<AlertBellState>();
 
   @override
   Widget build(BuildContext context) {
-    void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+    // the data behind the alerts may have changed on the screen we come back from
+    Future<void> go(Widget w) async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+      bell.currentState?.load();
+    }
     Future<void> locked(String key, Widget w) async {
-      if (await guard(context, key) && context.mounted) go(w);
+      if (await guard(context, key) && mounted) await go(w);
     }
     const tileLocks = {'الإعدادات': 'lockSettings', 'الاستعلامات والتقارير': 'lockReports'};
     final tiles = <(String, IconData, Color, Widget)>[
@@ -33,7 +47,7 @@ class HomeScreen extends StatelessWidget {
       ('العملاء', Icons.groups, const Color(0xFF333F50), const PartiesScreen(kind: Kind.sale)),
       ('الموردين', Icons.local_shipping, const Color(0xFFD9534F), const PartiesScreen(kind: Kind.buy)),
       ('حركة الشركة', Icons.trending_up, const Color(0xFFF0A020), const CompanyScreen()),
-      ('الصناديق', Icons.lock, const Color(0xFF6B6B7B), const BoxesScreen()),
+      ('الصندوق', Icons.lock, const Color(0xFF6B6B7B), const BoxesScreen()),
       ('المصروفات', Icons.request_quote, const Color(0xFF5BA55B), const ExpensesScreen()),
       ('الموظفين', Icons.badge, const Color(0xFF2F5D8C), const EmployeesScreen()),
       ('الاستعلامات والتقارير', Icons.bar_chart, const Color(0xFF2E9D6B), const ReportsScreen()),
@@ -50,7 +64,7 @@ class HomeScreen extends StatelessWidget {
       ('تقرير بتعاملات الصندوق', Icons.attach_money, () => go(const BoxesScreen())),
       ('عرض مردود فواتير البيع', Icons.inventory, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale, returnsOnly: true))),
       ('عرض مردود فواتير الشراء', Icons.inventory_outlined, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy, returnsOnly: true))),
-      ('استيراد الأصناف من اكسل', Icons.import_export, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportProductsScreen()))),
+      ('استيراد الأصناف من اكسل', Icons.import_export, () => go(const ImportProductsScreen())),
       ('تواصل معنا', Icons.phone, () => info(context, 'للتواصل مع مطوّر التطبيق الأصلي استخدم قنواته الرسمية.')),
       ('تفعيل التطبيق', Icons.vpn_key, () => info(context, 'هذه النسخة المعاد بناؤها لا تحتاج إلى تفعيل.')),
       ('شرح التطبيق', Icons.play_circle_outline, () => info(context, 'سيُضاف شرح مصوّر لاحقًا.')),
@@ -62,7 +76,7 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('الرئيسية'),
         leading: Builder(builder: (c) => IconButton(icon: const Icon(Icons.menu), onPressed: () => Scaffold.of(c).openDrawer())),
-        actions: [IconButton(icon: const Icon(Icons.notifications), onPressed: () => info(context, 'لا توجد إشعارات.'))],
+        actions: [AlertBell(key: bell)],
       ),
       drawer: Drawer(
         backgroundColor: Colors.white,
@@ -73,6 +87,15 @@ class HomeScreen extends StatelessWidget {
               child: Center(child: Text('حساب تجريبي', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold))),
             ),
             const Divider(height: 1, color: Colors.black26),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.currency_exchange, color: Colors.black87, size: 20),
+              title: const Text('سعر الصرف', style: TextStyle(color: Colors.black87, fontSize: 13)),
+              onTap: () {
+                Navigator.pop(context);
+                exchangeRates(context);
+              },
+            ),
             for (final d in drawerItems)
               ListTile(
                 dense: true,
@@ -125,5 +148,27 @@ class HomeScreen extends StatelessWidget {
       ]),
       floatingActionButton: const VoucherFab(),
     );
+  }
+}
+
+/// Rates of the other currencies against the main one; vouchers start from these.
+Future<void> exchangeRates(BuildContext context) async {
+  final d = await Db.get();
+  final rows = [for (final r in await d.query('currencies', orderBy: '_id')) if (r['name'] != Prefs.currency) r];
+  if (!context.mounted) return;
+  final fields = [for (final r in rows) TextEditingController(text: money(r['rate'] as num).replaceAll(',', ''))];
+  final ok = await appDialog(context, 'سعر الصرف مقابل ${Prefs.currency}',
+      ok: 'حفظ',
+      content: SizedBox(
+        width: 300,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < rows.length; i++)
+            Padding(padding: const EdgeInsets.only(top: 8), child: WField(c: fields[i], label: '${rows[i]['name']}', number: true, center: true)),
+        ]),
+      ));
+  if (!ok) return;
+  for (var i = 0; i < rows.length; i++) {
+    final v = num0(fields[i].text).toDouble();
+    if (v > 0) await d.update('currencies', {'rate': v}, where: '_id = ?', whereArgs: [rows[i]['_id']]);
   }
 }
