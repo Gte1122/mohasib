@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:share_plus/share_plus.dart';
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
@@ -10,6 +11,46 @@ import 'widgets.dart';
 
 /// Builds an A4 invoice PDF. Arabic font is fetched via `printing` (needs internet on first use).
 class PdfService {
+  // ---------- report format (chosen in "تنسيق تقارير PDF") ----------
+  static PdfColor get _accent => PdfColor.fromInt(Prefs.i('pdfColor', 0xFF3FA9C9));
+  static PdfColor get _tint {
+    final c = _accent;
+    return PdfColor(c.red + (1 - c.red) * .85, c.green + (1 - c.green) * .85, c.blue + (1 - c.blue) * .85);
+  }
+
+  static pw.BoxDecoration? get _headFill => Prefs.b('pdfFillHeader', true) ? pw.BoxDecoration(color: _accent) : null;
+  static PdfColor get _headText => Prefs.b('pdfFillHeader', true) ? PdfColors.white : _accent;
+  static pw.TableBorder get _border => Prefs.b('pdfLines')
+      ? pw.TableBorder.all(color: PdfColors.grey600)
+      : pw.TableBorder(top: pw.BorderSide(color: _accent), bottom: pw.BorderSide(color: _accent));
+
+  /// The shop identity from "إعدادات الفواتير": Arabic on the right, logo, English on the left.
+  static pw.Widget _letterhead({bool roll = false}) {
+    final path = Prefs.s('logo');
+    final logo = path.isNotEmpty && File(path).existsSync() ? pw.MemoryImage(File(path).readAsBytesSync()) : null;
+    pw.Widget side(List<String> lines, pw.TextDirection dir) => pw.Column(children: [
+          for (var i = 0; i < lines.length; i++)
+            if (lines[i].isNotEmpty)
+              pw.Text(lines[i],
+                  textDirection: dir,
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(fontSize: i == 0 ? (roll ? 11 : 16) : null, fontWeight: i == 0 ? pw.FontWeight.bold : null)),
+        ]);
+    final ar = side([Prefs.shopName, Prefs.shopPhone, Prefs.s('address'), if (Prefs.taxNumber.isNotEmpty) 'الرقم الضريبي: ${Prefs.taxNumber}'], pw.TextDirection.rtl);
+    final enLines = [Prefs.s('shopNameEn'), Prefs.s('shopPhoneEn'), Prefs.s('addressEn')];
+    final en = enLines.every((e) => e.isEmpty) ? null : side(enLines, pw.TextDirection.ltr);
+    final image = logo == null ? null : pw.Image(logo, width: roll ? 50 : 70, height: roll ? 50 : 70, fit: pw.BoxFit.contain);
+    if (roll) {
+      return pw.Column(children: [if (image != null) image, ar, if (en != null) en]);
+    }
+    if (image == null && en == null) return pw.Center(child: ar);
+    return pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+      pw.Expanded(child: ar),
+      if (image != null) image,
+      pw.Expanded(child: en ?? pw.SizedBox()),
+    ]);
+  }
+
   /// A4 by default, or a 58mm receipt when [roll] is set.
   static Future<Uint8List> invoice(Kind kind, int invId, {bool roll = false}) async {
     final d = await Db.get();
@@ -36,17 +77,22 @@ class PdfService {
 
     pw.Widget cell(String t, {bool head = false}) => pw.Padding(
           padding: pw.EdgeInsets.all(roll ? 2 : 5),
-          child: pw.Text(t, style: pw.TextStyle(fontSize: roll ? 7 : null, fontWeight: head ? pw.FontWeight.bold : null)),
+          child: pw.Text(t, style: pw.TextStyle(fontSize: roll ? 7 : null, fontWeight: head ? pw.FontWeight.bold : null, color: head ? _headText : null)),
         );
     String qty(Map<String, Object?> l) =>
         '${money(l['quantity'] as num)}${((l['bonus'] as num?) ?? 0) > 0 ? ' +${money(l['bonus'] as num)}' : ''} ${l['unitName'] ?? ''}';
 
     List<pw.Widget> body() => [
-          pw.Center(child: pw.Text(Prefs.shopName, style: pw.TextStyle(fontSize: roll ? 12 : 22, fontWeight: pw.FontWeight.bold))),
-          if (Prefs.shopPhone.isNotEmpty) pw.Center(child: pw.Text('هاتف: ${Prefs.shopPhone}')),
-          if (Prefs.taxNumber.isNotEmpty) pw.Center(child: pw.Text('الرقم الضريبي: ${Prefs.taxNumber}')),
+          _letterhead(roll: roll),
           pw.SizedBox(height: 8),
-          pw.Text(title, style: pw.TextStyle(fontSize: roll ? 10 : 16, fontWeight: pw.FontWeight.bold)),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(vertical: 3),
+            color: Prefs.b('pdfFillTitle', true) ? _accent : null,
+            child: pw.Text(title,
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(fontSize: roll ? 10 : 16, fontWeight: pw.FontWeight.bold, color: Prefs.b('pdfFillTitle', true) ? PdfColors.white : _accent)),
+          ),
           pw.Text('التاريخ: ${fmtDate('${inv['time']}')}'),
           if ((inv['name'] ?? '').toString().isNotEmpty) pw.Text('${kind.partyLabel}: ${inv['name']}'),
           if (sale && Prefs.b('printClientPhone') && party != null) ...[
@@ -55,15 +101,15 @@ class PdfService {
           ],
           pw.SizedBox(height: 8),
           pw.Table(
-            border: pw.TableBorder.all(color: PdfColors.grey600),
+            border: _border,
             columnWidths: {0: pw.FlexColumnWidth(roll ? 2.4 : 4), 1: const pw.FlexColumnWidth(1.2), 2: const pw.FlexColumnWidth(1.5), 3: const pw.FlexColumnWidth(1.7), if (showStore) 4: const pw.FlexColumnWidth(2)},
             children: [
-              pw.TableRow(decoration: const pw.BoxDecoration(color: PdfColors.grey300), children: [
+              pw.TableRow(decoration: _headFill, children: [
                 cell('الصنف', head: true), cell('الكمية', head: true), cell('السعر', head: true), cell('الإجمالي', head: true),
                 if (showStore) cell('المخزن', head: true),
               ]),
-              for (final l in lines)
-                pw.TableRow(children: [
+              for (final (n, l) in lines.indexed)
+                pw.TableRow(decoration: n.isOdd && Prefs.b('pdfZebra', true) ? pw.BoxDecoration(color: _tint) : null, children: [
                   cell('${l['brandname']}'), cell(qty(l)), cell(money(l['price'] as num)), cell(money(l['total'] as num)),
                   if (showStore) cell('${stores[l['product_id']] ?? ''}'),
                 ]),
@@ -79,6 +125,7 @@ class PdfService {
             pw.Text('${sale ? 'المديونية على العميل' : 'الرصيد للمورد'}: ${moneyC((party['totalremainOne'] as num?) ?? 0)}'),
           if ((inv['notes'] ?? '').toString().isNotEmpty) pw.Text('ملاحظات: ${inv['notes']}'),
           if ((inv['cashier'] ?? '').toString().isNotEmpty) pw.Text('الكاشير: ${inv['cashier']}'),
+          if (Prefs.s('footerNote').isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 8), child: pw.Center(child: pw.Text(Prefs.s('footerNote'), textAlign: pw.TextAlign.center))),
           if (sale && Prefs.b('showSeller')) ...[
             pw.SizedBox(height: roll ? 14 : 30),
             pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('توقيع البائع: ........'), pw.Text('توقيع المستلم: ........')]),
@@ -136,8 +183,8 @@ class PdfService {
       textDirection: pw.TextDirection.rtl,
       margin: const pw.EdgeInsets.all(24),
       header: (_) => pw.Column(children: [
-        pw.Center(child: pw.Text(Prefs.shopName, style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
-        pw.Center(child: pw.Text(title)),
+        _letterhead(),
+        pw.Center(child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _accent))),
         pw.SizedBox(height: 6),
       ]),
       footer: (c) => pw.Text('تاريخ التقرير: ${fmtDate(DateTime.now().toIso8601String())}   ${c.pageNumber}/${c.pagesCount}', style: const pw.TextStyle(fontSize: 9)),
@@ -146,9 +193,11 @@ class PdfService {
           headers: head,
           data: rows,
           cellAlignment: pw.Alignment.center,
-          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10, color: _headText),
           cellStyle: const pw.TextStyle(fontSize: 9),
-          headerDecoration: const pw.BoxDecoration(color: PdfColors.lightBlue100),
+          headerDecoration: _headFill,
+          border: _border,
+          oddRowDecoration: Prefs.b('pdfZebra', true) ? pw.BoxDecoration(color: _tint) : null,
         ),
       ],
     ));

@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import '../db.dart';
 import '../lock.dart';
 import '../prefs.dart';
@@ -21,7 +24,7 @@ class SettingsScreen extends StatelessWidget {
       });
     }
     final items = <(String, Widget)>[
-      ('إعدادات الفواتير', const SaleBuySettings()),
+      ('إعدادات الفواتير', const InvoiceSettings()),
       ('إعدادات الأصناف', const ProductSettings()),
       ('إعدادات البيع والشراء', const SaleBuySettings()),
       ('إعدادات الطباعة', const PrintSettings()),
@@ -39,7 +42,7 @@ class SettingsScreen extends StatelessWidget {
     return AppPage(
       title: 'الإعدادات',
       body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
-        for (final i in items.where((e) => e.$1 != 'إعدادات الفواتير')) SettingNav(i.$1, () => go(i.$2)),
+        for (final i in items) SettingNav(i.$1, () => go(i.$2)),
         SettingNav('إعدادات الصناديق والبنوك', () => go(const BoxSettings())),
       ]),
     );
@@ -82,6 +85,83 @@ class _TogglesState extends State<_Toggles> {
           }),
         ]),
       );
+}
+
+/// Company identity printed at the top and bottom of invoices and reports.
+class InvoiceSettings extends StatefulWidget {
+  const InvoiceSettings({super.key});
+  @override
+  State<InvoiceSettings> createState() => _InvoiceSettingsState();
+}
+
+class _InvoiceSettingsState extends State<InvoiceSettings> {
+  final name = TextEditingController(text: Prefs.shopName);
+  final nameEn = TextEditingController(text: Prefs.s('shopNameEn'));
+  final phone = TextEditingController(text: Prefs.shopPhone);
+  final phoneEn = TextEditingController(text: Prefs.s('shopPhoneEn'));
+  final address = TextEditingController(text: Prefs.s('address'));
+  final addressEn = TextEditingController(text: Prefs.s('addressEn'));
+  final note = TextEditingController(text: Prefs.s('footerNote'));
+
+  Future<void> pickLogo() async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 512, maxHeight: 512);
+    if (x == null) return;
+    final dir = await getApplicationDocumentsDirectory();
+    // a new file name each time, so the old picture is not shown from the image cache
+    final file = await File(x.path).copy('${dir.path}/logo_${DateTime.now().millisecondsSinceEpoch}');
+    await Prefs.setS('logo', file.path);
+    if (mounted) setState(() {});
+  }
+
+  Widget card(Widget child) => Container(
+        margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+        child: child,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final logo = Prefs.s('logo');
+    final hasLogo = logo.isNotEmpty && File(logo).existsSync();
+    return AppPage(
+      title: 'إعدادات الفواتير',
+      bottom: saveBar(context, () async {
+        Prefs.shopName = name.text.trim().isEmpty ? 'المحاسب المالي' : name.text.trim();
+        Prefs.shopPhone = phone.text.trim();
+        await Prefs.setS('shopNameEn', nameEn.text.trim());
+        await Prefs.setS('shopPhoneEn', phoneEn.text.trim());
+        await Prefs.setS('address', address.text.trim());
+        await Prefs.setS('addressEn', addressEn.text.trim());
+        await Prefs.setS('footerNote', note.text.trim());
+      }),
+      body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+        card(Column(children: [
+          const Text('شعار الشركة', style: TextStyle(color: Colors.black87, fontSize: 13)),
+          const SizedBox(height: 6),
+          InkWell(
+            onTap: pickLogo,
+            child: hasLogo ? Image.file(File(logo), height: 90) : const Icon(Icons.add_photo_alternate, size: 70, color: C.blue),
+          ),
+          if (hasLogo)
+            TextButton(
+              onPressed: () async {
+                await Prefs.setS('logo', '');
+                setState(() {});
+              },
+              child: const Text('حذف الشعار', style: TextStyle(color: Colors.red)),
+            ),
+        ])),
+        card(WField(c: name, label: 'اسم الشركة الذي يظهر في الفواتير')),
+        card(WField(c: nameEn, label: 'اسم الشركة بالانجليزية')),
+        card(WField(c: phone, label: 'رقم الهاتف بالعربية', hint: 'يمكن إضافة عدة أرقام بالضغط على سطر جديد', lines: 3)),
+        card(WField(c: phoneEn, label: 'رقم الهاتف بالانجليزية', lines: 3)),
+        card(WField(c: address, label: 'عنوان الشركة', lines: 2)),
+        card(WField(c: addressEn, label: 'العنوان بالانجليزية', lines: 2)),
+        card(WField(c: note, label: 'ملاحظات تكتب آخر الفاتورة', lines: 3)),
+      ]),
+    );
+  }
 }
 
 class SaleBuySettings extends StatelessWidget {
@@ -286,35 +366,90 @@ class PdfFormatSettings extends StatefulWidget {
 }
 
 class _PdfFormatSettingsState extends State<PdfFormatSettings> {
-  final colors = const [Color(0xFF123B5C), Color(0xFF3FA9C9), Color(0xFF2E7D32), Color(0xFFC62828), Color(0xFF6A1B9A), Color(0xFF455A64), Color(0xFFEF6C00), Color(0xFF000000)];
+  static const colors = [Color(0xFF1F5A75), Color(0xFF3FA9C9), Color(0xFF2E7D32), Color(0xFFC62828), Color(0xFF6A1B9A), Color(0xFF455A64), Color(0xFFEF6C00), Color(0xFF000000)];
+
+  Widget toggle(String key, String title, bool def) => Row(children: [
+        Text(title, style: const TextStyle(color: Colors.black87, fontSize: 12)),
+        const Spacer(),
+        Switch(
+          value: Prefs.b(key, def),
+          onChanged: (v) async {
+            await Prefs.setB(key, v);
+            setState(() {});
+          },
+        ),
+      ]);
+
+  /// A small invoice that shows what the chosen options will look like.
+  Widget preview() {
+    final accent = Color(Prefs.i('pdfColor', 0xFF3FA9C9));
+    final fill = Prefs.b('pdfFillHeader', true), titleFill = Prefs.b('pdfFillTitle', true);
+    Widget row(List<String> t, {Color? bg, Color color = Colors.black87}) => Container(
+          decoration: BoxDecoration(color: bg, border: Prefs.b('pdfLines') ? Border.all(color: Colors.black26, width: .5) : null),
+          padding: const EdgeInsets.all(3),
+          child: Row(children: [for (final x in t) Expanded(child: Text(x, textAlign: TextAlign.center, style: TextStyle(color: color, fontSize: 10)))]),
+        );
+    return Column(children: [
+      Container(
+        width: double.infinity,
+        color: titleFill ? accent : null,
+        child: Text('فاتورة مبيعات نقدًا', textAlign: TextAlign.center, style: TextStyle(color: titleFill ? Colors.white : accent, fontSize: 12, fontWeight: FontWeight.bold)),
+      ),
+      const SizedBox(height: 4),
+      row(['اسم الصنف', 'سعر الوحدة', 'الكمية'], bg: fill ? accent : null, color: fill ? Colors.white : accent),
+      for (var i = 0; i < 3; i++) row(['صنف ${i + 1}', '2,200', 'كرتون'], bg: i.isOdd && Prefs.b('pdfZebra', true) ? accent.withValues(alpha: .15) : null),
+    ]);
+  }
+
   @override
-  Widget build(BuildContext context) => AppPage(
-        title: 'تغيير تنسيق التقارير',
-        body: ListView(padding: const EdgeInsets.all(10), children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-            child: Column(children: [
-              const Text('اضغط لتغيير ألوان الترويسة', style: TextStyle(color: Colors.black87, fontSize: 12)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, children: [
-                for (var i = 0; i < colors.length; i++)
-                  GestureDetector(
-                    onTap: () async {
-                      await Prefs.setI('pdfColor', colors[i].toARGB32());
-                      setState(() {});
-                    },
-                    child: CircleAvatar(radius: 16, backgroundColor: colors[i], child: Prefs.i('pdfColor', colors[1].toARGB32()) == colors[i].toARGB32() ? const Icon(Icons.check, color: Colors.white, size: 16) : null),
-                  ),
-              ]),
-              const Divider(),
-              Row(children: [const Text('تعبئة عنوان الترويسة', style: TextStyle(color: Colors.black87, fontSize: 12)), const Spacer(), Switch(value: Prefs.b('pdfFillHeader', true), onChanged: (v) async { await Prefs.setB('pdfFillHeader', v); setState(() {}); })]),
-              Row(children: [const Text('تمييز الصفوف بالألوان', style: TextStyle(color: Colors.black87, fontSize: 12)), const Spacer(), Switch(value: Prefs.b('pdfZebra', true), onChanged: (v) async { await Prefs.setB('pdfZebra', v); setState(() {}); })]),
-              Row(children: [const Text('خط فاصل بين الصفوف', style: TextStyle(color: Colors.black87, fontSize: 12)), const Spacer(), Switch(value: Prefs.b('pdfLines'), onChanged: (v) async { await Prefs.setB('pdfLines', v); setState(() {}); })]),
-            ]),
-          ),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    Widget card(Widget child) => Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+          child: child,
+        );
+    return AppPage(
+      title: 'تغيير تنسيق التقارير',
+      actions: [
+        IconButton(
+          tooltip: 'استعادة التنسيق الافتراضي',
+          icon: const Icon(Icons.restore),
+          onPressed: () async {
+            await Prefs.setI('pdfColor', 0xFF3FA9C9);
+            await Prefs.setB('pdfFillHeader', true);
+            await Prefs.setB('pdfFillTitle', true);
+            await Prefs.setB('pdfZebra', true);
+            await Prefs.setB('pdfLines', false);
+            setState(() {});
+          },
+        ),
+      ],
+      body: ListView(padding: const EdgeInsets.all(10), children: [
+        card(Column(children: [
+          const Text('اضغط لتغيير ألوان الترويسة', style: TextStyle(color: Colors.black87, fontSize: 12)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final c in colors)
+              GestureDetector(
+                onTap: () async {
+                  await Prefs.setI('pdfColor', c.toARGB32());
+                  setState(() {});
+                },
+                child: CircleAvatar(radius: 16, backgroundColor: c, child: Prefs.i('pdfColor', 0xFF3FA9C9) == c.toARGB32() ? const Icon(Icons.check, color: Colors.white, size: 16) : null),
+              ),
+          ]),
+        ])),
+        card(preview()),
+        card(Column(children: [
+          toggle('pdfFillTitle', 'تعبئة عنوان الفاتورة', true),
+          toggle('pdfFillHeader', 'تعبئة عنوان الترويسة', true),
+          toggle('pdfZebra', 'تمييز الصفوف بالألوان', true),
+          toggle('pdfLines', 'خط فاصل بين الصفوف', false),
+        ])),
+      ]),
+    );
+  }
 }
 
 class NotifySettings extends StatelessWidget {
