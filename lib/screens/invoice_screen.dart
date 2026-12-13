@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../lock.dart';
+import '../notify.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
 import '../scanner.dart';
@@ -7,6 +9,9 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
+import 'invoice_dialogs.dart';
+import 'product_screens.dart';
+import 'party_form.dart';
 
 /// Sale / purchase / return invoice, laid out like the original app.
 class InvoiceScreen extends StatefulWidget {
@@ -27,7 +32,12 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   List<String> stores = [];
   String store = 'جميع المخازن';
   int number = 10000;
-  final now = DateTime.now();
+  DateTime date = DateTime.now();
+  String currency = 'الكل';
+  List<String> currencies = [];
+  String notes = '';
+  bool leaveArmed = false;
+  final searchFocus = FocusNode();
 
   Kind get kind => widget.kind;
   bool get sale => kind == Kind.sale;
@@ -57,6 +67,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final p = await d.query('products', orderBy: 'name COLLATE NOCASE');
     final b = await listBoxes();
     final st = [for (final r in await d.query('product_storage', orderBy: '_id')) '${r['name']}'];
+    final cur = [for (final r in await d.query('currencies', orderBy: '_id')) '${r['name']}'];
     final n = await d.rawQuery('SELECT COALESCE(MAX(invoiceNum),0) AS m FROM ${kind.invTable}');
     final start = Prefs.i(sale ? 'saleStart' : 'buyStart', 10000);
     if (!mounted) return;
@@ -64,6 +75,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       products = p;
       boxes = b;
       stores = st;
+      currencies = cur;
       final m = (n.first['m'] as num).toInt();
       number = m == 0 ? start : m + 1;
     });
@@ -75,7 +87,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       if (Prefs.b('blockOutOfStock')) return toast(context, 'نفدت كمية الصنف ${p['name']}');
       if (!Prefs.b('noLowStockAlert')) toast(context, 'تنبيه: نفدت كمية الصنف ${p['name']}');
     }
-    final i = lines.indexWhere((l) => l.productId == p['_id'] && !Prefs.b('repeatItems'));
+    final i = lines.indexWhere((l) => l.productId == p['_id'] && l.factor == 1 && !Prefs.b('repeatItems'));
     setState(() {
       if (i >= 0 && !widget.isReturn) {
         lines[i].qty += 1;
@@ -93,21 +105,46 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     });
   }
 
+  List<Map<String, Object?>> get visible => products
+      .where((p) => (store == 'جميع المخازن' || p['storageN'] == store) && (currency == 'الكل' || p['currency'] == currency))
+      .toList();
+
   List<Map<String, Object?>> get matches {
     final q = search.text.trim().toLowerCase();
     if (q.isEmpty) return [];
-    return products.where((p) => (store == 'جميع المخازن' || p['storageN'] == store) && '${p['name']} ${p['barcode'] ?? ''}'.toLowerCase().contains(q)).take(8).toList();
+    return visible.where((p) => '${p['name']} ${p['barcode'] ?? ''}'.toLowerCase().contains(q)).take(8).toList();
   }
 
   void submitSearch(String v) {
     final exact = products.where((p) => p['barcode'] == v.trim()).toList();
     if (exact.length == 1) addProduct(exact.first);
+    // a keyboard-wedge scanner types the next code straight away
+    if (Prefs.b('extScanner')) searchFocus.requestFocus();
   }
 
-  Future<void> editQty(Line l) async {
-    final q = TextEditingController(text: money(l.qty).replaceAll(',', ''));
-    if (!await appDialog(context, l.name, content: WField(c: q, label: 'الكمية', number: true), ok: 'حفظ')) return;
-    if (num0(q.text) > 0) setState(() => l.qty = num0(q.text));
+  bool get priceLocked => sale ? !Prefs.b('allowEditPrice', true) : Prefs.b('blockBuyPriceEdit');
+
+  Future<void> editLine(Line l) async {
+    final p = products.where((p) => p['_id'] == l.productId).firstOrNull;
+    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked);
+    if (!mounted || remove == null) return;
+    setState(() {
+      if (remove) {
+        lines.remove(l);
+      } else {
+        l.rev++;
+      }
+    });
+  }
+
+  Future<void> pickDate() async {
+    final d = await showDatePicker(context: context, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100), locale: const Locale('ar'), helpText: 'اختيار التاريخ', cancelText: 'الإلغاء', confirmText: 'حسنًا');
+    if (d != null) setState(() => date = DateTime(d.year, d.month, d.day, date.hour, date.minute));
+  }
+
+  Future<void> addNewProduct() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductForm()));
+    load();
   }
 
   Future<void> checkout() async {
@@ -118,7 +155,18 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       builder: (_) => PaymentDialog(kind: kind, isReturn: widget.isReturn, number: number, total: totals.total, boxes: boxes),
     );
     if (res == null) return;
-    final profit = lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty) - discountValue;
+    await save(res);
+  }
+
+  /// البيع السريع: cash into the first box, no dialog.
+  Future<void> quickSale() async {
+    if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+    if (boxes.isEmpty) return toast(context, 'اختر الصندوق');
+    await save(_PayResult(boxes.first['_id'] as int, totals.total, 0, null, null, null, const []));
+  }
+
+  Future<void> save(_PayResult res) async {
+    final profit = lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty - l.cost * l.bonus) - discountValue;
     try {
       final id = await Svc.saveInvoice(
         kind: kind,
@@ -130,24 +178,34 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         taxPercent: taxPct,
         paid: res.paid,
         boxId: res.boxId,
-        notes: res.reference,
+        notes: [notes, res.reference ?? ''].where((e) => e.isNotEmpty).join(' - '),
+        date: date,
         cashier: Prefs.cashier,
         payMeth: res.method,
         installments: res.installments,
       );
       if (!mounted) return;
+      if (!widget.isReturn && res.partyId != null) {
+        await (sale ? notifyClientInvoice : notifySupplierInvoice)(res.partyId!, id);
+        if (!mounted) return;
+      }
       if (sale && !widget.isReturn && Prefs.b('showProfit')) toast(context, 'ربح الفاتورة: ${money(profit)}');
-      if (Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy')) {
+      if (Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy') || Prefs.b('pdfA4')) {
         await PdfService.print(kind, id);
+      } else if (Prefs.b('pdf58')) {
+        await PdfService.print(kind, id, roll: true);
       } else {
         menuDialog(context, 'تم حفظ الفاتورة', [
           ('عرض / طباعة PDF', () => PdfService.print(kind, id)),
+          ('طباعة إيصال 58مم', () => PdfService.print(kind, id, roll: true)),
           ('مشاركة PDF', () => PdfService.share(kind, id)),
         ]);
       }
       setState(() {
         lines.clear();
         discount.clear();
+        notes = '';
+        date = DateTime.now();
       });
       load();
     } catch (e) {
@@ -159,8 +217,20 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Widget build(BuildContext context) {
     final t = totals;
     final found = matches;
+    final wide = sale && Prefs.b('splitScreen', true) && MediaQuery.orientationOf(context) == Orientation.landscape;
+    final typing = Prefs.b('showTotalTopKeys') && MediaQuery.viewInsetsOf(context).bottom > 0;
     final buttonLabel = widget.isReturn ? 'إتمام إضافة الفاتورة' : (sale ? 'إتمام إضافة الفاتورة' : 'إتمام عملية الشراء');
-    return Scaffold(
+    return PopScope(
+      canPop: lines.isEmpty || leaveArmed,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() => leaveArmed = true);
+        toast(context, 'إضغط مرة أخرى للرجوع');
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted) setState(() => leaveArmed = false);
+        });
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(title),
@@ -173,26 +243,39 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           ),
         ]),
         actions: [
-          IconButton(icon: const Icon(Icons.receipt_long_outlined), onPressed: () => info(context, 'يمكنك حفظ الفاتورة ثم عرضها من قائمة الفواتير.')),
+          if (sale && !widget.isReturn && Prefs.b('quickSale', true))
+            IconButton(tooltip: 'بيع نقدي سريع', icon: const Icon(Icons.bolt), onPressed: quickSale),
+          IconButton(
+            tooltip: sale ? 'إنشاء عرض سعر' : 'إنشاء أمر شراء',
+            icon: const Icon(Icons.receipt_long_outlined),
+            onPressed: () async {
+              notes = await quoteDialog(context, sale: sale, number: number, lines: lines, notes: notes);
+            },
+          ),
         ],
       ),
-      body: Column(children: [
+      body: _layout(wide, [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text('${lines.length}'),
             if (Prefs.b('showTotalTop')) Text('الإجمالي: ${money(t.total)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text('${now.day}-${now.month}-${now.year}  ${now.hour}:${now.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 12)),
+            InkWell(onTap: pickDate, child: Padding(padding: const EdgeInsets.all(4), child: Text('${date.day}-${date.month}-${date.year}  ${date.hour}:${date.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 12)))),
           ]),
         ),
         Padding(
           padding: const EdgeInsets.all(6),
           child: Row(children: [
-            const Icon(Icons.library_add_outlined, size: 22),
-            const SizedBox(width: 6),
+            ScanButton(onCode: (v) {
+              search.text = v;
+              submitSearch(v);
+              setState(() {});
+            }),
             Expanded(
               child: WField(
                 c: search,
+                focus: searchFocus,
+                autofocus: Prefs.b('extScanner'),
                 hint: 'ابحث عن صنف',
                 fill: Colors.white,
                 prefix: const Icon(Icons.search, color: Colors.black38, size: 18),
@@ -201,12 +284,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 onSubmitted: submitSearch,
               ),
             ),
-            const SizedBox(width: 6),
-            ScanButton(onCode: (v) {
-              search.text = v;
-              submitSearch(v);
-              setState(() {});
-            }),
+            IconButton(tooltip: 'عرض الأصناف بالصور', icon: const Icon(Icons.photo_library), onPressed: () => productPicker(context, visible, buy: !sale, onPick: addProduct)),
+            IconButton(tooltip: 'إضافة صنف جديد', icon: const Icon(Icons.add_business_outlined), onPressed: addNewProduct),
           ]),
         ),
         if (found.isNotEmpty)
@@ -218,8 +297,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               for (final p in found)
                 ListTile(
                   dense: true,
-                  title: Text('${p['name']}', style: const TextStyle(color: Colors.black87)),
-                  trailing: Text('${money((sale ? p['price'] : p['buyprice']) as num)}  (${money(p['quantity'] as num)})', style: const TextStyle(color: C.blue, fontSize: 12)),
+                  title: Text('${p['name']}', style: const TextStyle(color: C.red, fontWeight: FontWeight.bold)),
+                  subtitle: Text('المتوفر: ${money(p['quantity'] as num)}', style: const TextStyle(color: Colors.black45, fontSize: 11)),
+                  trailing: priceChip((sale ? p['price'] : p['buyprice']) as num),
                   onTap: () => addProduct(p),
                 ),
             ]),
@@ -236,11 +316,12 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 onDismissed: (_) => setState(() => lines.removeAt(i)),
                 child: TRow([
                   Text(money(l.total)),
-                  GestureDetector(onTap: () => editQty(l), child: Text('${money(l.qty)} ${l.unit}', style: const TextStyle(decoration: TextDecoration.underline))),
+                  GestureDetector(onTap: () => editLine(l), child: Text('${money(l.qty)}${l.bonus > 0 ? ' +${money(l.bonus)}' : ''} ${l.unit}', style: const TextStyle(decoration: TextDecoration.underline))),
                   SizedBox(
                     width: 64,
                     child: TextFormField(
-                      readOnly: sale ? !Prefs.b('allowEditPrice', true) : Prefs.b('blockBuyPriceEdit'),
+                      key: ValueKey((l, l.rev)),
+                      readOnly: priceLocked,
                       initialValue: money(l.price).replaceAll(',', ''),
                       textAlign: TextAlign.center,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -250,29 +331,26 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                     ),
                   ),
                   Text(l.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                ], flex: const [2, 2, 2, 3], index: i),
+                ], flex: const [2, 2, 2, 3], index: i, onTap: () => editLine(l)),
               );
             },
           ),
         ),
-        Container(
+      ], typing
+          ? Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(8),
+              child: Text('الإجمالي: ${money(t.total)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+            )
+          : Container(
           color: Colors.white,
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
           child: DefaultTextStyle(
             style: const TextStyle(color: Colors.black87, fontSize: 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                const Text('جميع المخازن'),
-                const Spacer(),
-                DropdownButton<String>(
-                  value: store,
-                  isDense: true,
-                  underline: const SizedBox(),
-                  dropdownColor: Colors.white,
-                  style: const TextStyle(color: Colors.black87, fontSize: 12),
-                  items: [for (final s in ['جميع المخازن', ...stores]) DropdownMenuItem(value: s, child: Text(s))],
-                  onChanged: (v) => setState(() => store = v!),
-                ),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                _filter(store, ['جميع المخازن', ...stores], (v) => setState(() => store = v)),
+                _filter(currency, ['الكل', ...currencies], (v) => setState(() => currency = v)),
               ]),
               if (taxPct > 0) Text('إجمالي الضريبة : ${money(t.tax)} ${Prefs.currency}', style: const TextStyle(color: C.blue)),
               Text('الإجمالي بالـ${Prefs.currency} :'),
@@ -315,10 +393,26 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               SizedBox(width: double.infinity, child: GradBtn(buttonLabel, height: 42, onTap: checkout)),
             ]),
           ),
-        ),
-      ]),
+        )),
+    ),
     );
   }
+
+  Widget _layout(bool wide, List<Widget> top, Widget panel) => wide
+      ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(children: top)),
+          SizedBox(width: 300, child: SingleChildScrollView(child: panel)),
+        ])
+      : Column(children: [...top, panel]);
+
+  Widget _filter(String value, List<String> items, ValueChanged<String> on) => DropdownButton<String>(
+        value: items.contains(value) ? value : items.first,
+        isDense: true,
+        dropdownColor: Colors.white,
+        style: const TextStyle(color: Colors.black87, fontSize: 12),
+        items: [for (final s in items) DropdownMenuItem(value: s, child: Text(s))],
+        onChanged: (v) => on(v!),
+      );
 
   Widget _box(String v) => Container(
         height: 34,
@@ -367,7 +461,6 @@ class _PaymentDialogState extends State<PaymentDialog> {
   final ref = TextEditingController();
   final first = TextEditingController();
   final count = TextEditingController();
-  final partySearch = TextEditingController();
   bool monthly = true;
   DateTime firstDate = DateTime.now();
   Map<String, Object?>? party;
@@ -389,7 +482,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
     if (mounted) setState(() => parties = r);
   }
 
-  double get paidV => mode == 1 ? 0 : (mode == 2 ? num0(first.text) : num0(paid.text));
+  double get paidV => mode == 2 ? num0(first.text) : num0(paid.text);
   double get remain => (widget.total - paidV).clamp(0, double.infinity).toDouble();
   double get instAmount {
     final n = num0(count.text);
@@ -401,7 +494,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
         child: Row(children: [SizedBox(width: 70, child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))), Expanded(child: field)]),
       );
 
-  Widget numField(TextEditingController c, {bool ro = false, void Function(String)? on}) => SizedBox(
+  Widget numField(TextEditingController c, {bool ro = false, void Function(String)? on, String? hint}) => SizedBox(
         height: 36,
         child: TextField(
           controller: c,
@@ -410,21 +503,16 @@ class _PaymentDialogState extends State<PaymentDialog> {
           textAlign: TextAlign.center,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: const TextStyle(color: Colors.black87),
-          decoration: InputDecoration(isDense: true, filled: true, fillColor: ro ? C.field : Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(4))),
+          decoration: InputDecoration(isDense: true, hintText: hint, hintStyle: const TextStyle(color: Colors.black38), filled: true, fillColor: ro ? C.field : Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(4))),
         ),
       );
 
   Future<void> newParty() async {
-    final n = TextEditingController(), ph = TextEditingController();
-    final ok = await appDialog(context, sale ? 'عميل جديد' : 'مورد جديد', content: Column(mainAxisSize: MainAxisSize.min, children: [WField(c: n, hint: 'الاسم'), const SizedBox(height: 6), WField(c: ph, hint: 'رقم الهاتف')]), ok: 'حفظ');
-    if (!ok || n.text.trim().isEmpty) return;
-    final d = await Db.get();
-    final id = await d.insert(widget.kind.partyTable, {'name': n.text.trim(), 'phone': ph.text.trim(), 'totalremainOne': 0, 'isArchived': 0, 'time': nowIso()});
+    if (!await guard(context, 'lockAddParty') || !mounted) return;
+    final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => PartyForm(kind: widget.kind)));
+    if (id == null) return;
     await loadParties();
-    setState(() {
-      party = parties.firstWhere((p) => p['_id'] == id);
-      partySearch.text = n.text.trim();
-    });
+    if (mounted) setState(() => party = parties.firstWhere((p) => p['_id'] == id));
   }
 
   String get submitLabel {
@@ -436,6 +524,10 @@ class _PaymentDialogState extends State<PaymentDialog> {
     final needParty = mode != 0 || remain > 0.0001;
     if (needParty && party == null) return toast(context, 'اختر ${widget.kind.partyLabel} للعمليات الآجلة');
     if (boxId == null) return toast(context, 'اختر الصندوق');
+    final limit = (party?['money_limitOne'] as num?)?.toDouble() ?? 0;
+    if (sale && !widget.isReturn && remain > 0.0001 && limit > 0 && ((party?['totalremainOne'] as num?) ?? 0) + remain > limit) {
+      return toast(context, 'تجاوز العميل الحد الأقصى للمديونية (${money(limit)})');
+    }
     final insts = <(DateTime, double)>[];
     if (mode == 2) {
       final n = num0(count.text).toInt();
@@ -471,7 +563,14 @@ class _PaymentDialogState extends State<PaymentDialog> {
               onChanged: (v) => setState(() => boxId = v),
             ),
           ]),
-          Row(children: [for (var i = 0; i < names.length; i++) chipToggle(names[i], mode == i, () => setState(() => mode = i))]),
+          Row(children: [
+            for (var i = 0; i < names.length; i++)
+              chipToggle(names[i], mode == i, () => setState(() {
+                    mode = i;
+                    // credit starts with nothing paid, cash with the full amount
+                    paid.text = i == 0 ? money(widget.total).replaceAll(',', '') : '';
+                  })),
+          ]),
           const Padding(padding: EdgeInsets.only(top: 8, bottom: 4), child: Text('طريقة الدفع :', style: TextStyle(fontSize: 11))),
           Row(children: [
             chipToggle('دفع نقدي', method == 0, () => setState(() => method = 0)),
@@ -480,7 +579,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
           ]),
           if (method != 0) Padding(padding: const EdgeInsets.only(top: 8), child: WField(c: ref, hint: method == 2 ? 'ادخل رقم الحوالة أو مرجع التحويل (اختياري)' : 'ادخل رقم الإيصال (اختياري)')),
           row('الإجمالي', numField(TextEditingController(text: money(widget.total).replaceAll(',', '')), ro: true)),
-          if (mode == 0) row('مدفوع', numField(paid)),
+          if (mode != 2) row('مدفوع', numField(paid, hint: '0')),
           if (mode == 2) ...[
             row('الدفعة الأولى', numField(first)),
             row('المتبقي', numField(TextEditingController(text: money(remain).replaceAll(',', '')), ro: true)),
@@ -506,6 +605,9 @@ class _PaymentDialogState extends State<PaymentDialog> {
           Text('يظهر ${sale ? 'العملاء' : 'الموردين'} حسب عملة الصندوق المحدد', style: const TextStyle(fontSize: 9, color: Colors.white54)),
           const SizedBox(height: 4),
           Autocomplete<Map<String, Object?>>(
+            // rebuilt after "new party" so the field shows the chosen name
+            key: ValueKey(parties.length),
+            initialValue: TextEditingValue(text: '${party?['name'] ?? ''}'),
             displayStringForOption: (o) => '${o['name']}',
             optionsBuilder: (v) => parties.where((p) => '${p['name']}'.contains(v.text)),
             onSelected: (o) => setState(() => party = o),

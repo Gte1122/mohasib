@@ -97,12 +97,16 @@ class WField extends StatelessWidget {
   final void Function(String)? onChanged;
   final void Function(String)? onSubmitted;
   final Color fill;
-  const WField({super.key, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field});
+  final FocusNode? focus;
+  final bool autofocus;
+  const WField({super.key, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false});
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (label != null) Padding(padding: const EdgeInsets.only(bottom: 4, top: 8), child: Text(label!, style: const TextStyle(fontSize: 12, color: Colors.white70))),
         TextField(
           controller: c,
+          focusNode: focus,
+          autofocus: autofocus,
           readOnly: readOnly,
           maxLines: lines,
           onChanged: onChanged,

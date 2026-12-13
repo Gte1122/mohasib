@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -27,6 +28,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   }
 
   Future<void> add() async {
+    if (!await guard(context, 'lockEmployees') || !mounted) return;
     final name = TextEditingController();
     final phone = TextEditingController();
     final salary = TextEditingController();

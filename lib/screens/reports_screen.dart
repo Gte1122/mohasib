@@ -65,7 +65,7 @@ class _RankReportState extends State<RankReport> {
     final order = most ? 'DESC' : 'ASC';
     List<Map<String, Object?>> r;
     if (widget.items) {
-      r = await d.rawQuery('SELECT t.brandname AS name, SUM(t.quantity) AS v FROM saleinvoicestrans t JOIN saleinvoices i ON i._id = t.invoice_id WHERE $cond GROUP BY t.brandname ORDER BY v $order LIMIT 100', args);
+      r = await d.rawQuery('SELECT t.brandname AS name, SUM((t.quantity + COALESCE(t.bonus, 0)) * COALESCE(t.unitQty, 1)) AS v FROM saleinvoicestrans t JOIN saleinvoices i ON i._id = t.invoice_id WHERE $cond GROUP BY t.brandname ORDER BY v $order LIMIT 100', args);
     } else {
       final inv = widget.client ? 'saleinvoices' : 'buyinvoices';
       r = await d.rawQuery("SELECT i.name AS name, COUNT(*) AS v FROM $inv i WHERE $cond AND i.name IS NOT NULL AND i.name != '' GROUP BY i.name ORDER BY v $order LIMIT 100", args);

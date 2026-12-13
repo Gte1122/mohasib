@@ -1,11 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../db.dart';
+import '../lock.dart';
+import '../party_logic.dart';
+import '../pdf_service.dart';
+import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
-import 'boxes_screen.dart';
+import 'party_form.dart';
+import 'voucher_dialog.dart';
 
-/// Clients (Kind.sale) or suppliers (Kind.buy).
+Future<List<Map<String, Object?>>> _parties(Kind k) async =>
+    (await Db.get()).query(k.partyTable, where: 'isArchived IS NULL OR isArchived = 0', orderBy: 'name COLLATE NOCASE');
+
+Future<void> _addParty(BuildContext context, Kind k) async {
+  if (!await guard(context, 'lockAddParty') || !context.mounted) return;
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyForm(kind: k)));
+}
+
+String _day(Object? iso) {
+  final d = DateTime.tryParse('${iso ?? ''}');
+  return d == null ? '—' : '${d.day}-${d.month}-${d.year}';
+}
+
+/// "المبالغ المتبقية عند العملاء / للموردين" (Kind.sale = clients).
 class PartiesScreen extends StatefulWidget {
   final Kind kind;
   const PartiesScreen({super.key, required this.kind});
@@ -15,9 +34,12 @@ class PartiesScreen extends StatefulWidget {
 
 class _PartiesScreenState extends State<PartiesScreen> {
   List<Map<String, Object?>> rows = [];
+  List<String> currencies = [Prefs.currency];
+  String currency = Prefs.currency;
   String q = '';
+  int sort = 0;
 
-  bool get isClient => widget.kind == Kind.sale;
+  bool get client => widget.kind == Kind.sale;
 
   @override
   void initState() {
@@ -26,88 +48,132 @@ class _PartiesScreenState extends State<PartiesScreen> {
   }
 
   Future<void> load() async {
+    final r = await _parties(widget.kind);
     final d = await Db.get();
-    final r = await d.query(widget.kind.partyTable,
-        where: '(isArchived IS NULL OR isArchived = 0) AND (name LIKE ? OR phone LIKE ?)',
-        whereArgs: ['%$q%', '%$q%'],
-        orderBy: 'name COLLATE NOCASE');
-    if (mounted) setState(() => rows = r);
+    final cur = [for (final c in await d.query('currencies', orderBy: '_id')) '${c['name']}'];
+    if (mounted) {
+      setState(() {
+        rows = r;
+        currencies = [Prefs.currency, ...cur.where((c) => c != Prefs.currency)];
+      });
+    }
   }
 
-  Future<void> edit([Map<String, Object?>? p]) async {
-    final name = TextEditingController(text: '${p?['name'] ?? ''}');
-    final phone = TextEditingController(text: '${p?['phone'] ?? ''}');
-    final addr = TextEditingController(text: '${p?['address'] ?? ''}');
-    final tax = TextEditingController(text: '${p?[isClient ? 'cliTaxNum' : 'suppTaxNum'] ?? ''}');
-    final notes = TextEditingController(text: '${p?['notes'] ?? ''}');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(p == null ? 'إضافة ${widget.kind.partyLabel}' : 'تعديل ${widget.kind.partyLabel}'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            field(name, 'الاسم'),
-            field(phone, 'رقم الهاتف'),
-            field(addr, 'العنوان'),
-            field(tax, 'الرقم الضريبي'),
-            field(notes, 'ملاحظات', lines: 2),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حفظ')),
+  List<Map<String, Object?>> get shown => sortParties(rows.where((p) => '${p['name']}'.contains(q)).toList(), sort);
+
+  Future<void> report({required bool preview, bool image = false}) => PdfService.report(
+        '${client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين'} ($currency)',
+        ['آخر تعامل', client ? 'العميل' : 'المورد', 'المبلغ المتبقي'],
+        [
+          for (final p in shown) [_day(p['lastTransaction']), '${p['name']}', money(balanceIn(p, currency, Prefs.currency))],
+          ['', 'الإجمالي', money(shown.fold<double>(0, (a, p) => a + balanceIn(p, currency, Prefs.currency)))],
         ],
-      ),
-    );
-    if (ok != true || name.text.trim().isEmpty) return;
-    final d = await Db.get();
-    final data = <String, Object?>{
-      'name': name.text.trim(), 'phone': phone.text.trim(), 'address': addr.text.trim(),
-      isClient ? 'cliTaxNum' : 'suppTaxNum': tax.text.trim(), 'notes': notes.text.trim(),
-    };
-    if (p == null) {
-      await d.insert(widget.kind.partyTable, {...data, 'totalremainOne': 0, 'isArchived': 0, 'time': nowIso()});
-    } else {
-      await d.update(widget.kind.partyTable, data, where: '_id = ?', whereArgs: [p['_id']]);
-    }
-    load();
+        preview: preview,
+        image: image,
+      );
+
+  void filter() => showDialog(
+        context: context,
+        builder: (c) => StatefulBuilder(
+          builder: (c, set) => AlertDialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Text('فرز ${client ? 'العملاء' : 'الموردين'} حسب :', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 16)),
+            content: SizedBox(
+              width: 300,
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (var i = 0; i < partySorts.length; i++)
+                    InkWell(
+                      onTap: () {
+                        set(() {});
+                        setState(() => sort = i);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(children: [
+                          Icon(sort == i ? Icons.radio_button_checked : Icons.radio_button_off, size: 20, color: sort == i ? C.blue2 : Colors.black45),
+                          const SizedBox(width: 8),
+                          Text(partySorts[i], style: const TextStyle(color: Colors.black87, fontSize: 13)),
+                        ]),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  GradBtn('عرض التقرير PDF', width: double.infinity, onTap: () => report(preview: true)),
+                  const SizedBox(height: 6),
+                  GradBtn('مشاركة التقرير PDF', width: double.infinity, onTap: () => report(preview: false)),
+                  const SizedBox(height: 6),
+                  GradBtn('حفظ ومشاركة كصورة', width: double.infinity, onTap: () => report(preview: false, image: true)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  void nextCurrency() {
+    setState(() => currency = currencies[(currencies.indexOf(currency) + 1) % currencies.length]);
   }
 
   @override
   Widget build(BuildContext context) {
-    final total = rows.fold<double>(0, (a, e) => a + (((e['totalremainOne'] as num?) ?? 0)).toDouble());
-    return AppPage(
-      title: isClient ? 'العملاء' : 'الموردين',
-      fab: FloatingActionButton(backgroundColor: C.blue, onPressed: () => edit(), child: const Icon(Icons.person_add, color: Colors.white)),
+    final list = shown;
+    final total = list.fold<double>(0, (a, p) => a + balanceIn(p, currency, Prefs.currency));
+    return Scaffold(
+      appBar: AppBar(
+        title: FittedBox(child: Text('${client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين'} بالـ$currency', style: const TextStyle(fontSize: 14))),
+        actions: [
+          IconButton(tooltip: 'فرز', icon: const Icon(Icons.filter_alt), onPressed: filter),
+          IconButton(tooltip: 'تغيير العملة', icon: const Icon(Icons.currency_exchange), onPressed: nextCurrency),
+          IconButton(
+            tooltip: client ? 'عرض العملاء' : 'عرض الموردين',
+            icon: const Icon(Icons.people_alt_outlined),
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyDirectory(kind: widget.kind)));
+              load();
+            },
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: C.blue,
+        onPressed: () async {
+          await _addParty(context, widget.kind);
+          load();
+        },
+        child: const Icon(Icons.person_add, color: Colors.white),
+      ),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(8),
-          child: WField(hint: 'بحث بالاسم أو الهاتف', prefix: const Icon(Icons.search, color: Colors.black45), onChanged: (v) {
-            q = v;
-            load();
-          }),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Row(children: [
-            Text(isClient ? 'إجمالي المتبقي عند العملاء:' : 'إجمالي المتبقي للموردين:'),
-            const SizedBox(width: 6),
-            Text(moneyC(total), style: const TextStyle(fontWeight: FontWeight.bold)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text(client ? 'إجمالي المتبقي عند العملاء :' : 'إجمالي المتبقي للموردين :', style: const TextStyle(fontSize: 13)),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
+              child: Text('${money(total)} $currency', style: const TextStyle(color: Colors.black87, fontSize: 13)),
+            ),
           ]),
         ),
-        THead(const ['الرصيد', 'الهاتف', 'الاسم'], flex: const [2, 2, 3]),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, onChanged: (v) => setState(() => q = v)),
+        ),
+        const SizedBox(height: 8),
+        THead(['آخر تعامل', client ? 'العميل' : 'المورّد', 'المبلغ المتبقي'], flex: const [2, 3, 2]),
         Expanded(
           child: ListView.builder(
-            itemCount: rows.length,
+            itemCount: list.length,
             itemBuilder: (_, i) {
-              final p = rows[i];
-              final bal = (p['totalremainOne'] as num?)?.toDouble() ?? 0;
+              final p = list[i];
+              final bal = balanceIn(p, currency, Prefs.currency);
               return TRow([
+                Text(_day(p['lastTransaction'])),
+                Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
                 Text(money(bal), style: TextStyle(fontWeight: FontWeight.bold, color: bal > 0 ? Colors.red : Colors.green.shade800)),
-                Text('${p['phone'] ?? ''}'),
-                Text('${p['name']}'),
-              ], flex: const [2, 2, 3], index: i, onTap: () async {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyDetail(kind: widget.kind, party: p, onEdit: () => edit(p))));
+              ], flex: const [2, 3, 2], index: i, onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
                 load();
               });
             },
@@ -118,19 +184,110 @@ class _PartiesScreenState extends State<PartiesScreen> {
   }
 }
 
-class PartyDetail extends StatefulWidget {
+/// "عرض العملاء / الموردين": contact list with call, edit and delete.
+class PartyDirectory extends StatefulWidget {
   final Kind kind;
-  final Map<String, Object?> party;
-  final VoidCallback onEdit;
-  const PartyDetail({super.key, required this.kind, required this.party, required this.onEdit});
+  const PartyDirectory({super.key, required this.kind});
   @override
-  State<PartyDetail> createState() => _PartyDetailState();
+  State<PartyDirectory> createState() => _PartyDirectoryState();
 }
 
-class _PartyDetailState extends State<PartyDetail> {
+class _PartyDirectoryState extends State<PartyDirectory> {
+  List<Map<String, Object?>> rows = [];
+  String q = '';
+
+  bool get client => widget.kind == Kind.sale;
+  String get lockKey => client ? 'lockClients' : 'lockSuppliers';
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    final r = await _parties(widget.kind);
+    if (mounted) setState(() => rows = r);
+  }
+
+  void options(Map<String, Object?> p) {
+    final phone = '${p['phone'] ?? ''}'.trim();
+    menuDialog(context, '${p['name']}', [
+      (
+        'كشف الحساب',
+        () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
+          load();
+        }
+      ),
+      if (phone.isNotEmpty) ('اتصال', () => launchUrl(Uri(scheme: 'tel', path: phone))),
+      (
+        'تعديل البيانات',
+        () async {
+          if (!await guard(context, lockKey) || !mounted) return;
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyForm(kind: widget.kind, party: p)));
+          load();
+        }
+      ),
+      ('حذف', () => remove(p)),
+    ]);
+  }
+
+  Future<void> remove(Map<String, Object?> p) async {
+    if (!await guard(context, lockKey) || !mounted) return;
+    final owes = [p['totalremainOne'], p['bal2'], p['bal3']].any((v) => ((v as num?) ?? 0).abs() > 0.001);
+    if (owes) return toast(context, 'لا يمكن الحذف: على الحساب رصيد متبقٍ');
+    if (!await confirm(context, 'حذف ${p['name']}؟')) return;
+    await (await Db.get()).update(widget.kind.partyTable, {'isArchived': 1}, where: '_id = ?', whereArgs: [p['_id']]);
+    load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = rows.where((p) => '${p['name']}'.contains(q)).toList();
+    return AppPage(
+      title: client ? 'عرض العملاء' : 'عرض الموردين',
+      body: Column(children: [
+        Text('عدد ${client ? 'العملاء' : 'الموردين'} : ${list.length}', style: const TextStyle(fontSize: 13)),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, onChanged: (v) => setState(() => q = v)),
+        ),
+        THead(['بيانات ${client ? 'العميل' : 'المورد'}', 'رقم الهاتف']),
+        Expanded(
+          child: ListView.builder(
+            itemCount: list.length,
+            itemBuilder: (_, i) {
+              final p = list[i];
+              return TRow([Text('${p['name']}'), Text('${p['phone'] ?? ''}')], index: i, onTap: () => options(p));
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+const _payNames = ['دفع نقدي', 'بطاقة/شبكة', 'تحويل بنكي'];
+
+/// Account statement of one client or supplier.
+class PartyStatement extends StatefulWidget {
+  final Kind kind;
+  final int partyId;
+  const PartyStatement({super.key, required this.kind, required this.partyId});
+  @override
+  State<PartyStatement> createState() => _PartyStatementState();
+}
+
+class _PartyStatementState extends State<PartyStatement> {
+  Map<String, Object?> party = {};
   List<Map<String, Object?>> ledger = [];
-  double balance = 0;
-  bool get isClient => widget.kind == Kind.sale;
+  DateTimeRange? range;
+  String currency = Prefs.currency;
+  String q = '';
+  bool newestFirst = true;
+
+  bool get client => widget.kind == Kind.sale;
 
   @override
   void initState() {
@@ -140,95 +297,163 @@ class _PartyDetailState extends State<PartyDetail> {
 
   Future<void> load() async {
     final d = await Db.get();
-    final id = widget.party['_id'];
-    final p = await d.query(widget.kind.partyTable, where: '_id = ?', whereArgs: [id]);
-    final l = await d.query(widget.kind.ledgerTable, where: '${widget.kind.partyFk} = ?', whereArgs: [id], orderBy: '_id DESC');
-    if (mounted) {
+    final p = await d.query(widget.kind.partyTable, where: '_id = ?', whereArgs: [widget.partyId]);
+    final l = await d.query(widget.kind.ledgerTable,
+        where: '${widget.kind.partyFk} = ? AND (isArchived IS NULL OR isArchived = 0)', whereArgs: [widget.partyId], orderBy: '_id DESC');
+    if (mounted && p.isNotEmpty) {
       setState(() {
+        party = p.first;
         ledger = l;
-        balance = p.isEmpty ? 0 : ((p.first['totalremainOne'] as num?)?.toDouble() ?? 0);
       });
     }
   }
 
-  Future<void> settle() async {
-    final amount = TextEditingController();
-    final notes = TextEditingController();
-    int? boxId = await defaultBoxId();
-    final boxes = await listBoxes();
-    if (!mounted) return;
-    final ok = await showDialog<bool>(
+  List<String> get currencies => [Prefs.currency, for (final s in const [2, 3]) if (party['cur$s'] != null) '${party['cur$s']}'];
+
+  List<Map<String, Object?>> get shown {
+    final from = range?.start.toIso8601String(), to = range?.end.add(const Duration(days: 1)).toIso8601String();
+    final list = ledger.where((e) {
+      final time = '${e['time']}';
+      return ('${e['currency'] ?? Prefs.currency}') == currency &&
+          (from == null || (time.compareTo(from) >= 0 && time.compareTo(to!) < 0)) &&
+          '${e['process']} ${e['notes'] ?? ''}'.contains(q);
+    }).toList();
+    return newestFirst ? list : list.reversed.toList();
+  }
+
+  /// Signed change of the balance made by a ledger row.
+  double change(Map<String, Object?> e) {
+    final on = ((e['onHim'] as num?) ?? 0).toDouble(), forr = ((e['forHim'] as num?) ?? 0).toDouble();
+    return client ? on - forr : forr - on;
+  }
+
+  double after(Map<String, Object?> e) => ((e[client ? 'totalOnHim' : 'totalForHim'] as num?) ?? 0).toDouble();
+
+  String describe(Map<String, Object?> e) =>
+      '${e['process']}${e['billnum'] != null ? ' رقم ${e['billnum']}' : ''}${(e['notes'] ?? '').toString().isEmpty ? '' : ' : ${e['notes']}'}';
+
+  void printDialog() {
+    final methods = <int>{}; // empty = all
+    showDialog(
       context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          title: Text(isClient ? 'سند قبض' : 'سند صرف'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            field(amount, 'المبلغ', number: true),
-            DropdownButtonFormField<int>(
-              value: boxId,
-              decoration: const InputDecoration(labelText: 'الصندوق', isDense: true),
-              items: [for (final b in boxes) DropdownMenuItem(value: b['_id'] as int, child: Text('${b['name']}'))],
-              onChanged: (v) => set(() => boxId = v),
+      builder: (c) => StatefulBuilder(builder: (c, set) {
+        Future<void> make({required bool preview, bool image = false}) {
+          final rows = shown.where((e) => methods.isEmpty || methods.contains(e['payMeth'])).toList();
+          return PdfService.report(
+            'كشف حساب ${client ? 'العميل' : 'المورد'}: ${party['name']} ($currency)\n${client ? 'المتبقي عليه' : 'المتبقي له'}: ${money(balanceIn(party, currency, Prefs.currency))}',
+            const ['العملية', 'المبلغ', 'الإجمالي بعد العملية', 'التاريخ', 'البيان'],
+            [for (final e in rows) [change(e) >= 0 ? 'إضافة' : 'خصم', money(change(e).abs()), money(after(e)), _day(e['time']), describe(e)]],
+            preview: preview,
+            image: image,
+          );
+        }
+
+        Widget check(String label, bool on, VoidCallback tap) => FilterChip(
+              label: Text(label, style: const TextStyle(color: Colors.black87, fontSize: 12)),
+              selected: on,
+              backgroundColor: Colors.white,
+              selectedColor: C.hl,
+              onSelected: (_) => set(tap),
+            );
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: const Text('طباعة التقرير PDF', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 16)),
+          content: SizedBox(
+            width: 300,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('فرز حسب طريقة الدفع', style: TextStyle(color: Colors.black87, fontSize: 13)),
+                Wrap(spacing: 6, children: [
+                  check('الكل', methods.isEmpty, methods.clear),
+                  for (var i = 0; i < _payNames.length; i++)
+                    check(_payNames[i], methods.contains(i), () => methods.contains(i) ? methods.remove(i) : methods.add(i)),
+                ]),
+                const SizedBox(height: 8),
+                GradBtn('عرض التقرير PDF', width: double.infinity, onTap: () => make(preview: true)),
+                const SizedBox(height: 6),
+                GradBtn('مشاركة التقرير PDF', width: double.infinity, onTap: () => make(preview: false)),
+                const SizedBox(height: 6),
+                GradBtn('مشاركة التقرير كصورة', width: double.infinity, onTap: () => make(preview: false, image: true)),
+                const SizedBox(height: 6),
+                GradBtn('فرز العمليات حسب: ${newestFirst ? 'الأحدث أولًا' : 'الأقدم أولًا'}', width: double.infinity, onTap: () {
+                  setState(() => newestFirst = !newestFirst);
+                  set(() {});
+                }),
+              ]),
             ),
-            field(notes, 'ملاحظات'),
-          ]),
+          ),
+          actionsAlignment: MainAxisAlignment.spaceEvenly,
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حفظ')),
+            GradBtn('رجوع', red: true, onTap: () => Navigator.pop(c)),
+            GradBtn('حسنًا', onTap: () => Navigator.pop(c)),
           ],
-        ),
-      ),
+        );
+      }),
     );
-    final v = num0(amount.text);
-    if (ok == true && v > 0 && boxId != null) {
-      await Svc.settle(widget.kind, widget.party['_id'] as int, v, boxId!, notes: notes.text);
-      load();
-    }
+  }
+
+  Future<void> voucher(bool receipt) async {
+    await voucherDialog(context, widget.kind, receipt: receipt, party: party);
+    load();
   }
 
   @override
-  Widget build(BuildContext context) => AppPage(
-        title: '${widget.party['name']}',
+  Widget build(BuildContext context) {
+    final list = shown;
+    final balance = balanceIn(party, currency, Prefs.currency);
+    final all = currencies;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('${party['name'] ?? ''}'),
         actions: [
-          IconButton(icon: const Icon(Icons.edit), onPressed: () {
-            Navigator.pop(context);
-            widget.onEdit();
-          }),
+          if (all.length > 1)
+            IconButton(tooltip: 'تغيير العملة', icon: const Icon(Icons.currency_exchange), onPressed: () => setState(() => currency = all[(all.indexOf(currency) + 1) % all.length])),
+          IconButton(tooltip: 'طباعة', icon: const Icon(Icons.picture_as_pdf), onPressed: printDialog),
         ],
-        fab: FloatingActionButton.extended(
-          backgroundColor: C.blue,
-          onPressed: settle,
-          icon: const Icon(Icons.payments),
-          label: Text(isClient ? 'سند قبض' : 'سند صرف'),
+      ),
+      body: Column(children: [
+        Container(
+          margin: const EdgeInsets.all(6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
+          child: Text('${client ? 'المتبقي عليه' : 'المتبقي له'}: ${money(balance)} $currency',
+              style: TextStyle(color: balance > 0 ? Colors.red : Colors.green.shade800, fontWeight: FontWeight.bold)),
         ),
-        body: Column(children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: StatCard(isClient ? 'الرصيد عليه (مستحق لكم)' : 'الرصيد له (مستحق عليكم)', moneyC(balance),
-                color: balance > 0 ? Colors.red : Colors.green),
+        PeriodBar(onChanged: (r) => setState(() => range = r)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: WField(hint: 'البحث بواسطة البيان', center: true, onChanged: (v) => setState(() => q = v)),
+        ),
+        const SizedBox(height: 6),
+        const THead(['العملية', 'المبلغ', 'الإجمالي بعد العملية', 'التاريخ', 'البيان'], flex: [2, 2, 2, 2, 3]),
+        Expanded(
+          child: ListView.builder(
+            itemCount: list.length,
+            itemBuilder: (_, i) {
+              final e = list[i];
+              final v = change(e);
+              return TRow([
+                Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), color: v > 0 ? const Color(0xFFF08A8A) : const Color(0xFF8EE08E), child: Text(v > 0 ? 'إضافة' : 'خصم')),
+                Text(money(v.abs())),
+                Text(money(after(e))),
+                Text(_day(e['time']), style: const TextStyle(fontSize: 10)),
+                Text(describe(e), style: const TextStyle(fontSize: 11)),
+              ], flex: const [2, 2, 2, 2, 3], index: i);
+            },
           ),
-          const Divider(height: 1),
-          Expanded(
-            child: ListView.separated(
-              itemCount: ledger.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (_, i) {
-                final e = ledger[i];
-                final up = ((isClient ? e['onHim'] : e['forHim']) as num?) ?? 0;
-                final down = ((isClient ? e['forHim'] : e['onHim']) as num?) ?? 0;
-                return ListTile(
-                  dense: true,
-                  title: Text('${e['process']}${e['billnum'] != null ? ' رقم ${e['billnum']}' : ''}'),
-                  subtitle: Text(fmtDate('${e['time']}') + ((e['notes'] ?? '').toString().isEmpty ? '' : '  •  ${e['notes']}')),
-                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    if (up > 0) Text('+${money(up)}', style: const TextStyle(color: Colors.red)),
-                    if (down > 0) Text('-${money(down)}', style: const TextStyle(color: Colors.green)),
-                    Text('الرصيد ${money((e[isClient ? 'totalOnHim' : 'totalForHim']) as num?)}', style: const TextStyle(fontSize: 11)),
-                  ]),
-                );
-              },
-            ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(children: [
+              Expanded(child: GradBtn(voucherTitle(widget.kind, true), height: 42, onTap: () => voucher(true))),
+              const SizedBox(width: 8),
+              Expanded(child: GradBtn(voucherTitle(widget.kind, false), height: 42, onTap: () => voucher(false))),
+            ]),
           ),
-        ]),
-      );
+        ),
+      ]),
+    );
+  }
 }
