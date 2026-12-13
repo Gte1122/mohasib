@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:share_plus/share_plus.dart';
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
@@ -8,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'db.dart';
 import 'prefs.dart';
 import 'services.dart';
+import 'thermal.dart';
 import 'widgets.dart';
 
 /// Builds an A4 invoice PDF. Arabic font is fetched via `printing` (needs internet on first use).
@@ -66,7 +68,7 @@ class PdfService {
   }
 
   /// A4 by default, or a 58mm receipt when [roll] is set.
-  static Future<Uint8List> invoice(Kind kind, int invId, {bool roll = false}) async {
+  static Future<Uint8List> invoice(Kind kind, int invId, {bool roll = false, double? rollMm}) async {
     final d = await Db.get();
     final inv = (await d.query(kind.invTable, where: '_id = ?', whereArgs: [invId])).first;
     final lines = await d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [invId]);
@@ -163,7 +165,7 @@ class PdfService {
     for (var i = 0; i < copies; i++) {
       if (roll) {
         doc.addPage(pw.Page(
-          pageFormat: const PdfPageFormat(58 * PdfPageFormat.mm, double.infinity, marginAll: 2 * PdfPageFormat.mm),
+          pageFormat: PdfPageFormat((rollMm ?? 58) * PdfPageFormat.mm, double.infinity, marginAll: (rollMm == null ? 2 : 1) * PdfPageFormat.mm),
           textDirection: pw.TextDirection.rtl,
           theme: pw.ThemeData.withFont(base: font, bold: bold).copyWith(defaultTextStyle: pw.TextStyle(font: font, fontBold: bold, fontSize: 8)),
           build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body()),
@@ -186,6 +188,13 @@ class PdfService {
   }
 
   static Future<void> print(Kind kind, int invId, {bool roll = false}) async {
+    if (roll && Thermal.ready) {
+      try {
+        return await Thermal.printPdf(await invoice(kind, invId, roll: true, rollMm: Thermal.widthMm));
+      } on PlatformException catch (_) {
+        // printer out of reach: fall through to the system print dialog
+      }
+    }
     // "فتح الملف": hand the file to another app instead of the print dialog
     if (Prefs.s('pdfAction', 'print') == 'open') {
       return Printing.sharePdf(bytes: await invoice(kind, invId, roll: roll), filename: 'invoice_$invId.pdf').then((_) {});

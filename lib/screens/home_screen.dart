@@ -15,6 +15,7 @@ import 'expenses_screen.dart';
 import 'invoice_screen.dart';
 import 'invoices_list.dart';
 import 'parties_screen.dart';
+import 'printer_panel.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
 import 'voucher_dialog.dart';
@@ -134,17 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        Container(
-          margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
-          child: ListTile(
-            dense: true,
-            leading: const Icon(Icons.bluetooth, color: Colors.red),
-            title: const Text('إعدادات الطابعة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87)),
-            trailing: const Icon(Icons.arrow_drop_down, color: Colors.black54),
-            onTap: () => locked('lockSettings', const SettingsScreen(openPrint: true)),
-          ),
-        ),
+        PrinterPanel(allow: () => guard(context, 'lockSettings')),
       ]),
       floatingActionButton: const VoucherFab(),
     );

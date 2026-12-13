@@ -6,6 +6,7 @@ import '../pdf_service.dart';
 import '../prefs.dart';
 import '../scanner.dart';
 import '../services.dart';
+import '../thermal.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
@@ -193,7 +194,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         if (!mounted) return;
       }
       if (sale && !widget.isReturn && Prefs.b('showProfit')) toast(context, 'ربح الفاتورة: ${money(profit)}');
-      if (Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy') || Prefs.b('pdfA4')) {
+      final auto = Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy');
+      if (auto && Thermal.ready) {
+        await PdfService.print(kind, id, roll: true);
+      } else if (auto || Prefs.b('pdfA4')) {
         await PdfService.print(kind, id);
       } else if (Prefs.b('pdf58')) {
         await PdfService.print(kind, id, roll: true);

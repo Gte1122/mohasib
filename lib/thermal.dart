@@ -1,0 +1,58 @@
+import 'dart:typed_data';
+import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
+import 'prefs.dart';
+
+/// Bluetooth receipt printer (ESC/POS), handled by ci/MainActivity.kt.
+class Thermal {
+  static const _channel = MethodChannel('mohasib/printer');
+
+  static String get address => Prefs.s('btAddress');
+
+  /// True when receipts should go straight to the chosen printer.
+  static bool get ready => address.isNotEmpty && Prefs.b('thermalInApp', true) && !Prefs.b('thermalExternal');
+
+  static bool get wide => Prefs.i('paper', 58) == 80;
+
+  /// Printable width of the paper in millimetres.
+  static double get widthMm => wide ? 72 : 48;
+
+  static Future<List<(String, String)>> devices() async {
+    final r = await _channel.invokeListMethod<Map>('devices') ?? const [];
+    return [for (final d in r) ('${d['name']}', '${d['address']}')];
+  }
+
+  static Future<void> connect() => _channel.invokeMethod('connect', {'address': address});
+  static Future<void> disconnect() => _channel.invokeMethod('disconnect');
+
+  /// Prints a receipt PDF as a picture, so Arabic comes out as designed.
+  static Future<void> printPdf(Uint8List pdf) async {
+    final out = <int>[0x1B, 0x40];
+    await for (final page in Printing.raster(pdf, dpi: 203)) {
+      out.addAll(escPosImage(page.width, page.height, page.pixels));
+    }
+    out.addAll([0x1B, 0x64, 4]); // feed past the cutter
+    await _channel.invokeMethod('print', {'address': address, 'bytes': Uint8List.fromList(out)});
+  }
+}
+
+/// RGBA pixels as "GS v 0" raster commands: one bit per dot, in bands of 255 rows.
+Uint8List escPosImage(int width, int height, Uint8List rgba) {
+  final rowBytes = (width + 7) ~/ 8;
+  final out = BytesBuilder();
+  for (var top = 0; top < height; top += 255) {
+    final rows = height - top < 255 ? height - top : 255;
+    out.add([0x1D, 0x76, 0x30, 0, rowBytes & 0xFF, rowBytes >> 8, rows, 0]);
+    final band = Uint8List(rowBytes * rows);
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < width; x++) {
+        final i = ((top + y) * width + x) * 4;
+        // transparent is paper
+        final dark = rgba[i + 3] > 127 && rgba[i] * 3 + rgba[i + 1] * 6 + rgba[i + 2] < 1600;
+        if (dark) band[y * rowBytes + x ~/ 8] |= 0x80 >> (x % 8);
+      }
+    }
+    out.add(band);
+  }
+  return out.toBytes();
+}

@@ -14,17 +14,11 @@ import 'boxes_screen.dart';
 import 'service_screens.dart';
 
 class SettingsScreen extends StatelessWidget {
-  final bool openPrint;
-  const SettingsScreen({super.key, this.openPrint = false});
+  const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
-    if (openPrint) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PrintSettings()));
-      });
-    }
     final items = <(String, Widget)>[
       ('إعدادات الفواتير', const InvoiceSettings()),
       ('إعدادات الأصناف', const ProductSettings()),
