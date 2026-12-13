@@ -276,6 +276,9 @@ class InvoicesReport extends StatefulWidget {
 class _InvoicesReportState extends State<InvoicesReport> {
   DateTimeRange? range;
   String filter = 'all';
+  String q = '';
+  int? boxId; // null = all boxes
+  List<Map<String, Object?>> boxes = [];
   List<Map<String, Object?>> rows = [];
   static const filters = {
     'all': 'جميع العمليات', 'saleCash': 'فواتير المبيعات نقدا', 'saleCredit': 'فواتير المبيعات آجل', 'buyCash': 'فواتير المشتريات نقدا',
@@ -292,6 +295,14 @@ class _InvoicesReportState extends State<InvoicesReport> {
         cond += ' AND time >= ? AND time < ?';
         args.addAll([range!.start.toIso8601String(), _end(range!)]);
       }
+      if (boxId != null) {
+        cond += ' AND boxId = ?';
+        args.add(boxId);
+      }
+      if (q.isNotEmpty) {
+        cond += ' AND (CAST(invoiceNum AS TEXT) = ? OR _id IN (SELECT invoice_id FROM ${k.transTable} WHERE brandname LIKE ?))';
+        args.addAll([q, '%$q%']);
+      }
       final r = await d.query(k.invTable, where: cond, whereArgs: args, orderBy: 'time DESC');
       for (final e in r) {
         final ret = e['returnedinvoice'] == 1, cash = e['type'] == 1;
@@ -306,15 +317,67 @@ class _InvoicesReportState extends State<InvoicesReport> {
   @override
   void initState() {
     super.initState();
+    listBoxes(all: true).then((b) => mounted ? setState(() => boxes = b) : null);
     load();
   }
+
+  String get title {
+    final box = boxes.where((b) => b['_id'] == boxId).toList();
+    return box.isEmpty ? 'تقرير بالفواتير' : 'فواتير ${box.first['name']}';
+  }
+
+  /// "احصائيات": count and total of the listed invoices, split by cash and credit.
+  void stats() {
+    var type = -1; // -1 all, 1 cash, 0 credit
+    showDialog<void>(
+      context: context,
+      builder: (c) => StatefulBuilder(builder: (c, set) {
+        final list = rows.where((r) => type == -1 || r['type'] == type).toList();
+        final sum = list.fold<double>(0, (a, e) => a + (e['total'] as num).toDouble());
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text('احصائيات الفواتير', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 15)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final o in const [(-1, 'الكل'), (1, 'نقدًا'), (0, 'آجل')])
+              RadioListTile<int>(dense: true, value: o.$1, groupValue: type, title: Text(o.$2, style: const TextStyle(color: Colors.black87)), onChanged: (v) => set(() => type = v!)),
+            Text('عدد الفواتير : ${list.length}', style: const TextStyle(color: Colors.black87)),
+            const SizedBox(height: 6),
+            Text('الإجمالي: ${moneyC(sum)}', style: const TextStyle(color: Colors.black87)),
+          ]),
+        );
+      }),
+    );
+  }
+
+  Future<void> make({required bool preview, bool image = false}) => PdfService.report('$title - ${filters[filter]}', [
+        'رقم الفاتورة',
+        'النوع',
+        'العميل/المورد',
+        'الإجمالي',
+        'المدفوع',
+        'التاريخ'
+      ], [
+        for (final r in rows) ['${r['invoiceNum']}', '${r['kind']}', '${r['name'] ?? ''}', money(r['total'] as num), money(r['prepayment'] as num), fmtDate('${r['time']}')]
+      ], preview: preview, image: image);
 
   @override
   Widget build(BuildContext context) {
     final total = rows.fold<double>(0, (a, e) => a + (e['total'] as num).toDouble());
     return AppPage(
-      title: 'تقرير بالفواتير',
+      title: title,
       actions: [
+        PopupMenuButton<int>(
+          tooltip: 'الصندوق',
+          icon: const Icon(Icons.account_balance_wallet_outlined),
+          onSelected: (v) {
+            setState(() => boxId = v == 0 ? null : v);
+            load();
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 0, child: Text('كل الصناديق')),
+            for (final b in boxes) PopupMenuItem(value: b['_id'] as int, child: Text('${b['name']}')),
+          ],
+        ),
         IconButton(
           icon: const Icon(Icons.filter_alt_outlined),
           onPressed: () async {
@@ -340,20 +403,39 @@ class _InvoicesReportState extends State<InvoicesReport> {
         IconButton(
           icon: const Icon(Icons.print_outlined),
           onPressed: () => menuDialog(context, 'طباعة تقرير بالفواتير', [
-            ('استعراض التقرير PDF', () => PdfService.report('تقرير بالفواتير - ${filters[filter]}', ['رقم الفاتورة', 'النوع', 'العميل/المورد', 'الإجمالي', 'المدفوع', 'التاريخ'], [for (final r in rows) ['${r['invoiceNum']}', '${r['kind']}', '${r['name'] ?? ''}', money(r['total'] as num), money(r['prepayment'] as num), fmtDate('${r['time']}')]], preview: true)),
-            ('مشاركة التقرير PDF', () => PdfService.report('تقرير بالفواتير - ${filters[filter]}', ['رقم الفاتورة', 'النوع', 'العميل/المورد', 'الإجمالي', 'المدفوع', 'التاريخ'], [for (final r in rows) ['${r['invoiceNum']}', '${r['kind']}', '${r['name'] ?? ''}', money(r['total'] as num), money(r['prepayment'] as num), fmtDate('${r['time']}')]], preview: false)),
+            ('استعراض التقرير PDF', () => make(preview: true)),
+            ('مشاركة التقرير PDF', () => make(preview: false)),
+            ('مشاركة التقرير كصورة', () => make(preview: false, image: true)),
           ]),
         ),
       ],
       body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+          child: WField(hint: 'اسم الصنف أو رقم الفاتورة', center: true, onChanged: (v) {
+            q = v.trim();
+            load();
+          }),
+        ),
         PeriodBar(onChanged: (r) {
           range = r;
           load();
         }),
         Text('${filters[filter]}  •  ${rows.length} فاتورة  •  ${moneyC(total)}', style: const TextStyle(fontSize: 12)),
         const SizedBox(height: 4),
-        const THead(['الإجمالي', 'العميل/المورد', 'النوع', 'رقم الفاتورة']),
-        Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) => TRow([Text(money(rows[i]['total'] as num)), Text('${rows[i]['name'] ?? ''}'), Text('${rows[i]['kind']}${rows[i]['returnedinvoice'] == 1 ? ' (مردود)' : ''}'), Text('${rows[i]['invoiceNum']}')], index: i))),
+        const THead(['الإجمالي', 'التاريخ', 'رقم الفاتورة', 'العميل/المورد']),
+        Expanded(
+          child: ListView.builder(
+            itemCount: rows.length,
+            itemBuilder: (_, i) => TRow([
+              Text(money(rows[i]['total'] as num)),
+              Text(fmtDate('${rows[i]['time']}').substring(0, 10), style: const TextStyle(fontSize: 11)),
+              Text('${rows[i]['invoiceNum']}\n${rows[i]['kind']}${rows[i]['returnedinvoice'] == 1 ? ' (مردود)' : ''}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+              Text('${rows[i]['name'] ?? ''}'),
+            ], index: i),
+          ),
+        ),
+        Padding(padding: const EdgeInsets.all(8), child: GradBtn('احصائيات', onTap: stats)),
       ]),
     );
   }
@@ -419,9 +501,14 @@ class TaxReturn extends StatefulWidget {
 
 class _TaxReturnState extends State<TaxReturn> {
   Map<String, double> s = {};
-  DateTimeRange? range;
+  int year = DateTime.now().year;
+  int quarter = (DateTime.now().month - 1) ~/ 3;
+
+  DateTime get from => DateTime(year, quarter * 3 + 1, 1);
+  DateTime get to => DateTime(year, quarter * 3 + 4, 0);
+
   Future<void> load() async {
-    final r = await Svc.summary(range?.start ?? DateTime(2000), range?.end ?? DateTime(2100));
+    final r = await Svc.summary(from, to);
     if (mounted) setState(() => s = r);
   }
 
@@ -431,16 +518,63 @@ class _TaxReturnState extends State<TaxReturn> {
     load();
   }
 
+  String day(DateTime d) => fmtDate(d.toIso8601String()).substring(0, 10);
+
+  static const cards = [
+    [('ضريبة القيمة المضافة المستحقة', 'taxDue')],
+    [('إجمالي المبيعات', 'sales'), ('إجمالي ضريبة المبيعات', 'saleTax')],
+    [('إجمالي المشتريات', 'buys'), ('إجمالي ضريبة المشتريات', 'buyTax')],
+  ];
+
+  void printDialog() {
+    Future<void> make({required bool preview, bool image = false}) => PdfService.report('الإقرار الضريبي من ${day(from)} إلى ${day(to)}', [
+          'المبلغ',
+          'البند'
+        ], [
+          for (final card in cards)
+            for (final c in card) [moneyC(s[c.$2]), c.$1]
+        ], preview: preview, image: image);
+    menuDialog(context, 'طباعة التقرير', [
+      ('عرض التقرير PDF', () => make(preview: true)),
+      ('مشاركة التقرير PDF', () => make(preview: false)),
+      ('مشاركة التقرير كصورة', () => make(preview: false, image: true)),
+    ]);
+  }
+
+  void pick({int? q, int step = 0}) {
+    setState(() {
+      quarter = q ?? quarter;
+      year += step;
+    });
+    load();
+  }
+
   @override
   Widget build(BuildContext context) => AppPage(
-        title: 'الإقرار الضريبي',
-        body: Column(children: [
-          PeriodBar(onChanged: (r) {
-            range = r;
-            load();
-          }),
-          for (final c in [('ضريبة المبيعات', 'saleTax'), ('ضريبة المشتريات', 'buyTax'), ('الضريبة المستحقة', 'taxDue')])
-            Container(margin: const EdgeInsets.fromLTRB(8, 4, 8, 0), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)), child: ListTile(title: Text(c.$1, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)), trailing: Text(moneyC(s[c.$2]), style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold)))),
+        title: 'الإقرار الضريبي للعملة ${Prefs.currency}',
+        actions: [IconButton(tooltip: 'طباعة', icon: const Icon(Icons.picture_as_pdf), onPressed: printDialog)],
+        body: ListView(padding: const EdgeInsets.all(8), children: [
+          Row(children: [
+            for (final (i, name) in const ['الربع الأول', 'الربع الثاني', 'الربع الثالث', 'الربع الرابع'].indexed) chipToggle(name, quarter == i, () => pick(q: i)),
+          ]),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            IconButton(tooltip: 'السنة السابقة', icon: const Icon(Icons.remove), onPressed: () => pick(step: -1)),
+            Text('من ${day(from)}  إلى ${day(to)}'),
+            IconButton(tooltip: 'السنة التالية', icon: const Icon(Icons.add), onPressed: () => pick(step: 1)),
+          ]),
+          for (final card in cards)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: const Color(0xFF8E62F7), borderRadius: BorderRadius.circular(12)),
+              child: Column(children: [
+                for (final c in card) ...[
+                  Text(c.$1, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  Text(money(s[c.$2]), style: const TextStyle(fontSize: 26)),
+                ],
+              ]),
+            ),
         ]),
       );
 }
