@@ -3,6 +3,10 @@ package app.rebuild.mohasib
 import android.Manifest
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
+import android.app.PendingIntent
+import android.content.Intent
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.view.WindowManager
@@ -31,6 +35,10 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         MethodChannel(messenger, "mohasib/printer").setMethodCallHandler { call, result ->
+            if (call.method == "usbPrint") {
+                usbPrint(call.argument<ByteArray>("bytes")!!, result)
+                return@setMethodCallHandler
+            }
             if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 7)
                 result.error("permission", "اسمح بالوصول للأجهزة القريبة ثم أعد المحاولة", null)
@@ -67,6 +75,47 @@ class MainActivity : FlutterFragmentActivity() {
                     close()
                     runOnUiThread { result.error("printer", "تعذر الاتصال بالطابعة", e.message) }
                 }
+            }
+        }
+    }
+
+    /** Writes to the first USB printer; an empty array only checks the printer and its permission. */
+    private fun usbPrint(bytes: ByteArray, result: MethodChannel.Result) {
+        val usb = getSystemService(USB_SERVICE) as UsbManager
+        val found = usb.deviceList.values.firstNotNullOfOrNull { d ->
+            (0 until d.interfaceCount).map { d.getInterface(it) }
+                .firstOrNull { it.interfaceClass == UsbConstants.USB_CLASS_PRINTER }?.let { d to it }
+        }
+        if (found == null) {
+            result.error("usb", "لم يتم العثور على طابعة USB", null)
+            return
+        }
+        val (device, face) = found
+        if (!usb.hasPermission(device)) {
+            val flags = if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+            usb.requestPermission(device, PendingIntent.getBroadcast(this, 0, Intent("mohasib.USB"), flags))
+            result.error("permission", "اسمح بالوصول للطابعة ثم أعد المحاولة", null)
+            return
+        }
+        io.execute {
+            try {
+                val out = (0 until face.endpointCount).map { face.getEndpoint(it) }
+                    .first { it.direction == UsbConstants.USB_DIR_OUT }
+                val link = usb.openDevice(device)!!
+                try {
+                    check(link.claimInterface(face, true))
+                    var sent = 0
+                    while (sent < bytes.size) {
+                        val n = link.bulkTransfer(out, bytes, sent, minOf(16384, bytes.size - sent), 10000)
+                        check(n > 0)
+                        sent += n
+                    }
+                } finally {
+                    link.close()
+                }
+                runOnUiThread { result.success(null) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("usb", "تعذرت الطباعة عبر USB", e.message) }
             }
         }
     }

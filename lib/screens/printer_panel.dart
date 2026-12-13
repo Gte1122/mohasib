@@ -83,16 +83,27 @@ class _PrinterPanelState extends State<PrinterPanel> {
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: Column(children: [
+              DropdownButton<String>(
+                value: Prefs.s('printerType', 'bt'),
+                dropdownColor: Colors.white,
+                style: const TextStyle(color: Colors.black87, fontSize: 13),
+                items: const [DropdownMenuItem(value: 'bt', child: Text('بلوتوث')), DropdownMenuItem(value: 'usb', child: Text('USB'))],
+                onChanged: (v) async {
+                  await Prefs.setS('printerType', v!);
+                  setState(() {});
+                },
+              ),
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [paper(58), paper(80)]),
-              Row(children: [
-                Expanded(child: Text(name.isEmpty ? 'اسم الطابعة' : name, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54))),
-                Expanded(child: GradBtn('اختر طابعة بلوتوث', onTap: choose)),
-              ]),
+              if (!Thermal.usb)
+                Row(children: [
+                  Expanded(child: Text(name.isEmpty ? 'اسم الطابعة' : name, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54))),
+                  Expanded(child: GradBtn('اختر طابعة بلوتوث', onTap: choose)),
+                ]),
               const SizedBox(height: 6),
               Row(children: [
                 Expanded(child: GradBtn('قطع الاتصال', onTap: () => run(Thermal.disconnect, 'تم قطع الاتصال'))),
                 const SizedBox(width: 6),
-                Expanded(child: GradBtn('اتصال', onTap: () => Thermal.address.isEmpty ? choose() : run(Thermal.connect, 'تم الاتصال بالطابعة'))),
+                Expanded(child: GradBtn('اتصال', onTap: () => !Thermal.usb && Thermal.address.isEmpty ? choose() : run(Thermal.connect, 'تم الاتصال بالطابعة'))),
               ]),
             ]),
           ),

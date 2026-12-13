@@ -9,8 +9,11 @@ class Thermal {
 
   static String get address => Prefs.s('btAddress');
 
-  /// True when receipts should go straight to the chosen printer.
-  static bool get ready => address.isNotEmpty && Prefs.b('thermalInApp', true) && !Prefs.b('thermalExternal');
+  static bool get usb => Prefs.s('printerType', 'bt') == 'usb';
+  static bool get sunmi => Prefs.b('thermalSunmi');
+
+  /// True when receipts should go straight to the printer.
+  static bool get ready => sunmi || ((usb || address.isNotEmpty) && Prefs.b('thermalInApp', true) && !Prefs.b('thermalExternal'));
 
   static bool get wide => Prefs.i('paper', 58) == 80;
 
@@ -22,7 +25,15 @@ class Thermal {
     return [for (final d in r) ('${d['name']}', '${d['address']}')];
   }
 
-  static Future<void> connect() => _channel.invokeMethod('connect', {'address': address});
+  static Future<void> connect() => usb ? _channel.invokeMethod('usbPrint', {'bytes': Uint8List(0)}) : _channel.invokeMethod('connect', {'address': address});
+
+  /// Sunmi devices expose their built-in printer as a paired Bluetooth device.
+  static Future<String> _sunmiAddress() async {
+    for (final d in await devices()) {
+      if (d.$1 == 'InnerPrinter') return d.$2;
+    }
+    throw PlatformException(code: 'sunmi', message: 'لم يتم العثور على طابعة Sunmi المدمجة');
+  }
   static Future<void> disconnect() => _channel.invokeMethod('disconnect');
 
   /// Prints a receipt PDF as a picture, so Arabic comes out as designed.
@@ -32,7 +43,12 @@ class Thermal {
       out.addAll(escPosImage(page.width, page.height, page.pixels));
     }
     out.addAll([0x1B, 0x64, 4]); // feed past the cutter
-    await _channel.invokeMethod('print', {'address': address, 'bytes': Uint8List.fromList(out)});
+    final bytes = Uint8List.fromList(out);
+    if (!sunmi && usb) {
+      await _channel.invokeMethod('usbPrint', {'bytes': bytes});
+    } else {
+      await _channel.invokeMethod('print', {'address': sunmi ? await _sunmiAddress() : address, 'bytes': bytes});
+    }
   }
 }
 

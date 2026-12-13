@@ -261,16 +261,33 @@ class PdfService {
     final w = Prefs.i('bc_width', 50).toDouble(), h = Prefs.i('bc_height', 30).toDouble();
     final top = Prefs.i('bc_gapTop', 0).toDouble(), bottom = Prefs.i('bc_gapBottom', 0).toDouble(), between = Prefs.i('bc_gapBetween', 0).toDouble();
     final code = '${p['barcode'] ?? ''}';
+    // "PDF" off: the stickers go to the receipt printer, one under the other
+    final thermal = !Prefs.b('bc_pdf') && Thermal.ready;
+    final paper = Thermal.widthMm;
     pw.Widget label() => pw.Container(
           margin: pw.EdgeInsets.only(bottom: between),
           child: pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
             pw.SizedBox(height: top),
-            pw.BarcodeWidget(barcode: pw.Barcode.code128(), data: code, width: w * PdfPageFormat.mm, height: h * PdfPageFormat.mm, drawText: false),
+            pw.BarcodeWidget(barcode: pw.Barcode.code128(), data: code, width: (thermal && w > paper - 2 ? paper - 2 : w) * PdfPageFormat.mm, height: h * PdfPageFormat.mm, drawText: false),
             if (Prefs.b('bc_num')) pw.Text(code, style: const pw.TextStyle(fontSize: 8)),
             if (Prefs.b('bc_name')) pw.Text('${p['name']}  ${money(p['price'] as num?)}', textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: 9)),
             pw.SizedBox(height: bottom),
           ]),
         );
+    if (thermal) {
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(paper * PdfPageFormat.mm, double.infinity, marginAll: PdfPageFormat.mm),
+        build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [for (var i = 0; i < copies; i++) label()]),
+      ));
+      final bytes = await doc.save();
+      try {
+        return await Thermal.printPdf(bytes);
+      } on PlatformException catch (_) {
+        // printer out of reach: fall back to the system print dialog
+        await Printing.layoutPdf(onLayout: (_) async => bytes);
+        return;
+      }
+    }
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(20),
