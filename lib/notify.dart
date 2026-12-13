@@ -53,3 +53,9 @@ Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {requir
   final balance = (p[slot == 1 ? 'totalremainOne' : 'bal$slot'] as num?) ?? 0;
   await _send(p, '${Prefs.shopName}\nسند ${receipt ? 'قبض' : 'صرف'} بمبلغ ${money(amount)} $currency\n${k == Kind.sale ? 'المديونية عليكم' : 'رصيدكم'}: ${money(balance)} $currency');
 }
+
+/// Notice for money drawn by an employee.
+Future<void> notifyEmployeePay(Map<String, Object?> emp, double amount) async {
+  if (!Prefs.b('nEmployee')) return;
+  await _send(emp, '${Prefs.shopName}\nتم صرف مبلغ ${moneyC(amount)} لكم');
+}

@@ -64,4 +64,16 @@ void main() {
     expect(sortParties(rows, 4).first['name'], 'باسم');
     expect(sortParties(rows, 3).first['name'], 'أحمد');
   });
+
+  test('an expense is saved on the chosen date and leaves the box', () async {
+    final d = await Db.get();
+    final box = (await d.query('moneyboxes')).first['_id'] as int;
+    final before = (await row('moneyboxes', box))['total'] as num;
+    await Svc.addExpense(7, 'وقود', box, date: DateTime(2026, 3, 5));
+    final e = (await d.query('expenses', orderBy: '_id DESC', limit: 1)).first;
+    expect('${e['time']}', startsWith('2026-03-05'));
+    final move = (await d.query('moneybox', orderBy: '_id DESC', limit: 1)).first;
+    expect('${move['time']}', startsWith('2026-03-05'));
+    expect((await row('moneyboxes', box))['total'], before - 7);
+  });
 }

@@ -64,14 +64,14 @@ String nowIso() => DateTime.now().toIso8601String();
 class Svc {
   // ---------- cash boxes ----------
   /// Adds a signed [amount] to a box and writes a ledger row.
-  static Future<void> _box(DatabaseExecutor t, int boxId, double amount, String process, String? notes) async {
+  static Future<void> _box(DatabaseExecutor t, int boxId, double amount, String process, String? notes, {String? time}) async {
     final r = await t.query('moneyboxes', where: '_id = ?', whereArgs: [boxId]);
     final cur = r.isEmpty ? 0.0 : (r.first['total'] as num?)?.toDouble() ?? 0;
     final after = cur + amount;
     await t.update('moneyboxes', {'total': after}, where: '_id = ?', whereArgs: [boxId]);
     await t.insert('moneybox', {
       'process': process, 'money': amount, 'moneyafter': after,
-      'time': nowIso(), 'isArchived': 0, 'notes': notes, 'boxId': boxId,
+      'time': time ?? nowIso(), 'isArchived': 0, 'notes': notes, 'boxId': boxId,
     });
   }
 
@@ -367,11 +367,15 @@ class Svc {
   }
 
   // ---------- expenses & employees ----------
-  static Future<void> addExpense(double amount, String notes, int boxId) async {
+  /// [date] keeps the current clock time, so entries of one day stay in order.
+  static Future<void> addExpense(double amount, String notes, int boxId, {DateTime? date}) async {
     final d = await Db.get();
+    final now = DateTime.now();
+    final day = date ?? now;
+    final time = DateTime(day.year, day.month, day.day, now.hour, now.minute, now.second).toIso8601String();
     await d.transaction((t) async {
-      await t.insert('expenses', {'money': amount, 'time': nowIso(), 'isArchived': 0, 'boxId': boxId, 'notes': notes});
-      await _box(t, boxId, -amount, 'مصروف', notes);
+      await t.insert('expenses', {'money': amount, 'time': time, 'isArchived': 0, 'boxId': boxId, 'notes': notes});
+      await _box(t, boxId, -amount, 'مصروف', notes, time: time);
     });
   }
 

@@ -29,6 +29,7 @@ class Db {
             ('buyinvoicestrans', 'unitQty REAL'),
             ('suppliers', 'commercialNo TEXT'),
             ('suppliers', 'notifyVia TEXT'),
+            ('employee', 'notifyVia TEXT'),
             ('saleinvoicestrans', 'bonus REAL'),
             ('buyinvoicestrans', 'bonus REAL'),
             ('suppliers', 'cur2 TEXT'),
