@@ -89,4 +89,17 @@ void main() {
     await Prefs.setB('multiBox', true);
     await Prefs.setI('defaultBox', 0);
   });
+
+  test('the company summary of one box only counts that box', () async {
+    final d = await Db.get();
+    final box = await d.insert('moneyboxes', {'name': 'b2', 'currency': '', 'total': 0});
+    final product = await d.insert('products', {'name': 's', 'buyprice': 4, 'price': 10, 'price_1': 10, 'price_2': 10, 'price_3': 10, 'quantity': 9, 'time': nowIso()});
+    final client = await d.insert('clients', {'name': 'sc', 'totalremainOne': 0, 'time': nowIso()});
+    await Svc.saveInvoice(kind: Kind.sale, isReturn: false, partyId: client, lines: [Line(productId: product, name: 's', qty: 2, price: 10, cost: 4)], paid: 20, boxId: box);
+    final s = await Svc.summary(DateTime(2000), DateTime(2100), boxId: box);
+    expect(s['sales'], 20);
+    expect(s['salesCost'], 8);
+    expect(s['grossProfit'], 12);
+    expect(s['expenses'], 0);
+  });
 }

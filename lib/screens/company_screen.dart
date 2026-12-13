@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../pdf_service.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'boxes_screen.dart';
 
 /// حركة الشركة: overall performance for a period.
 class CompanyScreen extends StatefulWidget {
@@ -13,49 +15,92 @@ class CompanyScreen extends StatefulWidget {
 
 class _CompanyScreenState extends State<CompanyScreen> {
   Map<String, double> s = {};
+  List<Map<String, Object?>> boxes = [];
+  int? boxId; // null = all boxes
   DateTimeRange? range;
+
+  static const items = <(String, String, IconData, Color)>[
+    ('إجمالي المبيعات', 'sales', Icons.point_of_sale, Color(0xFF2E8B57)),
+    ('تكلفة المبيعات', 'salesCost', Icons.sell, Color(0xFF8D6E63)),
+    ('إجمالي المشتريات', 'buys', Icons.shopping_cart, Color(0xFF1E88E5)),
+    ('إجمالي الإيرادات', 'grossProfit', Icons.trending_up, Color(0xFF43A047)),
+    ('إجمالي المصروفات', 'expenses', Icons.money_off, Color(0xFFE53935)),
+    ('صافي الأرباح', 'netProfit', Icons.account_balance_wallet, Color(0xFF6A1B9A)),
+    ('الديون علينا', 'forSuppliers', Icons.north_east, Color(0xFFEF6C00)),
+    ('الديون لنا', 'onClients', Icons.south_west, Color(0xFF00897B)),
+    ('مردود المبيعات', 'saleReturns', Icons.assignment_return, Color(0xFFC62828)),
+    ('مردود المشتريات', 'buyReturns', Icons.keyboard_return, Color(0xFF455A64)),
+    ('رأس المال بسعر الشراء', 'capitalCost', Icons.inventory_2, Color(0xFF5D4037)),
+    ('رأس المال بسعر البيع', 'capitalSale', Icons.storefront, Color(0xFF283593)),
+  ];
 
   @override
   void initState() {
     super.initState();
+    listBoxes(all: true).then((b) => mounted ? setState(() => boxes = b) : null);
     load();
   }
 
   Future<void> load() async {
-    final r = await Svc.summary(range?.start ?? DateTime(2000), range?.end ?? DateTime(2100));
+    final r = await Svc.summary(range?.start ?? DateTime(2000), range?.end ?? DateTime(2100), boxId: boxId);
     if (mounted) setState(() => s = r);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final items = <(String, String)>[
-      ('إجمالي المبيعات', 'sales'), ('إجمالي المشتريات', 'buys'), ('أرباح المبيعات', 'grossProfit'), ('المصروفات', 'expenses'),
-      ('صافي الربح', 'netProfit'), ('المتبقي عند العملاء', 'onClients'), ('المتبقي للموردين', 'forSuppliers'),
-      ('رأس المال بسعر الشراء', 'capitalCost'), ('رأس المال بسعر البيع', 'capitalSale'),
-    ];
-    return AppPage(
-      title: 'حركة الشركة',
-      body: Column(children: [
-        PeriodBar(onChanged: (r) {
-          range = r;
-          load();
-        }),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(8), children: [
-            for (final i in items)
-              Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-                child: ListTile(
-                  title: Text(i.$1, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-                  trailing: Text(moneyC(s[i.$2]), style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold)),
-                ),
-              ),
-          ]),
-        ),
-      ]),
-    );
+  String get title {
+    final box = boxes.where((b) => b['_id'] == boxId).toList();
+    return box.isEmpty ? 'حركة الشركة' : 'حركة ${box.first['name']}';
   }
+
+  void printDialog() {
+    Future<void> make({required bool preview, bool image = false}) => PdfService.report(title, ['المبلغ', 'البند'], [
+          for (final i in items) [moneyC(s[i.$2]), i.$1]
+        ], preview: preview, image: image);
+    menuDialog(context, 'طباعة التقرير', [
+      ('عرض التقرير PDF', () => make(preview: true)),
+      ('مشاركة التقرير PDF', () => make(preview: false)),
+      ('مشاركة التقرير كصورة', () => make(preview: false, image: true)),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: title,
+        actions: [
+          PopupMenuButton<int>(
+            tooltip: 'الصندوق',
+            icon: const Icon(Icons.filter_alt),
+            onSelected: (v) {
+              setState(() => boxId = v == 0 ? null : v);
+              load();
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 0, child: Text('كل الصناديق')),
+              for (final b in boxes) PopupMenuItem(value: b['_id'] as int, child: Text('${b['name']}')),
+            ],
+          ),
+          IconButton(tooltip: 'طباعة', icon: const Icon(Icons.picture_as_pdf), onPressed: printDialog),
+        ],
+        body: Column(children: [
+          PeriodBar(onChanged: (r) {
+            range = r;
+            load();
+          }),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.all(8), children: [
+              for (final i in items)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                  child: ListTile(
+                    leading: Icon(i.$3, color: i.$4),
+                    title: Text(i.$1, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+                    trailing: Text(moneyC(s[i.$2]), style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+            ]),
+          ),
+        ]),
+      );
 }
 
 class PurchaseOrdersScreen extends StatefulWidget {

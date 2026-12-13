@@ -403,14 +403,15 @@ class Svc {
   }
 
   // ---------- reports ----------
-  static Future<Map<String, double>> summary(DateTime from, DateTime to) async {
+  /// [boxId] limits the period figures to one money box; debts and capital stay company-wide.
+  static Future<Map<String, double>> summary(DateTime from, DateTime to, {int? boxId}) async {
     final d = await Db.get();
     final a = from.toIso8601String(), b = to.add(const Duration(days: 1)).toIso8601String();
     Future<double> sum(String sql) async {
       final r = await d.rawQuery(sql, [a, b]);
       return (r.first.values.first as num?)?.toDouble() ?? 0;
     }
-    const act = '(isArchived IS NULL OR isArchived = 0) AND time >= ? AND time < ?';
+    final act = '(isArchived IS NULL OR isArchived = 0) AND time >= ? AND time < ?${boxId == null ? '' : ' AND boxId = ${boxId.toInt()}'}';
     final sales = await sum('SELECT SUM(total) FROM saleinvoices WHERE returnedinvoice=0 AND $act');
     final saleRet = await sum('SELECT SUM(total) FROM saleinvoices WHERE returnedinvoice=1 AND $act');
     final buys = await sum('SELECT SUM(total) FROM buyinvoices WHERE returnedinvoice=0 AND $act');
@@ -428,6 +429,8 @@ class Svc {
     final capSale = (await d.rawQuery('SELECT SUM(price*quantity) s FROM products WHERE isServProd IS NOT 1')).first['s'] as num?;
     return {
       'sales': sales - saleRet, 'buys': buys - buyRet, 'expenses': exp,
+      'saleReturns': saleRet, 'buyReturns': buyRet,
+      'salesCost': (sales - saleRet) - (saleTax - saleTaxRet) - (profit - profitRet),
       'grossProfit': profit - profitRet, 'netProfit': profit - profitRet - exp,
       'saleTax': saleTax - saleTaxRet, 'buyTax': buyTax - buyTaxRet,
       'taxDue': (saleTax - saleTaxRet) - (buyTax - buyTaxRet),
