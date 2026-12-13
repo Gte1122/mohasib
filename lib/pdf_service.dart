@@ -156,7 +156,7 @@ class PdfService {
     if (image) {
       await for (final page in Printing.raster(bytes, pages: [0], dpi: 150)) {
         final png = await page.toPng();
-        await Share.shareXFiles([XFile.fromData(png, mimeType: 'image/png', name: 'report.png')]);
+        await SharePlus.instance.share(ShareParams(files: [XFile.fromData(png, mimeType: 'image/png')], fileNameOverrides: ['report.png']));
         break;
       }
     } else if (preview) {

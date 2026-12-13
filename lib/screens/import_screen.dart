@@ -83,12 +83,12 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
 
   Future<void> run() async {
     if (sel.isEmpty) return toast(context, 'حدد الأعمدة المراد استيرادها');
-    final f = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'csv'], withData: true);
-    final bytes = f?.files.single.bytes;
-    if (bytes == null) return;
+    final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['xlsx', 'csv']);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
     setState(() => busy = true);
     try {
-      final isCsv = (f!.files.single.name).toLowerCase().endsWith('.csv');
+      final isCsv = f.name.toLowerCase().endsWith('.csv');
       final rows = isCsv ? readCsv(utf8.decode(bytes, allowMalformed: true)) : readXlsx(bytes);
       final order = [for (final c in cols) if (sel.contains(c.$1)) c.$1];
       // Excel stores dates as a day count since 1899-12-30

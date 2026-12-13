@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main, purchases-screen, parties-screen]
+    branches: [main, purchases-screen, parties-screen, employees-screen]
   workflow_dispatch:
 
 jobs:

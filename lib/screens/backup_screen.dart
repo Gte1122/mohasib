@@ -24,7 +24,7 @@ class BackupScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: GradBtn('أخذ نسخة احتياطية ومشاركتها', height: 42, icon: Icons.backup, onTap: () async {
-                  await Share.shareXFiles([XFile(await Db.filePath())], subject: 'نسخة احتياطية - المحاسب المالي');
+                  await SharePlus.instance.share(ShareParams(files: [XFile(await Db.filePath())], subject: 'نسخة احتياطية - المحاسب المالي'));
                 }),
               ),
               const SizedBox(height: 8),
@@ -32,8 +32,7 @@ class BackupScreen extends StatelessWidget {
                 width: double.infinity,
                 child: GradBtn('استعادة نسخة احتياطية', height: 42, icon: Icons.restore, red: true, onTap: () async {
                   if (!await appDialog(context, 'استعادة البيانات', content: const Text('سيتم استبدال جميع البيانات الحالية بالنسخة المختارة. متابعة؟', textAlign: TextAlign.center))) return;
-                  final r = await FilePicker.platform.pickFiles();
-                  final src = r?.files.single.path;
+                  final src = (await FilePicker.pickFile())?.path;
                   if (src == null) return;
                   await Db.close();
                   await File(src).copy(await Db.filePath());
