@@ -25,6 +25,14 @@ Future<int?> defaultBoxId() async {
   return b.isEmpty ? null : b.first['_id'] as int;
 }
 
+/// The box maintenance charges go into; the default one unless another was chosen.
+Future<int?> maintenanceBoxId() async {
+  final b = await listBoxes();
+  if (b.isEmpty) return null;
+  final chosen = Prefs.i('maintBox');
+  return b.any((x) => x['_id'] == chosen) ? chosen : b.first['_id'] as int;
+}
+
 class BoxesScreen extends StatefulWidget {
   const BoxesScreen({super.key});
   @override

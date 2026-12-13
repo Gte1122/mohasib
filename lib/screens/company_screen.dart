@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../pdf_service.dart';
+import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -19,12 +20,13 @@ class _CompanyScreenState extends State<CompanyScreen> {
   int? boxId; // null = all boxes
   DateTimeRange? range;
 
-  static const items = <(String, String, IconData, Color)>[
+  static const _all = <(String, String, IconData, Color)>[
     ('إجمالي المبيعات', 'sales', Icons.point_of_sale, Color(0xFF2E8B57)),
     ('تكلفة المبيعات', 'salesCost', Icons.sell, Color(0xFF8D6E63)),
     ('إجمالي المشتريات', 'buys', Icons.shopping_cart, Color(0xFF1E88E5)),
     ('إجمالي الإيرادات', 'grossProfit', Icons.trending_up, Color(0xFF43A047)),
     ('إجمالي المصروفات', 'expenses', Icons.money_off, Color(0xFFE53935)),
+    ('إجمالي إيرادات الصيانة', 'maintenance', Icons.build, Color(0xFF00838F)),
     ('صافي الأرباح', 'netProfit', Icons.account_balance_wallet, Color(0xFF6A1B9A)),
     ('الديون علينا', 'forSuppliers', Icons.north_east, Color(0xFFEF6C00)),
     ('الديون لنا', 'onClients', Icons.south_west, Color(0xFF00897B)),
@@ -33,6 +35,8 @@ class _CompanyScreenState extends State<CompanyScreen> {
     ('رأس المال بسعر الشراء', 'capitalCost', Icons.inventory_2, Color(0xFF5D4037)),
     ('رأس المال بسعر البيع', 'capitalSale', Icons.storefront, Color(0xFF283593)),
   ];
+
+  List<(String, String, IconData, Color)> get items => [for (final i in _all) if (i.$2 != 'maintenance' || Prefs.b('sec_maintenance')) i];
 
   @override
   void initState() {

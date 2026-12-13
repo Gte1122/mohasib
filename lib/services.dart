@@ -64,6 +64,17 @@ List<(String, double)> unitsOf(Map<String, Object?> p) {
 String nowIso() => DateTime.now().toIso8601String();
 
 class Svc {
+  // ---------- maintenance ----------
+  /// Hands a repaired device back: the charge goes into [boxId] and counts as revenue.
+  static Future<void> deliverService(int orderId, double amount, int boxId) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final time = nowIso();
+      await t.update('service_orders', {'status': 'سُلّم', 'amount': amount, 'paidAt': time, 'boxId': boxId}, where: '_id = ?', whereArgs: [orderId]);
+      if (amount > 0) await _box(t, boxId, amount, 'إيراد صيانة', null, time: time);
+    });
+  }
+
   // ---------- cash boxes ----------
   /// Adds a signed [amount] to a box and writes a ledger row.
   static Future<void> _box(DatabaseExecutor t, int boxId, double amount, String process, String? notes, {String? time}) async {
@@ -427,6 +438,7 @@ class Svc {
     final buyTax = await sum('SELECT SUM(tax) FROM buyinvoices WHERE returnedinvoice=0 AND $act');
     final buyTaxRet = await sum('SELECT SUM(tax) FROM buyinvoices WHERE returnedinvoice=1 AND $act');
     final exp = await sum('SELECT SUM(money) FROM expenses WHERE $act');
+    final service = await sum('SELECT SUM(amount) FROM service_orders WHERE ${act.replaceAll('time ', 'paidAt ')}');
     final onClients = (await d.rawQuery('SELECT SUM(totalremainOne) s FROM clients')).first['s'] as num?;
     final forSuppliers = (await d.rawQuery('SELECT SUM(totalremainOne) s FROM suppliers')).first['s'] as num?;
     final capCost = (await d.rawQuery('SELECT SUM(buyprice*quantity) s FROM products WHERE isServProd IS NOT 1')).first['s'] as num?;
@@ -435,7 +447,7 @@ class Svc {
       'sales': sales - saleRet, 'buys': buys - buyRet, 'expenses': exp,
       'saleReturns': saleRet, 'buyReturns': buyRet,
       'salesCost': (sales - saleRet) - (saleTax - saleTaxRet) - (profit - profitRet),
-      'grossProfit': profit - profitRet, 'netProfit': profit - profitRet - exp,
+      'grossProfit': profit - profitRet, 'netProfit': profit - profitRet + service - exp, 'maintenance': service,
       'saleTax': saleTax - saleTaxRet, 'buyTax': buyTax - buyTaxRet,
       'taxDue': (saleTax - saleTaxRet) - (buyTax - buyTaxRet),
       'onClients': onClients?.toDouble() ?? 0, 'forSuppliers': forSuppliers?.toDouble() ?? 0,

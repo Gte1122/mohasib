@@ -114,4 +114,16 @@ void main() {
     expect(titles, contains('انتهى الصنف old'));
     expect(titles, contains('over تجاوز'));
   });
+
+  test('delivering a repair pays the box and counts as maintenance revenue', () async {
+    final d = await Db.get();
+    final box = (await d.query('moneyboxes')).first['_id'] as int;
+    final before = ((await row('moneyboxes', box))['total'] as num).toDouble();
+    final order = await d.insert('service_orders', {'kind': 'maintenance', 'name': 'm', 'status': 'منتهي', 'time': nowIso()});
+    await Svc.deliverService(order, 75, box);
+    expect((await row('moneyboxes', box))['total'], before + 75);
+    expect((await row('service_orders', order))['status'], 'سُلّم');
+    final s = await Svc.summary(DateTime(2000), DateTime(2100));
+    expect(s['maintenance'], 75);
+  });
 }

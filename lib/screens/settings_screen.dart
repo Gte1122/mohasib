@@ -717,6 +717,25 @@ class _BoxSettingsState extends State<BoxSettings> {
           await Prefs.setB('multiBox', v);
           setState(() {});
         }),
+        if (multi && boxes.isNotEmpty && Prefs.b('sec_maintenance'))
+          Container(
+            margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+            child: Row(children: [
+              const Expanded(child: Text('الصندوق الافتراضي للصيانة', style: TextStyle(color: Colors.black87, fontSize: 13))),
+              DropdownButton<int>(
+                value: boxes.any((b) => b['_id'] == Prefs.i('maintBox')) ? Prefs.i('maintBox') : boxes.first['_id'] as int,
+                dropdownColor: Colors.white,
+                style: const TextStyle(color: Colors.black87, fontSize: 12),
+                items: [for (final b in boxes) DropdownMenuItem(value: b['_id'] as int, child: Text('${b['name']}'))],
+                onChanged: (v) async {
+                  await Prefs.setI('maintBox', v!);
+                  setState(() {});
+                },
+              ),
+            ]),
+          ),
         for (final b in multi ? boxes : boxes.take(1))
           Container(
             margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
@@ -771,13 +790,14 @@ class YearCloseScreen extends StatelessWidget {
             for (final t in ['saleinvoices', 'buyinvoices', 'saleinvoicestrans', 'buyinvoicestrans', 'moneybox', 'expenses', 'clientstrans', 'suppliertrans', 'employeeTrans', 'product_traffic']) {
               await d.update(t, {'isArchived': 1}, where: 'time >= ? AND time < ?', whereArgs: [a.toIso8601String(), end]);
             }
+            await d.update('service_orders', {'isArchived': 1}, where: 'paidAt >= ? AND paidAt < ?', whereArgs: [a.toIso8601String(), end]);
             if (context.mounted) toast(context, 'تمت أرشفة البيانات');
           }),
           const SizedBox(height: 8),
           GradBtn('إلغاء أرشفة جميع البيانات', height: 42, onTap: () async {
             if (!await appDialog(context, 'إلغاء الأرشفة', content: const Text('سيتم إلغاء أرشفة كافة البيانات وإظهارها في النظام.', textAlign: TextAlign.center))) return;
             final d = await Db.get();
-            for (final t in ['saleinvoices', 'buyinvoices', 'saleinvoicestrans', 'buyinvoicestrans', 'moneybox', 'expenses', 'clientstrans', 'suppliertrans', 'employeeTrans', 'product_traffic']) {
+            for (final t in ['saleinvoices', 'buyinvoices', 'saleinvoicestrans', 'buyinvoicestrans', 'moneybox', 'expenses', 'clientstrans', 'suppliertrans', 'employeeTrans', 'product_traffic', 'service_orders']) {
               await d.update(t, {'isArchived': 0}, where: 'isArchived = 1');
             }
             if (context.mounted) toast(context, 'تم إلغاء الأرشفة');

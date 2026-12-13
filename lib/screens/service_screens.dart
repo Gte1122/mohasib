@@ -4,9 +4,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../db.dart';
 import '../notify.dart';
 import '../pdf_service.dart';
+import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'boxes_screen.dart';
 
 /// Maintenance / rental / tailoring: customer list + registration form.
 class ServiceScreen extends StatefulWidget {
@@ -37,6 +39,27 @@ class _ServiceScreenState extends State<ServiceScreen> {
   @override
   void initState() {
     super.initState();
+    load();
+  }
+
+  Future<void> advance(Map<String, Object?> o) async {
+    final next = {'جديد': 'قيد العمل', 'قيد العمل': 'منتهي', 'منتهي': 'سُلّم'}[o['status'] ?? 'جديد'] ?? 'جديد';
+    final maintenance = widget.kind == 'maintenance';
+    // a paid order is closed, going round again would let it be charged twice
+    if (o['paidAt'] != null) return toast(context, 'تم تسليم الجهاز واستلام ${moneyC(o['amount'] as num?)}');
+    if (maintenance && next == 'سُلّم') {
+      final box = await maintenanceBoxId();
+      if (!mounted || box == null) return;
+      final amount = TextEditingController();
+      final ok = await appDialog(context, 'تسليم الجهاز',
+          content: SizedBox(width: 280, child: WField(c: amount, label: 'المبلغ المستلم', number: true, center: true)));
+      if (!ok) return;
+      await Svc.deliverService(o['_id'] as int, num0(amount.text), box);
+    } else {
+      if (!await appDialog(context, 'تغيير الحالة إلى "$next"؟')) return;
+      await (await Db.get()).update('service_orders', {'status': next}, where: '_id = ?', whereArgs: [o['_id']]);
+      if (next == 'منتهي' && maintenance) await notifyServiceDone(o);
+    }
     load();
   }
 
@@ -82,16 +105,9 @@ class _ServiceScreenState extends State<ServiceScreen> {
                     icon: const Icon(Icons.phone, size: 18, color: C.blue),
                     onPressed: phone.isEmpty ? null : () => launchUrl(Uri.parse('tel:$phone')),
                   ),
-                  Text('${o['name']}\n${o['status'] ?? 'جديد'}', textAlign: TextAlign.center),
+                  Text('${o['name']}\n${o['type'] == null ? '' : '${o['type']} - '}${o['status'] ?? 'جديد'}', textAlign: TextAlign.center),
                   Text(phone),
-                ], flex: const [1, 3, 2], index: i, onTap: () async {
-                  final next = {'جديد': 'قيد العمل', 'قيد العمل': 'منتهي', 'منتهي': 'سُلّم'}[o['status'] ?? 'جديد'] ?? 'جديد';
-                  if (await appDialog(context, 'تغيير الحالة إلى "$next"؟')) {
-                    await (await Db.get()).update('service_orders', {'status': next}, where: '_id = ?', whereArgs: [o['_id']]);
-                    if (next == 'منتهي' && widget.kind == 'maintenance') await notifyServiceDone(o);
-                    load();
-                  }
-                });
+                ], flex: const [1, 3, 2], index: i, onTap: () => advance(o));
               },
             ),
           ),
@@ -152,6 +168,8 @@ class ServiceCustomerForm extends StatefulWidget {
 class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
   final name = TextEditingController(), phone = TextEditingController(), addr = TextEditingController(), open = TextEditingController(text: '0'), limit = TextEditingController(text: '0'), reg = TextEditingController(), notes = TextEditingController();
   String via = 'whatsapp';
+  String type = 'صيانة';
+  bool get programming => widget.kind == 'maintenance' && Prefs.b('sec_programming');
 
   Future<void> fromContacts() async {
     try {
@@ -181,6 +199,13 @@ class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Icon(Icons.person_add_alt_1, size: 54, color: Colors.black87),
+              if (programming)
+                Row(children: [
+                  for (final t in const ['صيانة', 'برمجة']) ...[
+                    Radio<String>(value: t, groupValue: type, onChanged: (v) => setState(() => type = v!)),
+                    Text(t, style: const TextStyle(color: Colors.black87, fontSize: 12)),
+                  ],
+                ]),
               f('الاسم بالكامل', name),
               f('رقم الهاتف', phone),
               f('العنوان', addr),
@@ -202,7 +227,7 @@ class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
                 await d.insert('service_orders', {
                   'kind': widget.kind, 'name': name.text.trim(), 'phone': phone.text.trim(), 'address': addr.text.trim(),
                   'balance': num0(open.text), 'limitDebt': num0(limit.text), 'commercialNo': reg.text.trim(), 'notes': notes.text.trim(),
-                  'notifyVia': via, 'status': 'جديد', 'time': nowIso(),
+                  'notifyVia': via, 'status': 'جديد', 'time': nowIso(), 'type': programming ? type : null,
                 });
                 if (mounted) Navigator.pop(context);
               }),
