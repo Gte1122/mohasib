@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'import_screen.dart';
+import '../lock.dart';
 import '../services.dart';
 import '../ui.dart';
 import 'backup_screen.dart';
@@ -12,6 +13,7 @@ import 'invoices_list.dart';
 import 'parties_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
+import 'voucher_dialog.dart';
 import 'warehouse_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -20,6 +22,10 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+    Future<void> locked(String key, Widget w) async {
+      if (await guard(context, key) && context.mounted) go(w);
+    }
+    const tileLocks = {'الإعدادات': 'lockSettings', 'الاستعلامات والتقارير': 'lockReports'};
     final tiles = <(String, IconData, Color, Widget)>[
       ('فاتورة مبيعات', Icons.receipt_long, const Color(0xFF3F7CD8), const InvoiceScreen(kind: Kind.sale)),
       ('فاتورة مشتريات', Icons.shopping_basket, const Color(0xFFE08A2E), const InvoiceScreen(kind: Kind.buy)),
@@ -36,14 +42,14 @@ class HomeScreen extends StatelessWidget {
     ];
 
     final drawerItems = <(String, IconData, VoidCallback)>[
-      ('عرض فواتير المبيعات', Icons.receipt_long, () => go(const InvoicesList(kind: Kind.sale))),
-      ('عرض فواتير المشتريات', Icons.receipt, () => go(const InvoicesList(kind: Kind.buy))),
+      ('عرض فواتير المبيعات', Icons.receipt_long, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale))),
+      ('عرض فواتير المشتريات', Icons.receipt, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy))),
       ('طلبات الشراء', Icons.shopping_cart_checkout, () => go(const PurchaseOrdersScreen())),
       ('اضافة مردود مبيعات', Icons.assignment_return, () => go(const InvoiceScreen(kind: Kind.sale, isReturn: true))),
       ('اضافة مردود مشتريات', Icons.undo, () => go(const InvoiceScreen(kind: Kind.buy, isReturn: true))),
       ('تقرير بتعاملات الصندوق', Icons.attach_money, () => go(const BoxesScreen())),
-      ('عرض مردود فواتير البيع', Icons.inventory, () => go(const InvoicesList(kind: Kind.sale, returnsOnly: true))),
-      ('عرض مردود فواتير الشراء', Icons.inventory_outlined, () => go(const InvoicesList(kind: Kind.buy, returnsOnly: true))),
+      ('عرض مردود فواتير البيع', Icons.inventory, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale, returnsOnly: true))),
+      ('عرض مردود فواتير الشراء', Icons.inventory_outlined, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy, returnsOnly: true))),
       ('استيراد الأصناف من اكسل', Icons.import_export, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportProductsScreen()))),
       ('تواصل معنا', Icons.phone, () => info(context, 'للتواصل مع مطوّر التطبيق الأصلي استخدم قنواته الرسمية.')),
       ('تفعيل التطبيق', Icons.vpn_key, () => info(context, 'هذه النسخة المعاد بناؤها لا تحتاج إلى تفعيل.')),
@@ -91,7 +97,7 @@ class HomeScreen extends StatelessWidget {
             children: [
               for (final t in tiles)
                 InkWell(
-                  onTap: () => go(t.$4),
+                  onTap: () => locked(tileLocks[t.$1] ?? '', t.$4),
                   borderRadius: BorderRadius.circular(6),
                   child: Ink(
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
@@ -113,15 +119,11 @@ class HomeScreen extends StatelessWidget {
             leading: const Icon(Icons.bluetooth, color: Colors.red),
             title: const Text('إعدادات الطابعة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87)),
             trailing: const Icon(Icons.arrow_drop_down, color: Colors.black54),
-            onTap: () => go(const SettingsScreen(openPrint: true)),
+            onTap: () => locked('lockSettings', const SettingsScreen(openPrint: true)),
           ),
         ),
       ]),
-      floatingActionButton: FloatingActionButton.small(
-        backgroundColor: C.blue,
-        onPressed: () => go(const InvoiceScreen(kind: Kind.sale)),
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
+      floatingActionButton: const VoucherFab(),
     );
   }
 }

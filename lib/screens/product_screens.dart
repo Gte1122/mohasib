@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../prefs.dart';
 import '../pdf_service.dart';
 import '../scanner.dart';
@@ -178,6 +179,7 @@ class _AvailableProductsState extends State<AvailableProducts> {
                   Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
                   if (showExpiry) Text(dl == null ? '—' : '$dl', style: TextStyle(color: dl == null ? null : dl <= 0 ? Colors.red : dl <= 30 ? Colors.orange : null)),
                 ], index: i, onTap: () async {
+                  if (!await guard(context, 'lockProducts') || !context.mounted) return;
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductForm(product: r)));
                   load();
                 });

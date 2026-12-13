@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../notify.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
@@ -10,7 +11,7 @@ import '../widgets.dart';
 import 'boxes_screen.dart';
 import 'invoice_dialogs.dart';
 import 'product_screens.dart';
-import 'supplier_form.dart';
+import 'party_form.dart';
 
 /// Sale / purchase / return invoice, laid out like the original app.
 class InvoiceScreen extends StatefulWidget {
@@ -36,6 +37,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   List<String> currencies = [];
   String notes = '';
   bool leaveArmed = false;
+  final searchFocus = FocusNode();
 
   Kind get kind => widget.kind;
   bool get sale => kind == Kind.sale;
@@ -116,6 +118,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   void submitSearch(String v) {
     final exact = products.where((p) => p['barcode'] == v.trim()).toList();
     if (exact.length == 1) addProduct(exact.first);
+    // a keyboard-wedge scanner types the next code straight away
+    if (Prefs.b('extScanner')) searchFocus.requestFocus();
   }
 
   bool get priceLocked => sale ? !Prefs.b('allowEditPrice', true) : Prefs.b('blockBuyPriceEdit');
@@ -151,6 +155,17 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       builder: (_) => PaymentDialog(kind: kind, isReturn: widget.isReturn, number: number, total: totals.total, boxes: boxes),
     );
     if (res == null) return;
+    await save(res);
+  }
+
+  /// البيع السريع: cash into the first box, no dialog.
+  Future<void> quickSale() async {
+    if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+    if (boxes.isEmpty) return toast(context, 'اختر الصندوق');
+    await save(_PayResult(boxes.first['_id'] as int, totals.total, 0, null, null, null, const []));
+  }
+
+  Future<void> save(_PayResult res) async {
     final profit = lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty - l.cost * l.bonus) - discountValue;
     try {
       final id = await Svc.saveInvoice(
@@ -170,16 +185,19 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         installments: res.installments,
       );
       if (!mounted) return;
-      if (!sale && !widget.isReturn && res.partyId != null) {
-        await notifySupplierInvoice(res.partyId!, id);
+      if (!widget.isReturn && res.partyId != null) {
+        await (sale ? notifyClientInvoice : notifySupplierInvoice)(res.partyId!, id);
         if (!mounted) return;
       }
       if (sale && !widget.isReturn && Prefs.b('showProfit')) toast(context, 'ربح الفاتورة: ${money(profit)}');
-      if (Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy')) {
+      if (Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy') || Prefs.b('pdfA4')) {
         await PdfService.print(kind, id);
+      } else if (Prefs.b('pdf58')) {
+        await PdfService.print(kind, id, roll: true);
       } else {
         menuDialog(context, 'تم حفظ الفاتورة', [
           ('عرض / طباعة PDF', () => PdfService.print(kind, id)),
+          ('طباعة إيصال 58مم', () => PdfService.print(kind, id, roll: true)),
           ('مشاركة PDF', () => PdfService.share(kind, id)),
         ]);
       }
@@ -199,6 +217,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Widget build(BuildContext context) {
     final t = totals;
     final found = matches;
+    final wide = sale && Prefs.b('splitScreen', true) && MediaQuery.orientationOf(context) == Orientation.landscape;
+    final typing = Prefs.b('showTotalTopKeys') && MediaQuery.viewInsetsOf(context).bottom > 0;
     final buttonLabel = widget.isReturn ? 'إتمام إضافة الفاتورة' : (sale ? 'إتمام إضافة الفاتورة' : 'إتمام عملية الشراء');
     return PopScope(
       canPop: lines.isEmpty || leaveArmed,
@@ -223,18 +243,18 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           ),
         ]),
         actions: [
+          if (sale && !widget.isReturn && Prefs.b('quickSale', true))
+            IconButton(tooltip: 'بيع نقدي سريع', icon: const Icon(Icons.bolt), onPressed: quickSale),
           IconButton(
-            tooltip: sale ? null : 'إنشاء أمر شراء',
+            tooltip: sale ? 'إنشاء عرض سعر' : 'إنشاء أمر شراء',
             icon: const Icon(Icons.receipt_long_outlined),
             onPressed: () async {
-              if (sale) return info(context, 'يمكنك حفظ الفاتورة ثم عرضها من قائمة الفواتير.');
-              if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
-              notes = await purchaseOrderDialog(context, number: number, lines: lines, notes: notes);
+              notes = await quoteDialog(context, sale: sale, number: number, lines: lines, notes: notes);
             },
           ),
         ],
       ),
-      body: Column(children: [
+      body: _layout(wide, [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -254,6 +274,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             Expanded(
               child: WField(
                 c: search,
+                focus: searchFocus,
+                autofocus: Prefs.b('extScanner'),
                 hint: 'ابحث عن صنف',
                 fill: Colors.white,
                 prefix: const Icon(Icons.search, color: Colors.black38, size: 18),
@@ -314,7 +336,13 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             },
           ),
         ),
-        Container(
+      ], typing
+          ? Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(8),
+              child: Text('الإجمالي: ${money(t.total)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+            )
+          : Container(
           color: Colors.white,
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
           child: DefaultTextStyle(
@@ -365,11 +393,17 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               SizedBox(width: double.infinity, child: GradBtn(buttonLabel, height: 42, onTap: checkout)),
             ]),
           ),
-        ),
-      ]),
+        )),
     ),
     );
   }
+
+  Widget _layout(bool wide, List<Widget> top, Widget panel) => wide
+      ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(children: top)),
+          SizedBox(width: 300, child: SingleChildScrollView(child: panel)),
+        ])
+      : Column(children: [...top, panel]);
 
   Widget _filter(String value, List<String> items, ValueChanged<String> on) => DropdownButton<String>(
         value: items.contains(value) ? value : items.first,
@@ -474,16 +508,8 @@ class _PaymentDialogState extends State<PaymentDialog> {
       );
 
   Future<void> newParty() async {
-    int? id;
-    if (sale) {
-      final n = TextEditingController(), ph = TextEditingController();
-      final ok = await appDialog(context, 'عميل جديد', content: Column(mainAxisSize: MainAxisSize.min, children: [WField(c: n, hint: 'الاسم'), const SizedBox(height: 6), WField(c: ph, hint: 'رقم الهاتف')]), ok: 'حفظ');
-      if (!ok || n.text.trim().isEmpty) return;
-      final d = await Db.get();
-      id = await d.insert(widget.kind.partyTable, {'name': n.text.trim(), 'phone': ph.text.trim(), 'totalremainOne': 0, 'isArchived': 0, 'time': nowIso()});
-    } else {
-      id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => const SupplierForm()));
-    }
+    if (!await guard(context, 'lockAddParty') || !mounted) return;
+    final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => PartyForm(kind: widget.kind)));
     if (id == null) return;
     await loadParties();
     if (mounted) setState(() => party = parties.firstWhere((p) => p['_id'] == id));
@@ -498,6 +524,10 @@ class _PaymentDialogState extends State<PaymentDialog> {
     final needParty = mode != 0 || remain > 0.0001;
     if (needParty && party == null) return toast(context, 'اختر ${widget.kind.partyLabel} للعمليات الآجلة');
     if (boxId == null) return toast(context, 'اختر الصندوق');
+    final limit = (party?['money_limitOne'] as num?)?.toDouble() ?? 0;
+    if (sale && !widget.isReturn && remain > 0.0001 && limit > 0 && ((party?['totalremainOne'] as num?) ?? 0) + remain > limit) {
+      return toast(context, 'تجاوز العميل الحد الأقصى للمديونية (${money(limit)})');
+    }
     final insts = <(DateTime, double)>[];
     if (mode == 2) {
       final n = num0(count.text).toInt();

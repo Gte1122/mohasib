@@ -1,6 +1,7 @@
 import 'package:url_launcher/url_launcher.dart';
 import 'db.dart';
 import 'prefs.dart';
+import 'services.dart';
 import 'widgets.dart';
 
 /// WhatsApp or SMS link with the message filled in. WhatsApp needs the number with its country code.
@@ -21,30 +22,34 @@ Future<void> _send(Map<String, Object?> party, String text) async {
   }
 }
 
-/// Notice for a saved purchase invoice, when the matching setting is on.
-Future<void> notifySupplierInvoice(int supplierId, int invoiceId) async {
+/// Notice for a saved invoice, when the matching setting is on.
+Future<void> _invoice(Kind k, int partyId, int invoiceId, String cashKey, String creditKey) async {
   final d = await Db.get();
-  final inv = (await d.query('buyinvoices', where: '_id = ?', whereArgs: [invoiceId])).first;
-  if (!Prefs.b(inv['type'] == 1 ? 'nBuyCash' : 'nBuyCredit')) return;
-  final s = (await d.query('suppliers', where: '_id = ?', whereArgs: [supplierId])).first;
+  final inv = (await d.query(k.invTable, where: '_id = ?', whereArgs: [invoiceId])).first;
+  if (!Prefs.b(inv['type'] == 1 ? cashKey : creditKey)) return;
+  final p = (await d.query(k.partyTable, where: '_id = ?', whereArgs: [partyId])).first;
   final total = inv['total'] as num, paid = inv['prepayment'] as num;
-  final items = Prefs.b('nItems') ? await d.query('buyinvoicestrans', where: 'invoice_id = ?', whereArgs: [invoiceId]) : const <Map<String, Object?>>[];
-  await _send(s, [
+  final items = Prefs.b('nItems') ? await d.query(k.transTable, where: 'invoice_id = ?', whereArgs: [invoiceId]) : const <Map<String, Object?>>[];
+  await _send(p, [
     Prefs.shopName,
-    'فاتورة مشتريات رقم ${inv['invoiceNum']}',
+    'فاتورة ${k.title} رقم ${inv['invoiceNum']}',
     for (final l in items) '- ${l['brandname']}: ${money(l['quantity'] as num)} ${l['unitName'] ?? ''}',
     'الإجمالي: ${moneyC(total)}',
     'المدفوع: ${moneyC(paid)}',
-    'رصيدكم: ${moneyC((s['totalremainOne'] as num?) ?? 0)}',
+    '${k == Kind.sale ? 'المديونية عليكم' : 'رصيدكم'}: ${moneyC((p['totalremainOne'] as num?) ?? 0)}',
   ].join('\n'));
 }
 
-/// Notice for a payment voucher to a supplier ([slot] 1 = main currency).
-Future<void> notifySupplierVoucher(int supplierId, double amount, int slot) async {
-  if (!Prefs.b('nSupplierVoucher')) return;
+Future<void> notifySupplierInvoice(int supplierId, int invoiceId) => _invoice(Kind.buy, supplierId, invoiceId, 'nBuyCash', 'nBuyCredit');
+
+Future<void> notifyClientInvoice(int clientId, int invoiceId) => _invoice(Kind.sale, clientId, invoiceId, 'nSaleCash', 'nSaleCredit');
+
+/// Notice for a voucher ([slot] 1 = main currency).
+Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {required bool receipt}) async {
+  if (!Prefs.b(k == Kind.sale ? 'nClientVoucher' : 'nSupplierVoucher')) return;
   final d = await Db.get();
-  final s = (await d.query('suppliers', where: '_id = ?', whereArgs: [supplierId])).first;
-  final currency = slot == 1 ? Prefs.currency : '${s['cur$slot']}';
-  final balance = (s[slot == 1 ? 'totalremainOne' : 'bal$slot'] as num?) ?? 0;
-  await _send(s, '${Prefs.shopName}\nسند صرف بمبلغ ${money(amount)} $currency\nرصيدكم: ${money(balance)} $currency');
+  final p = (await d.query(k.partyTable, where: '_id = ?', whereArgs: [partyId])).first;
+  final currency = slot == 1 ? Prefs.currency : '${p['cur$slot']}';
+  final balance = (p[slot == 1 ? 'totalremainOne' : 'bal$slot'] as num?) ?? 0;
+  await _send(p, '${Prefs.shopName}\nسند ${receipt ? 'قبض' : 'صرف'} بمبلغ ${money(amount)} $currency\n${k == Kind.sale ? 'المديونية عليكم' : 'رصيدكم'}: ${money(balance)} $currency');
 }

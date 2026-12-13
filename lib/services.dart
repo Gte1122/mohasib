@@ -86,7 +86,7 @@ class Svc {
   // ---------- parties (clients / suppliers) ----------
   /// [delta] > 0 increases what the party owes us (client) / what we owe (supplier).
   static Future<void> _party(DatabaseExecutor t, Kind k, int id, double delta, String process,
-      {int? billNum, int? invId, int? boxId, String? notes}) async {
+      {int? billNum, int? invId, int? boxId, String? notes, int? payMeth}) async {
     final r = await t.query(k.partyTable, where: '_id = ?', whereArgs: [id]);
     if (r.isEmpty) return;
     final after = ((r.first['totalremainOne'] as num?)?.toDouble() ?? 0) + delta;
@@ -101,33 +101,40 @@ class Svc {
       'forHim': k == Kind.sale ? down : up,
       totalKey: after,
       'time': nowIso(), 'billnum': billNum, 'inv_id': invId, 'boxId': boxId, 'notes': notes,
-      k.partyFk: id, 'isArchived': 0,
+      k.partyFk: id, 'isArchived': 0, 'payMeth': payMeth,
     });
   }
 
-  /// سند قبض (from client) / سند صرف (to supplier).
-  static Future<void> settle(Kind k, int partyId, double amount, int boxId, {String? notes}) async {
-    final d = await Db.get();
-    await d.transaction((t) async {
-      final receipt = k == Kind.sale;
-      await _party(t, k, partyId, -amount, receipt ? 'سند قبض' : 'سند صرف', boxId: boxId, notes: notes);
-      await _box(t, boxId, receipt ? amount : -amount, receipt ? 'سند قبض' : 'سند صرف', notes);
-    });
-  }
+  /// سند قبض / سند صرف.
+  static Future<void> settle(Kind k, int partyId, double amount, int boxId, {String? notes}) =>
+      voucher(k, partyId, receipt: k == Kind.sale, amount: amount, boxId: boxId, notes: notes);
 
-  /// سند صرف for a supplier balance held in another currency ([slot] 2 or 3).
-  /// [amount] is in that currency, [boxAmount] is what leaves the box.
-  static Future<void> settleForeign(int supplierId, int slot, double amount, double boxAmount, int boxId, {String? notes}) async {
+  /// Any of the four vouchers. A receipt brings money into the box, otherwise it leaves.
+  /// [amount] is in the currency of the balance ([slot] 1 = main); the box moves amount × [rate].
+  static Future<void> voucher(Kind k, int partyId,
+      {required bool receipt, required double amount, required int boxId, int slot = 1, double rate = 1, String? notes, int payMeth = 0, int? number}) async {
     final d = await Db.get();
+    final process = receipt ? 'سند قبض' : 'سند صرف';
+    // paying a client raises what he owes; receiving from a supplier raises what we owe him
+    final delta = receipt == (k == Kind.sale) ? -amount : amount;
     await d.transaction((t) async {
-      final r = (await t.query('suppliers', where: '_id = ?', whereArgs: [supplierId])).first;
-      final after = ((r['bal$slot'] as num?)?.toDouble() ?? 0) - amount;
-      await t.update('suppliers', {'bal$slot': after, 'lastTransaction': nowIso()}, where: '_id = ?', whereArgs: [supplierId]);
-      await t.insert('suppliertrans', {
-        'process': 'سند صرف', 'onHim': amount, 'forHim': 0, 'totalForHim': after, 'currency': r['cur$slot'],
-        'time': nowIso(), 'supplier_id': supplierId, 'boxId': boxId, 'notes': notes, 'isArchived': 0,
-      });
-      await _box(t, boxId, -boxAmount, 'سند صرف', notes);
+      if (slot == 1) {
+        await _party(t, k, partyId, delta, process, billNum: number, boxId: boxId, notes: notes, payMeth: payMeth);
+      } else {
+        final r = (await t.query(k.partyTable, where: '_id = ?', whereArgs: [partyId])).first;
+        final after = ((r['bal$slot'] as num?)?.toDouble() ?? 0) + delta;
+        await t.update(k.partyTable, {'bal$slot': after, 'lastTransaction': nowIso()}, where: '_id = ?', whereArgs: [partyId]);
+        final up = delta > 0 ? delta : 0.0, down = delta < 0 ? -delta : 0.0;
+        await t.insert(k.ledgerTable, {
+          'process': process,
+          'onHim': k == Kind.sale ? up : down,
+          'forHim': k == Kind.sale ? down : up,
+          k == Kind.sale ? 'totalOnHim' : 'totalForHim': after,
+          'currency': r['cur$slot'], 'time': nowIso(), 'billnum': number, k.partyFk: partyId,
+          'boxId': boxId, 'notes': notes, 'payMeth': payMeth, 'isArchived': 0,
+        });
+      }
+      await _box(t, boxId, (receipt ? amount : -amount) * (slot == 1 ? 1 : rate), process, notes);
     });
   }
 
@@ -257,13 +264,57 @@ class Svc {
       }
       final label = '${isReturn ? 'مردود ' : 'فاتورة '}${kind.title}';
       if (partyId != null) {
-        await _party(t, kind, partyId, (tot.total - paid) * sign, label, billNum: invNum, invId: invId, boxId: boxId);
+        await _party(t, kind, partyId, (tot.total - paid) * sign, label, billNum: invNum, invId: invId, boxId: boxId, payMeth: payMeth);
       }
       if (paid > 0) {
         final cashIn = sale != isReturn;
         await _box(t, boxId, cashIn ? paid : -paid, '$label رقم $invNum', notes);
       }
       return invId;
+    });
+  }
+
+  /// Cancels a saved invoice: stock, box and party balance go back.
+  /// The average purchase price and serial numbers are left as they are.
+  /// The row is kept with isArchived = 2, so "unarchive all" does not bring it back.
+  static Future<void> deleteInvoice(Kind kind, int invId) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final r = await t.query(kind.invTable, where: '_id = ? AND (isArchived IS NULL OR isArchived = 0)', whereArgs: [invId]);
+      if (r.isEmpty) throw 'الفاتورة غير موجودة';
+      final inv = r.first;
+      final sale = kind == Kind.sale;
+      final isReturn = inv['returnedinvoice'] == 1;
+      final stockUp = sale == isReturn;
+      final label = '${isReturn ? 'مردود ' : 'فاتورة '}${kind.title}';
+      final num = inv['invoiceNum'];
+
+      for (final l in await t.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [invId])) {
+        final id = l['product_id'] as int?;
+        if (id == null) continue;
+        final p = await t.query('products', where: '_id = ?', whereArgs: [id]);
+        if (p.isEmpty || (p.first['isServProd'] ?? 0) == 1) continue;
+        final moved = ((l['quantity'] as num).toDouble() + ((l['bonus'] as num?) ?? 0)) * ((l['unitQty'] as num?) ?? 1);
+        final have = (p.first['quantity'] as num).toDouble();
+        if (stockUp && have < moved) throw 'لا يمكن الحذف: كمية ${p.first['name']} بالمخزن لا تكفي';
+        await t.update('products', {'quantity': stockUp ? have - moved : have + moved}, where: '_id = ?', whereArgs: [id]);
+        await _stock(t, id, (p.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? -moved : moved);
+        await t.update('product_traffic', {'isArchived': 2}, where: 'prodId = ? AND invoiceNum = ? AND process = ?',
+            whereArgs: [id, num, '${isReturn ? 'مردود ' : ''}${kind.title}']);
+      }
+
+      final total = (inv['total'] as num).toDouble(), paid = (inv['prepayment'] as num).toDouble();
+      final party = inv['client_id'] as int?;
+      final boxId = inv['boxId'] as int;
+      if (party != null) {
+        await _party(t, kind, party, -(total - paid) * (isReturn ? -1 : 1), 'حذف $label', billNum: num as int?, invId: invId, boxId: boxId);
+      }
+      if (paid > 0) {
+        await _box(t, boxId, sale != isReturn ? -paid : paid, 'حذف $label رقم $num', null);
+      }
+      if (sale) await t.delete('installments', where: 'inv_id = ?', whereArgs: [invId]);
+      await t.update(kind.invTable, {'isArchived': 2}, where: '_id = ?', whereArgs: [invId]);
+      await t.update(kind.transTable, {'isArchived': 2}, where: 'invoice_id = ?', whereArgs: [invId]);
     });
   }
 

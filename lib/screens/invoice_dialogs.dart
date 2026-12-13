@@ -170,23 +170,31 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
   );
 }
 
-/// "إنشاء أمر شراء": the current lines as a PDF, without saving an invoice.
+/// "إنشاء أمر شراء" / "إنشاء عرض سعر": the current lines as a PDF, without saving an invoice.
 /// Returns the notes typed in the dialog.
-Future<String> purchaseOrderDialog(BuildContext context, {required int number, required List<Line> lines, required String notes}) async {
+Future<String> quoteDialog(BuildContext context, {required bool sale, required int number, required List<Line> lines, required String notes}) async {
   final note = TextEditingController(text: notes);
-  Future<void> make({required bool preview, bool image = false}) => PdfService.report(
-        'أمر شراء رقم $number${note.text.trim().isEmpty ? '' : '\n${note.text.trim()}'}',
-        const ['الإجمالي', 'السعر', 'الكمية', 'الصنف'],
-        [for (final l in lines) [money(l.total), money(l.price), '${money(l.qty)} ${l.unit}', l.name]],
-        preview: preview,
-        image: image,
-      );
+  final title = sale ? 'إنشاء عرض سعر' : 'إنشاء أمر شراء';
+  Future<void> make({required bool preview, bool image = false}) async {
+    if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+    await PdfService.report(
+      '${sale ? 'عرض سعر' : 'أمر شراء رقم $number'}${note.text.trim().isEmpty ? '' : '\n${note.text.trim()}'}',
+      const ['الإجمالي', 'السعر', 'الكمية', 'الصنف'],
+      [
+        for (final l in lines) [money(l.total), money(l.price), '${money(l.qty)} ${l.unit}', l.name],
+        [money(lines.fold<double>(0, (a, l) => a + l.total)), '', '', 'الإجمالي'],
+      ],
+      preview: preview,
+      image: image,
+    );
+  }
+
   await showDialog(
     context: context,
     builder: (c) => AlertDialog(
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      title: const Text('إنشاء أمر شراء', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 16)),
+      title: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 16)),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           GradBtn('استعراض كملف PDF', width: double.infinity, onTap: () => make(preview: true)),
@@ -195,6 +203,16 @@ Future<String> purchaseOrderDialog(BuildContext context, {required int number, r
           const SizedBox(height: 8),
           GradBtn('حفظ كصورة ومشاركة', width: double.infinity, onTap: () => make(preview: false, image: true)),
           const SizedBox(height: 8),
+          if (sale) ...[
+            GradBtn('طباعة بواسطة الطابعة', width: double.infinity, onTap: () => make(preview: true)),
+            const SizedBox(height: 8),
+          ],
+          if (sale && Prefs.b('printLastSale')) ...[
+            GradBtn('طباعة آخر فاتورة مبيعات', width: double.infinity, onTap: () async {
+              if (!await PdfService.printLastSale() && c.mounted) toast(c, 'لا توجد فواتير مبيعات بعد');
+            }),
+            const SizedBox(height: 8),
+          ],
           WField(c: note, hint: 'ملاحظات الفاتورة', center: true),
         ]),
       ),

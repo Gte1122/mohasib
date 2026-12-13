@@ -35,6 +35,14 @@ class Db {
             ('suppliers', 'bal2 REAL'),
             ('suppliers', 'cur3 TEXT'),
             ('suppliers', 'bal3 REAL'),
+            ('clients', 'commercialNo TEXT'),
+            ('clients', 'notifyVia TEXT'),
+            ('clients', 'cur2 TEXT'),
+            ('clients', 'bal2 REAL'),
+            ('clients', 'cur3 TEXT'),
+            ('clients', 'bal3 REAL'),
+            ('clientstrans', 'payMeth INTEGER'),
+            ('suppliertrans', 'payMeth INTEGER'),
           ]) {
             final have = await d.rawQuery('PRAGMA table_info($table)');
             if (!have.any((c) => c['name'] == col.split(' ').first)) await d.execute('ALTER TABLE $table ADD COLUMN $col');

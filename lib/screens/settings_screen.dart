@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
@@ -73,6 +74,8 @@ class _TogglesState extends State<_Toggles> {
         body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
           if (widget.header != null) widget.header!,
           for (final i in widget.items) SettingToggle(i.$2, i.$3, Prefs.b(i.$1, i.$4), (v) async {
+            // a lock can only be changed by the device owner, which also proves it works
+            if (i.$1.startsWith('lock') && !await unlock(context)) return;
             await Prefs.setB(i.$1, v);
             setState(() {});
           }),
@@ -340,7 +343,12 @@ class NotifySettings extends StatelessWidget {
 class LockSettings extends StatelessWidget {
   const LockSettings({super.key});
   @override
-  Widget build(BuildContext context) => const _Toggles('اختر الشاشات والخصائص المراد قفلها', [
+  Widget build(BuildContext context) => _Toggles('اختر الشاشات والخصائص المراد قفلها', header: Container(
+        margin: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+        child: const Text('طريقة الإقفال: بصمة الجهاز (أو رمز قفل الجهاز)', style: TextStyle(color: Colors.black87, fontSize: 13)),
+      ), const [
         ('lockBio', 'تفعيل الدخول للنظام بالبصمة', '', false),
         ('lockProducts', 'تعديل/حذف الأصناف', '', false),
         ('lockAddParty', 'إضافة عميل/مورد', '', false),
@@ -515,7 +523,7 @@ class YearCloseScreen extends StatelessWidget {
             if (!await appDialog(context, 'إلغاء الأرشفة', content: const Text('سيتم إلغاء أرشفة كافة البيانات وإظهارها في النظام.', textAlign: TextAlign.center))) return;
             final d = await Db.get();
             for (final t in ['saleinvoices', 'buyinvoices', 'saleinvoicestrans', 'buyinvoicestrans', 'moneybox', 'expenses', 'clientstrans', 'suppliertrans', 'employeeTrans', 'product_traffic']) {
-              await d.update(t, {'isArchived': 0});
+              await d.update(t, {'isArchived': 0}, where: 'isArchived = 1');
             }
             if (context.mounted) toast(context, 'تم إلغاء الأرشفة');
           }),

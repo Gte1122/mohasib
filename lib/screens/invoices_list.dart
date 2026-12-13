@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../pdf_service.dart';
 import '../services.dart';
 import '../ui.dart';
@@ -135,7 +136,10 @@ class _InvoicesListState extends State<InvoicesList> {
     final today = day(r['time']) == day(DateTime.now().toIso8601String());
     Widget cell(String t) => Expanded(child: Text(t, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 12)));
     return InkWell(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceDetail(kind: widget.kind, invoice: r))),
+      onTap: () async {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceDetail(kind: widget.kind, invoice: r)));
+        load();
+      },
       child: Container(
         margin: const EdgeInsets.fromLTRB(6, 6, 6, 0),
         padding: const EdgeInsets.all(4),
@@ -193,6 +197,16 @@ class InvoiceDetail extends StatelessWidget {
       appBar: AppBar(title: Text('فاتورة ${invoice['invoiceNum']}'), actions: [
         IconButton(icon: const Icon(Icons.share), onPressed: () => PdfService.share(kind, id)),
         IconButton(icon: const Icon(Icons.print), onPressed: () => PdfService.print(kind, id)),
+        IconButton(icon: const Icon(Icons.delete), onPressed: () async {
+          if (!await guard(context, kind == Kind.sale ? 'lockSaleDelete' : 'lockBuyDelete') || !context.mounted) return;
+          if (!await confirm(context, 'حذف الفاتورة؟ ستعود الكميات ورصيد الصندوق والحساب كما كانت.')) return;
+          try {
+            await Svc.deleteInvoice(kind, id);
+            if (context.mounted) Navigator.pop(context);
+          } catch (e) {
+            if (context.mounted) toast(context, '$e');
+          }
+        }),
       ]),
       body: FutureBuilder<List<Map<String, Object?>>>(
         future: Db.get().then((d) => d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [id])),

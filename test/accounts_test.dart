@@ -1,0 +1,67 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mohasib/db.dart';
+import 'package:mohasib/party_logic.dart';
+import 'package:mohasib/prefs.dart';
+import 'package:mohasib/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    SharedPreferences.setMockInitialValues({});
+    await Prefs.init();
+    await deleteDatabase(await Db.filePath());
+  });
+
+  Future<Map<String, Object?>> row(String table, int id) async => (await (await Db.get()).query(table, where: '_id = ?', whereArgs: [id])).first;
+
+  test('deleting an invoice puts stock, box and balance back', () async {
+    final d = await Db.get();
+    final product = await d.insert('products', {'name': 'p', 'buyprice': 5, 'price': 10, 'price_1': 10, 'price_2': 10, 'price_3': 10, 'quantity': 20, 'time': nowIso()});
+    final client = await d.insert('clients', {'name': 'c', 'totalremainOne': 0, 'time': nowIso()});
+    final box = (await d.query('moneyboxes')).first['_id'] as int;
+    final id = await Svc.saveInvoice(
+        kind: Kind.sale, isReturn: false, partyId: client, lines: [Line(productId: product, name: 'p', qty: 3, price: 10)], paid: 12, boxId: box);
+    expect((await row('products', product))['quantity'], 17);
+    expect((await row('clients', client))['totalremainOne'], 18);
+    expect((await row('moneyboxes', box))['total'], 12);
+
+    await Svc.deleteInvoice(Kind.sale, id);
+    expect((await row('products', product))['quantity'], 20);
+    expect((await row('clients', client))['totalremainOne'], 0);
+    expect((await row('moneyboxes', box))['total'], 0);
+    expect(() => Svc.deleteInvoice(Kind.sale, id), throwsA(anything));
+  });
+
+  test('the four vouchers move the balance and the box the right way', () async {
+    final d = await Db.get();
+    final box = (await d.query('moneyboxes')).first['_id'] as int;
+    for (final (kind, receipt, balance, cash) in [
+      (Kind.sale, true, -10, 10),
+      (Kind.sale, false, 10, -10),
+      (Kind.buy, false, -10, -10),
+      (Kind.buy, true, 10, 10),
+    ]) {
+      final before = (await row('moneyboxes', box))['total'] as num;
+      final id = await d.insert(kind.partyTable, {'name': 'x', 'totalremainOne': 0, 'time': nowIso()});
+      await Svc.voucher(kind, id, receipt: receipt, amount: 10, boxId: box);
+      expect((await row(kind.partyTable, id))['totalremainOne'], balance);
+      expect(((await row('moneyboxes', box))['total'] as num) - before, cash);
+    }
+  });
+
+  test('balances per currency and sorting', () {
+    final rows = <Map<String, Object?>>[
+      {'name': 'أحمد', 'totalremainOne': 5, 'cur2': 'دولار', 'bal2': 9},
+      {'name': 'باسم', 'totalremainOne': 8},
+    ];
+    expect(balanceIn(rows[0], 'دولار', 'ريال'), 9);
+    expect(balanceIn(rows[1], 'دولار', 'ريال'), 0);
+    expect(sortParties(rows, 0).first['name'], 'باسم');
+    expect(sortParties(rows, 4).first['name'], 'باسم');
+    expect(sortParties(rows, 3).first['name'], 'أحمد');
+  });
+}
