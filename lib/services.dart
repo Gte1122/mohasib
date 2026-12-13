@@ -287,7 +287,7 @@ class Svc {
       final isReturn = inv['returnedinvoice'] == 1;
       final stockUp = sale == isReturn;
       final label = '${isReturn ? 'مردود ' : 'فاتورة '}${kind.title}';
-      final num = inv['invoiceNum'];
+      final number = inv['invoiceNum'];
 
       for (final l in await t.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [invId])) {
         final id = l['product_id'] as int?;
@@ -300,17 +300,17 @@ class Svc {
         await t.update('products', {'quantity': stockUp ? have - moved : have + moved}, where: '_id = ?', whereArgs: [id]);
         await _stock(t, id, (p.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? -moved : moved);
         await t.update('product_traffic', {'isArchived': 2}, where: 'prodId = ? AND invoiceNum = ? AND process = ?',
-            whereArgs: [id, num, '${isReturn ? 'مردود ' : ''}${kind.title}']);
+            whereArgs: [id, number, '${isReturn ? 'مردود ' : ''}${kind.title}']);
       }
 
       final total = (inv['total'] as num).toDouble(), paid = (inv['prepayment'] as num).toDouble();
       final party = inv['client_id'] as int?;
       final boxId = inv['boxId'] as int;
       if (party != null) {
-        await _party(t, kind, party, -(total - paid) * (isReturn ? -1 : 1), 'حذف $label', billNum: num as int?, invId: invId, boxId: boxId);
+        await _party(t, kind, party, -(total - paid) * (isReturn ? -1 : 1), 'حذف $label', billNum: number as int?, invId: invId, boxId: boxId);
       }
       if (paid > 0) {
-        await _box(t, boxId, sale != isReturn ? -paid : paid, 'حذف $label رقم $num', null);
+        await _box(t, boxId, sale != isReturn ? -paid : paid, 'حذف $label رقم $number', null);
       }
       if (sale) await t.delete('installments', where: 'inv_id = ?', whereArgs: [invId]);
       await t.update(kind.invTable, {'isArchived': 2}, where: '_id = ?', whereArgs: [invId]);
