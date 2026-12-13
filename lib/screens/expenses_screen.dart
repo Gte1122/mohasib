@@ -114,7 +114,7 @@ class _ExpensesReportState extends State<ExpensesReport> {
   @override
   void initState() {
     super.initState();
-    listBoxes().then((b) => mounted ? setState(() => boxes = b) : null);
+    listBoxes(all: true).then((b) => mounted ? setState(() => boxes = b) : null);
     load();
   }
 

@@ -1,10 +1,24 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../pdf_service.dart';
+import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 
-Future<List<Map<String, Object?>>> listBoxes() async => (await Db.get()).query('moneyboxes', orderBy: '_id');
+/// Money boxes with the default one first. With multiple boxes switched off only
+/// the default is offered, unless [all] asks for the balances of every box.
+Future<List<Map<String, Object?>>> listBoxes({bool all = false}) async {
+  final rows = await (await Db.get()).query('moneyboxes', orderBy: '_id');
+  final def = Prefs.i('defaultBox');
+  final sorted = [...rows.where((b) => b['_id'] == def), ...rows.where((b) => b['_id'] != def)];
+  return all || Prefs.b('multiBox', true) ? sorted : sorted.take(1).toList();
+}
+
+String boxCurrency(Map<String, Object?> b) {
+  final c = '${b['currency'] ?? ''}';
+  return c.isEmpty ? Prefs.currency : c;
+}
 
 Future<int?> defaultBoxId() async {
   final b = await listBoxes();
@@ -27,17 +41,20 @@ class _BoxesScreenState extends State<BoxesScreen> {
   }
 
   Future<void> load() async {
-    final b = await listBoxes();
+    final b = await listBoxes(all: true);
     if (mounted) setState(() => boxes = b);
   }
 
   @override
   Widget build(BuildContext context) {
-    final total = boxes.fold<double>(0, (a, e) => a + ((e['total'] as num?) ?? 0).toDouble());
+    final totals = <String, double>{};
+    for (final b in boxes) {
+      totals[boxCurrency(b)] = (totals[boxCurrency(b)] ?? 0) + ((b['total'] as num?) ?? 0).toDouble();
+    }
     return AppPage(
       title: 'الصناديق',
       actions: [
-        IconButton(
+        if (Prefs.b('multiBox', true)) IconButton(
           tooltip: 'تحويل بين الصناديق',
           icon: const Icon(Icons.swap_horiz),
           onPressed: () async {
@@ -50,7 +67,7 @@ class _BoxesScreenState extends State<BoxesScreen> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-          child: Row(children: [const Text('إجمالي الرصيد', style: TextStyle(color: Colors.black87)), const Spacer(), Text(moneyC(total), style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold))]),
+          child: Row(children: [const Text('إجمالي الرصيد', style: TextStyle(color: Colors.black87)), const Spacer(), Text(totals.entries.map((t) => '${money(t.value)} ${t.key}').join('\n'), style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold))]),
         ),
         for (final b in boxes)
           Container(
@@ -59,7 +76,7 @@ class _BoxesScreenState extends State<BoxesScreen> {
             child: ListTile(
               leading: const Icon(Icons.lock, color: Color(0xFF6B6B7B)),
               title: Text('${b['name']}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-              trailing: Text(moneyC(b['total'] as num?), style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold)),
+              trailing: Text('${money(b['total'] as num?)} ${boxCurrency(b)}', style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold)),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BoxMovements(box: b))),
             ),
           ),
@@ -100,15 +117,40 @@ class _BoxMovementsState extends State<BoxMovements> {
     load();
   }
 
+  void printDialog() {
+    Future<void> make({required bool preview, bool image = false}) => PdfService.report('تقرير بحركة ${widget.box['name']}', [
+          'العملية',
+          'المبلغ',
+          'الإجمالي بعد العملية',
+          'التاريخ',
+          'البيان'
+        ], [
+          for (final r in rows)
+            [
+              (r['money'] as num) >= 0 ? 'إضافة' : 'خصم',
+              money(r['money'] as num),
+              money(r['moneyafter'] as num),
+              fmtDate('${r['time']}').substring(0, 10),
+              '${r['process']}${(r['notes'] ?? '').toString().isEmpty ? '' : ' : ${r['notes']}'}',
+            ]
+        ], preview: preview, image: image);
+    menuDialog(context, 'طباعة التقرير', [
+      ('عرض التقرير PDF', () => make(preview: true)),
+      ('مشاركة التقرير PDF', () => make(preview: false)),
+      ('مشاركة التقرير كصورة', () => make(preview: false, image: true)),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'تقرير بحركة ${widget.box['name']}',
+        actions: [IconButton(tooltip: 'طباعة', icon: const Icon(Icons.picture_as_pdf), onPressed: printDialog)],
         body: Column(children: [
           Container(
             margin: const EdgeInsets.all(8),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
-            child: Text('${money(balance)} ${'ريال'}', style: TextStyle(color: balance < 0 ? Colors.red : Colors.black87, fontWeight: FontWeight.bold)),
+            child: Text('${money(balance)} ${boxCurrency(widget.box)}', style: TextStyle(color: balance < 0 ? Colors.red : Colors.black87, fontWeight: FontWeight.bold)),
           ),
           PeriodBar(onChanged: (r) {
             range = r;
@@ -153,7 +195,17 @@ class _BoxTransferScreenState extends State<BoxTransferScreen> {
   List<Map<String, Object?>> boxes = [];
   int? from, to;
   final amount = TextEditingController();
+  final rate = TextEditingController();
   DateTime date = DateTime.now();
+
+  String? currencyOf(int? id) {
+    for (final b in boxes) {
+      if (b['_id'] == id) return boxCurrency(b);
+    }
+    return null;
+  }
+
+  bool get exchange => from != null && to != null && currencyOf(from) != currencyOf(to);
 
   @override
   void initState() {
@@ -189,6 +241,10 @@ class _BoxTransferScreenState extends State<BoxTransferScreen> {
               pick('إلى الصندوق :', to, (v) => setState(() => to = v)),
               const SizedBox(height: 10),
               WField(c: amount, hint: 'ادخل المبلغ المراد تحويله', number: true),
+              if (exchange) ...[
+                const SizedBox(height: 6),
+                WField(c: rate, hint: 'كم يساوي 1 ${currencyOf(from)} بالـ${currencyOf(to)}', number: true),
+              ],
               const SizedBox(height: 8),
               Row(children: [
                 GradBtn('${date.day}-${date.month}-${date.year}', height: 28, onTap: () async {
@@ -201,8 +257,9 @@ class _BoxTransferScreenState extends State<BoxTransferScreen> {
               const SizedBox(height: 10),
               GradBtn('إتمام العملية', height: 42, onTap: () async {
                 if (from == null || to == null || from == to || num0(amount.text) <= 0) return toast(context, 'اختر صندوقين مختلفين وأدخل المبلغ');
+                if (exchange && num0(rate.text) <= 0) return toast(context, 'أدخل سعر التحويل');
                 if (!await appDialog(context, 'اتمام العملية')) return;
-                await Svc.transferBetweenBoxes(from!, to!, num0(amount.text));
+                await Svc.transferBetweenBoxes(from!, to!, num0(amount.text), rate: exchange ? num0(rate.text) : 1, date: date);
                 if (mounted) Navigator.pop(context);
               }),
             ]),

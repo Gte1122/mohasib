@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mohasib/db.dart';
 import 'package:mohasib/party_logic.dart';
 import 'package:mohasib/prefs.dart';
+import 'package:mohasib/screens/boxes_screen.dart';
 import 'package:mohasib/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -75,5 +76,17 @@ void main() {
     final move = (await d.query('moneybox', orderBy: '_id DESC', limit: 1)).first;
     expect('${move['time']}', startsWith('2026-03-05'));
     expect((await row('moneyboxes', box))['total'], before - 7);
+  });
+
+  test('the default box comes first and is alone when multiple boxes are off', () async {
+    final d = await Db.get();
+    final bank = await d.insert('moneyboxes', {'name': 'بنك', 'currency': '', 'total': 0});
+    await Prefs.setI('defaultBox', bank);
+    expect((await listBoxes()).first['_id'], bank);
+    await Prefs.setB('multiBox', false);
+    expect((await listBoxes()).map((b) => b['_id']), [bank]);
+    expect((await listBoxes(all: true)).length, greaterThan(1));
+    await Prefs.setB('multiBox', true);
+    await Prefs.setI('defaultBox', 0);
   });
 }

@@ -28,7 +28,7 @@ class _InvoicesListState extends State<InvoicesList> {
   @override
   void initState() {
     super.initState();
-    listBoxes().then((b) {
+    listBoxes(all: true).then((b) {
       if (mounted) setState(() => boxes = b);
     });
     load();

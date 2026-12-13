@@ -5,6 +5,7 @@ import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'boxes_screen.dart';
 import 'service_screens.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -436,7 +437,7 @@ class BoxSettings extends StatefulWidget {
 class _BoxSettingsState extends State<BoxSettings> {
   List<Map<String, Object?>> boxes = [];
   Future<void> load() async {
-    final b = await (await Db.get()).query('moneyboxes', orderBy: '_id');
+    final b = await listBoxes(all: true);
     if (mounted) setState(() => boxes = b);
   }
 
@@ -447,41 +448,100 @@ class _BoxSettingsState extends State<BoxSettings> {
   }
 
   Future<void> edit([Map<String, Object?>? b]) async {
-    final n = TextEditingController(text: '${b?['name'] ?? ''}');
-    final ok = await appDialog(context, b == null ? 'إضافة صندوق/بنك' : 'تعديل بيانات الصندوق', content: WField(c: n, label: 'اسم الصندوق'), ok: 'حفظ');
-    if (!ok || n.text.trim().isEmpty) return;
     final d = await Db.get();
-    if (b == null) {
-      await d.insert('moneyboxes', {'name': n.text.trim(), 'currency': Prefs.currency, 'total': 0});
+    final currencies = {Prefs.currency, for (final r in await d.query('currencies')) '${r['name']}', if (b != null) boxCurrency(b)};
+    if (!mounted) return;
+    final n = TextEditingController(text: '${b?['name'] ?? ''}');
+    var currency = b == null ? Prefs.currency : boxCurrency(b);
+    final wasDefault = b != null && b['_id'] == boxes.first['_id'];
+    var isDefault = wasDefault;
+    var delete = false;
+    final ok = await appDialog(
+      context,
+      b == null ? 'إضافة صندوق/بنك' : 'تعديل بيانات الصندوق',
+      ok: 'حفظ',
+      content: StatefulBuilder(
+        builder: (c, set) => SizedBox(
+          width: 300,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            WField(c: n, hint: 'اسم الصندوق'),
+            DropdownButton<String>(
+              value: currency,
+              isExpanded: true,
+              dropdownColor: Colors.white,
+              style: const TextStyle(color: Colors.black87, fontSize: 13),
+              items: [for (final x in currencies) DropdownMenuItem(value: x, child: Text('عملة الصندوق: $x'))],
+              onChanged: (v) => set(() => currency = v!),
+            ),
+            if (b != null) ...[
+              SwitchListTile(
+                dense: true,
+                title: const Text('تعيين كصندوق افتراضي', style: TextStyle(color: Colors.black87)),
+                value: isDefault,
+                onChanged: wasDefault ? null : (v) => set(() => isDefault = v),
+              ),
+              IconButton(
+                tooltip: 'حذف الصندوق',
+                icon: const Icon(Icons.delete, color: Colors.red),
+                onPressed: () {
+                  delete = true;
+                  Navigator.pop(c, true);
+                },
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+    if (!ok) return;
+    if (delete) {
+      // only an empty, never used box can go: its history would be orphaned otherwise
+      final used = await d.query('moneybox', where: 'boxId = ?', whereArgs: [b!['_id']], limit: 1);
+      if (wasDefault || used.isNotEmpty || ((b['total'] as num?) ?? 0) != 0) {
+        if (mounted) toast(context, 'لا يمكن حذف الصندوق الافتراضي أو صندوق له حركات');
+        return;
+      }
+      await d.delete('moneyboxes', where: '_id = ?', whereArgs: [b['_id']]);
     } else {
-      await d.update('moneyboxes', {'name': n.text.trim()}, where: '_id = ?', whereArgs: [b['_id']]);
+      if (n.text.trim().isEmpty) return;
+      // the main currency is stored empty, so renaming it later keeps the box on it
+      final row = {'name': n.text.trim(), 'currency': currency == Prefs.currency ? '' : currency};
+      if (b == null) {
+        await d.insert('moneyboxes', {...row, 'total': 0});
+      } else {
+        await d.update('moneyboxes', row, where: '_id = ?', whereArgs: [b['_id']]);
+        if (isDefault) await Prefs.setI('defaultBox', b['_id'] as int);
+      }
     }
     load();
   }
 
   @override
-  Widget build(BuildContext context) => AppPage(
-        title: 'إعدادات الصناديق والبنوك',
-        actions: [IconButton(icon: const Icon(Icons.add), onPressed: edit)],
-        body: ListView(children: [
-          SettingToggle('تفعيل تعدد الصناديق والبنوك', 'لإضافة أكثر من صندوق أو بنك', Prefs.b('multiBox', true), (v) async {
-            await Prefs.setB('multiBox', v);
-            setState(() {});
-          }),
-          for (final b in boxes)
-            Container(
-              margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-              decoration: BoxDecoration(color: C.hl, borderRadius: BorderRadius.circular(8)),
-              child: ListTile(
-                title: Text('${b['name']}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-                subtitle: Text('العملة: ${b['currency'] ?? Prefs.currency}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
-                trailing: Text(money(b['total'] as num?), style: const TextStyle(color: Colors.black87)),
-                leading: const Icon(Icons.edit, color: Colors.black87),
-                onTap: () => edit(b),
-              ),
+  Widget build(BuildContext context) {
+    final multi = Prefs.b('multiBox', true);
+    return AppPage(
+      title: 'إعدادات الصناديق والبنوك',
+      actions: [if (multi) IconButton(icon: const Icon(Icons.add), onPressed: edit)],
+      body: ListView(children: [
+        SettingToggle('تفعيل تعدد الصناديق والبنوك', 'لإضافة أكثر من صندوق أو بنك', multi, (v) async {
+          await Prefs.setB('multiBox', v);
+          setState(() {});
+        }),
+        for (final b in multi ? boxes : boxes.take(1))
+          Container(
+            margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+            decoration: BoxDecoration(color: C.hl, borderRadius: BorderRadius.circular(8)),
+            child: ListTile(
+              title: Text('${b['name']}${b['_id'] == boxes.first['_id'] ? '  (افتراضي)' : ''}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+              subtitle: Text('العملة: ${boxCurrency(b)}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+              trailing: Text(money(b['total'] as num?), style: const TextStyle(color: Colors.black87)),
+              leading: const Icon(Icons.edit, color: Colors.black87),
+              onTap: () => edit(b),
             ),
-        ]),
-      );
+          ),
+      ]),
+    );
+  }
 }
 
 class YearCloseScreen extends StatelessWidget {

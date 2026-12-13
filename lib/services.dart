@@ -75,11 +75,19 @@ class Svc {
     });
   }
 
-  static Future<void> transferBetweenBoxes(int from, int to, double amount, {double rate = 1, String? notes}) async {
+  /// [date] with the current clock time, so entries of one day stay in order.
+  static String _onDay(DateTime? date) {
+    final now = DateTime.now();
+    final day = date ?? now;
+    return DateTime(day.year, day.month, day.day, now.hour, now.minute, now.second).toIso8601String();
+  }
+
+  static Future<void> transferBetweenBoxes(int from, int to, double amount, {double rate = 1, String? notes, DateTime? date}) async {
     final d = await Db.get();
+    final time = _onDay(date);
     await d.transaction((t) async {
-      await _box(t, from, -amount, 'تحويل إلى صندوق آخر', notes);
-      await _box(t, to, amount * rate, 'تحويل من صندوق آخر', notes);
+      await _box(t, from, -amount, 'تحويل إلى صندوق آخر', notes, time: time);
+      await _box(t, to, amount * rate, 'تحويل من صندوق آخر', notes, time: time);
     });
   }
 
@@ -367,12 +375,9 @@ class Svc {
   }
 
   // ---------- expenses & employees ----------
-  /// [date] keeps the current clock time, so entries of one day stay in order.
   static Future<void> addExpense(double amount, String notes, int boxId, {DateTime? date}) async {
     final d = await Db.get();
-    final now = DateTime.now();
-    final day = date ?? now;
-    final time = DateTime(day.year, day.month, day.day, now.hour, now.minute, now.second).toIso8601String();
+    final time = _onDay(date);
     await d.transaction((t) async {
       await t.insert('expenses', {'money': amount, 'time': time, 'isArchived': 0, 'boxId': boxId, 'notes': notes});
       await _box(t, boxId, -amount, 'مصروف', notes, time: time);
