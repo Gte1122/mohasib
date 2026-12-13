@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'db.dart';
 import 'lock.dart';
 import 'prefs.dart';
+import 'screen_on.dart';
 import 'screens/home_screen.dart';
 import 'ui.dart';
 
@@ -14,6 +15,7 @@ Future<void> main() async {
   await initializeDateFormatting('ar');
   await initializeDateFormatting('en');
   runApp(const MohasibApp());
+  if (Prefs.b('keepAwake')) keepScreenOn(true);
 }
 
 class MohasibApp extends StatelessWidget {

@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import '../db.dart';
 import '../lock.dart';
 import '../prefs.dart';
+import '../screen_on.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -178,10 +179,6 @@ class SaleBuySettings extends StatelessWidget {
         ('showTotalTop', 'إظهار إجمالي الفاتورة أعلى الشاشة', 'عرض إجمالي الفاتورة في شاشة المبيعات فوق رقم الفاتورة', false),
         ('showTotalTopKeys', 'إظهار مربع الإجمالي أعلى لوحة المفاتيح', 'عرض مربع الإجمالي عند البحث عن صنف', false),
         ('noLowStockAlert', 'منع التنبيه بنفاد كمية الصنف', 'منع ظهور التنبيه عند نفاد الصنف في فواتير المبيعات', false),
-        ('showProfit', 'إظهار مبلغ الربح عند البيع عليه', 'إظهار ربح الفاتورة عند إتمام البيع', false),
-        ('blockDiscount', 'منع الخصومات عليه عند البيع', 'منع إضافة خصم على فاتورة المبيعات', false),
-        ('allowEditPrice', 'السماح بتعديل سعر الصنف عند البيع عليه', 'السماح بتعديل سعر الصنف في فاتورة المبيعات', true),
-        ('blockBuyPriceEdit', 'منع تعديل سعر الشراء من فاتورة المشتريات', '', false),
       ]);
 }
 
@@ -199,10 +196,34 @@ class ProductSettings extends StatelessWidget {
       ]);
 }
 
-class PrintSettings extends StatelessWidget {
+class PrintSettings extends StatefulWidget {
   const PrintSettings({super.key});
   @override
-  Widget build(BuildContext context) => const _Toggles('إعدادات الطباعة', [
+  State<PrintSettings> createState() => _PrintSettingsState();
+}
+
+class _PrintSettingsState extends State<PrintSettings> {
+  Widget action() => Container(
+        margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+        child: Row(children: [
+          const Expanded(child: Text('اختر الإجراء المطلوب لملفات PDF', style: TextStyle(color: Colors.black87, fontSize: 13))),
+          DropdownButton<String>(
+            value: Prefs.s('pdfAction', 'print'),
+            dropdownColor: Colors.white,
+            style: const TextStyle(color: Colors.black87, fontSize: 12),
+            items: const [DropdownMenuItem(value: 'print', child: Text('طباعة مباشرة')), DropdownMenuItem(value: 'open', child: Text('فتح الملف'))],
+            onChanged: (v) async {
+              await Prefs.setS('pdfAction', v!);
+              setState(() {});
+            },
+          ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => _Toggles('إعدادات الطباعة', header: action(), const [
         ('autoPrintSale', 'طباعة فواتير البيع تلقائيًا', 'لطباعة الفواتير بعد عملية البيع تلقائيًا', false),
         ('autoPrintBuy', 'طباعة فواتير الشراء تلقائيًا', 'لطباعة الفواتير بعد عملية الشراء تلقائيًا', false),
         ('printLastSale', 'طباعة آخر فاتورة مبيعات', 'لعرض زر طباعة آخر فاتورة مبيعات من شاشة المبيعات', false),
@@ -277,6 +298,7 @@ class _SystemSettingsState extends State<SystemSettings> {
         body: ListView(children: [
           SettingToggle('إبقاء الشاشة قيد التشغيل', 'لمنع إطفاء الشاشة عند استخدام النظام', Prefs.b('keepAwake'), (v) async {
             await Prefs.setB('keepAwake', v);
+            await keepScreenOn(v);
             setState(() {});
           }),
           NumSetting('عدد الأرقام العشرية بعد الفاصلة', 'اضبط عدد الأرقام العشرية التي تظهر بعد الفاصلة في المبالغ', dec, (v) => Prefs.setI('decimals', int.tryParse(v) ?? 2)),
@@ -317,7 +339,27 @@ class _TaxSettingsState extends State<TaxSettings> {
               }
             }
           }),
-          if (Prefs.taxEnabled) NumSetting('نسبة الضريبة %', null, pct, (v) => Prefs.taxPercent = num0(v)),
+          if (Prefs.taxEnabled) ...[
+            NumSetting('نسبة الضريبة %', null, pct, (v) => Prefs.taxPercent = num0(v)),
+            SettingToggle('السعر شامل الضريبة', 'سعر البيع والشراء المدخل يتضمن قيمة الضريبة', Prefs.b('taxIncluded'), (v) async {
+              await Prefs.setB('taxIncluded', v);
+              setState(() {});
+            }),
+            SettingToggle('طباعة QR code في الفاتورة', 'رمز الفاتورة الضريبية المبسطة في فواتير المبيعات', Prefs.b('taxQr'), (v) async {
+              await Prefs.setB('taxQr', v);
+              setState(() {});
+            }),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              child: GradBtn('تعديل الضريبة لكافة الأصناف', height: 42, onTap: () async {
+                Prefs.taxPercent = num0(pct.text).toDouble();
+                if (!await appDialog(context, 'تعديل ضريبة الأصناف', content: Text('سيتم تعديل ضريبة كافة الأصناف إلى ${Prefs.taxPercent}%', textAlign: TextAlign.center))) return;
+                final d = await Db.get();
+                await d.update('products', {'isTaxed': 1, 'taxValue': Prefs.taxPercent});
+                if (context.mounted) toast(context, 'تم تعديل الضريبة');
+              }),
+            ),
+          ],
           Container(
             margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
             padding: const EdgeInsets.all(8),
@@ -497,7 +539,11 @@ class LockSettings extends StatelessWidget {
         ('lockBuyView', 'عرض فواتير المشتريات', '', false),
         ('lockBuyDelete', 'حذف فواتير المشتريات ومردوداتها', '', false),
         ('lockSettings', 'الإعدادات', '', false),
+        ('blockBuyPriceEdit', 'منع تعديل سعر الشراء من فاتورة المشتريات', '', false),
         ('autoSalePrice', 'تعديل أسعار البيع للصنف تلقائيا عند التعديل على سعر الصنف من فاتورة المشتريات', '', false),
+        ('showProfit', 'إظهار مبلغ الربح عند عملية البيع', '', false),
+        ('blockDiscount', 'منع الخصومات عند عملية البيع', '', false),
+        ('allowEditPrice', 'السماح بتعديل سعر الصنف عند عملية البيع', '', true),
       ]);
 }
 
@@ -692,20 +738,25 @@ class YearCloseScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           GradBtn('إتمام عملية الإقفال السنوي', height: 42, onTap: () async {
-            final from = TextEditingController(text: '${DateTime.now().year}-01-01');
-            final to = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+            var a = DateTime(DateTime.now().year), b = DateTime.now();
+            String day(DateTime x) => x.toIso8601String().substring(0, 10);
             final ok = await appDialog(context, 'تأكيد عملية الإقفال وأرشفة البيانات ؟',
-                content: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('اختر بداية ونهاية الوقت المراد أرشفة العمليات خلاله', textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  WField(c: from, hint: 'yyyy-mm-dd', center: true),
-                  const SizedBox(height: 6),
-                  WField(c: to, hint: 'yyyy-mm-dd', center: true),
-                ]),
+                content: StatefulBuilder(builder: (c, set) {
+                  Widget pick(String label, DateTime value, ValueChanged<DateTime> on) => Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: GradBtn('$label : ${day(value)}', width: double.infinity, onTap: () async {
+                          final x = await showDatePicker(context: c, initialDate: value, firstDate: DateTime(2000), lastDate: DateTime(2100), locale: const Locale('ar'));
+                          if (x != null) set(() => on(x));
+                        }),
+                      );
+                  return Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('اختر بداية ونهاية الوقت المراد أرشفة العمليات خلاله', textAlign: TextAlign.center),
+                    pick('من', a, (x) => a = x),
+                    pick('إلى', b, (x) => b = x),
+                  ]);
+                }),
                 ok: 'متابعة');
             if (!ok) return;
-            final a = DateTime.tryParse(from.text), b = DateTime.tryParse(to.text);
-            if (a == null || b == null) return toast(context, 'تاريخ غير صحيح');
             final d = await Db.get();
             final end = b.add(const Duration(days: 1)).toIso8601String();
             for (final t in ['saleinvoices', 'buyinvoices', 'saleinvoicestrans', 'buyinvoicestrans', 'moneybox', 'expenses', 'clientstrans', 'suppliertrans', 'employeeTrans', 'product_traffic']) {

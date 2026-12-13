@@ -49,7 +49,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     return discountPct ? sub * v / 100 : v;
   }
 
-  InvoiceTotals get totals => InvoiceTotals.of(lines, discountValue, taxPct);
+  bool get taxIncluded => taxPct > 0 && Prefs.b('taxIncluded');
+  InvoiceTotals get totals => InvoiceTotals.of(lines, discountValue, taxPct, inclusive: taxIncluded);
 
   String get title {
     if (widget.isReturn) return sale ? 'مردود مبيعات' : 'مردود مشتريات';
@@ -166,7 +167,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 
   Future<void> save(_PayResult res) async {
-    final profit = lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty - l.cost * l.bonus) - discountValue;
+    final net = taxIncluded ? 100 / (100 + taxPct) : 1.0;
+    final profit = lines.fold<double>(0, (a, l) => a + l.price * l.qty * net - l.cost * (l.qty + l.bonus)) - discountValue * net;
     try {
       final id = await Svc.saveInvoice(
         kind: kind,
@@ -176,6 +178,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         lines: lines,
         discount: discountValue,
         taxPercent: taxPct,
+        taxIncluded: taxIncluded,
         paid: res.paid,
         boxId: res.boxId,
         notes: [notes, res.reference ?? ''].where((e) => e.isNotEmpty).join(' - '),

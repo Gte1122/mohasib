@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:share_plus/share_plus.dart';
 import 'dart:typed_data';
@@ -49,6 +50,19 @@ class PdfService {
       if (image != null) image,
       pw.Expanded(child: en ?? pw.SizedBox()),
     ]);
+  }
+
+  /// ZATCA simplified invoice code: seller, tax number, time, total, tax as TLV in base64.
+  static String taxQr(String seller, String number, String time, double total, double tax) {
+    final out = <int>[];
+    for (final (i, v) in [seller, number, time, total.toStringAsFixed(2), tax.toStringAsFixed(2)].indexed) {
+      final b = utf8.encode(v);
+      out
+        ..add(i + 1)
+        ..add(b.length > 255 ? 255 : b.length)
+        ..addAll(b.take(255));
+    }
+    return base64Encode(out);
   }
 
   /// A4 by default, or a 58mm receipt when [roll] is set.
@@ -120,6 +134,18 @@ class PdfService {
           if (((inv['tax'] as num?) ?? 0) > 0) pw.Text('الضريبة: ${moneyC(inv['tax'] as num)}'),
           pw.Text('إجمالي الفاتورة: ${moneyC(total)}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: roll ? 10 : 14)),
           pw.Text('المدفوع: ${moneyC(paid)}'),
+          if (sale && Prefs.b('taxQr') && ((inv['tax'] as num?) ?? 0) > 0)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 6),
+              child: pw.Center(
+                child: pw.BarcodeWidget(
+                  barcode: pw.Barcode.qrCode(),
+                  data: taxQr(Prefs.shopName, Prefs.taxNumber, '${inv['time']}', total, (inv['tax'] as num).toDouble()),
+                  width: roll ? 80 : 100,
+                  height: roll ? 80 : 100,
+                ),
+              ),
+            ),
           if (total - paid > 0.001) pw.Text('المتبقي: ${moneyC(total - paid)}'),
           if (Prefs.b('printDebt') && party != null)
             pw.Text('${sale ? 'المديونية على العميل' : 'الرصيد للمورد'}: ${moneyC((party['totalremainOne'] as num?) ?? 0)}'),
@@ -160,6 +186,10 @@ class PdfService {
   }
 
   static Future<void> print(Kind kind, int invId, {bool roll = false}) async {
+    // "فتح الملف": hand the file to another app instead of the print dialog
+    if (Prefs.s('pdfAction', 'print') == 'open') {
+      return Printing.sharePdf(bytes: await invoice(kind, invId, roll: roll), filename: 'invoice_$invId.pdf').then((_) {});
+    }
     await Printing.layoutPdf(onLayout: (_) => invoice(kind, invId, roll: roll));
   }
 

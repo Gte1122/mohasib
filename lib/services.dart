@@ -40,9 +40,11 @@ class Line {
 class InvoiceTotals {
   final double sub, discount, tax, total;
   InvoiceTotals(this.sub, this.discount, this.tax, this.total);
-  factory InvoiceTotals.of(List<Line> lines, double discount, double taxPercent) {
+  /// With [inclusive] the prices already contain the tax, so it is only split out.
+  factory InvoiceTotals.of(List<Line> lines, double discount, double taxPercent, {bool inclusive = false}) {
     final sub = lines.fold<double>(0, (a, l) => a + l.total);
     final taxable = (sub - discount).clamp(0, double.infinity).toDouble();
+    if (inclusive) return InvoiceTotals(sub, discount, taxable * taxPercent / (100 + taxPercent), taxable);
     final tax = taxable * taxPercent / 100;
     return InvoiceTotals(sub, discount, tax, taxable + tax);
   }
@@ -155,6 +157,7 @@ class Svc {
     required List<Line> lines,
     double discount = 0,
     double taxPercent = 0,
+    bool taxIncluded = false,
     required double paid,
     required int boxId,
     String? notes,
@@ -165,7 +168,7 @@ class Svc {
     DateTime? date,
   }) async {
     if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
-    final tot = InvoiceTotals.of(lines, discount, taxPercent);
+    final tot = InvoiceTotals.of(lines, discount, taxPercent, inclusive: taxIncluded);
     if (paid > tot.total + 0.0001) paid = tot.total;
     if (partyId == null && paid < tot.total - 0.0001) {
       throw 'اختر ${kind.partyLabel} للعمليات الآجلة';
@@ -194,13 +197,14 @@ class Svc {
 
       final c = await t.rawQuery('SELECT COALESCE(MAX(invoiceNum),0)+1 AS n FROM ${kind.invTable}');
       final invNum = (c.first['n'] as num).toInt();
-      final profit = sale
-          ? lines.fold<double>(0, (a, l) => a + (l.price - l.cost) * l.qty - l.cost * l.bonus) - discount
-          : 0.0;
+      // the tax inside an inclusive price is not profit
+      final net = taxIncluded ? 100 / (100 + taxPercent) : 1.0;
+      double lineProfit(Line l) => l.price * l.qty * net - l.cost * (l.qty + l.bonus);
+      final profit = sale ? lines.fold<double>(0, (a, l) => a + lineProfit(l)) - discount * net : 0.0;
 
       final invId = await t.insert(kind.invTable, {
         'boxId': boxId, 'tax': tot.tax, 'cashier': cashier, 'notes': notes, 'isArchived': 0,
-        'isIncTax': 0, 'invoiceNum': invNum, 'client_id': partyId,
+        'isIncTax': taxIncluded ? 1 : 0, 'invoiceNum': invNum, 'client_id': partyId,
         'type': paid >= tot.total - 0.0001 ? 1 : 0,
         'returnedinvoice': isReturn ? 1 : 0, 'prepayment': paid, 'total': tot.total,
         'profit': profit, 'time': time, 'name': partyName, 'payMeth': payMeth,
@@ -211,7 +215,7 @@ class Svc {
         await t.insert(kind.transTable, {
           'prodBarcode': l.barcode, 'unitName': l.unit, 'unitQty': l.factor, 'returnedinvoice': isReturn ? 1 : 0,
           'isArchived': 0, 'brandname': l.name, 'quantity': l.qty, 'price': l.price,
-          'profit': sale ? (l.price - l.cost) * l.qty - l.cost * l.bonus : 0, 'bonus': l.bonus, 'total': l.total, 'time': time,
+          'profit': sale ? lineProfit(l) : 0, 'bonus': l.bonus, 'total': l.total, 'time': time,
           'invoice_id': invId, 'product_id': l.productId,
         });
         if (l.productId != null) {

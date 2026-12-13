@@ -27,8 +27,7 @@ jobs:
       # local_auth (screen locks) needs a FragmentActivity
       - name: Use FlutterFragmentActivity
         run: |
-          F=$(find android/app/src/main -name MainActivity.kt)
-          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' $F
+          cp ci/MainActivity.kt $(find android/app/src/main -name MainActivity.kt)
           sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    &|' android/app/src/main/AndroidManifest.xml
       # R8 shrinking is a known cause of camera/ML Kit failures in release builds only
       - name: Disable code shrinking
