@@ -133,6 +133,7 @@ void main() {
     await d.insert('products', {'name': 'low', 'buyprice': 1, 'price': 2, 'price_1': 2, 'price_2': 2, 'price_3': 2, 'quantity': 1, 'minQty': 5, 'time': nowIso()});
     await d.insert('products', {'name': 'old', 'buyprice': 1, 'price': 2, 'price_1': 2, 'price_2': 2, 'price_3': 2, 'quantity': 9, 'expairy': '2020-01-01', 'time': nowIso()});
     await d.insert('clients', {'name': 'over', 'totalremainOne': 50, 'money_limitOne': 10, 'time': nowIso()});
+    await Prefs.setB('showExpiry', true); // off until switched on
     final titles = (await loadAlerts()).map((a) => a.title).join('|');
     expect(titles, contains('low'));
     expect(titles, contains('انتهى الصنف old'));
