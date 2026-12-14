@@ -413,30 +413,56 @@ class Svc {
   }
 
   /// kind: transfer | supply | issue
-  static Future<void> storeMove(String kind, String? from, String? to, String? notes, List<Line> lines, {bool deduct = true}) async {
+  /// One store operation (transfer / supply / issue / damage) over several products.
+  /// With no [from]/[to] each product uses its own store. Damage can book its cost
+  /// as an expense of [boxId].
+  static Future<void> storeMove(String kind, String? from, String? to, String? notes, List<Line> lines, {bool deduct = true, int? boxId}) async {
     if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
     final d = await Db.get();
     await d.transaction((t) async {
+      final c = await t.rawQuery('SELECT COALESCE(MAX(opNo),0)+1 AS n FROM store_moves');
+      final opNo = (c.first['n'] as num).toInt();
+      final time = nowIso();
+      var total = 0.0;
       for (final l in lines) {
         final id = l.productId!;
+        var src = from, dst = to;
+        var cost = 0.0;
         if (kind == 'transfer') {
           final have = await t.query('product_stock', where: 'prodId = ? AND storage = ?', whereArgs: [id, from]);
           final q = have.isEmpty ? 0.0 : (have.first['qty'] as num).toDouble();
           if (q < l.qty - 1e-6) throw 'الكمية في المخزن المحوّل منه لا تكفي: ${l.name}';
           await _stock(t, id, from!, -l.qty);
           await _stock(t, id, to!, l.qty);
-        } else if (deduct) {
+        } else {
+          final r = (await t.query('products', where: '_id = ?', whereArgs: [id])).first;
+          final own = (r['storageN'] as String?) ?? 'المخزن الرئيسي';
+          final cur = (r['quantity'] as num).toDouble();
           final sign = kind == 'supply' ? 1 : -1;
-          final store = (kind == 'supply' ? to : from)!;
-          await _stock(t, id, store, sign * l.qty);
-          final r = await t.query('products', where: '_id = ?', whereArgs: [id]);
-          final cur = (r.first['quantity'] as num).toDouble();
-          await t.update('products', {'quantity': cur + sign * l.qty}, where: '_id = ?', whereArgs: [id]);
+          if (kind == 'supply') {
+            dst = to ?? own;
+          } else {
+            src = from ?? own;
+          }
+          if (kind == 'damage') {
+            cost = l.qty * ((r['buyprice'] as num?)?.toDouble() ?? 0);
+            total += cost;
+          }
+          if (deduct || kind != 'issue') {
+            if (sign < 0 && cur < l.qty - 1e-6) throw 'الكمية بالمخزن لا تكفي';
+            await _stock(t, id, (kind == 'supply' ? dst : src)!, sign * l.qty);
+            await t.update('products', {'quantity': snap(cur + sign * l.qty)}, where: '_id = ?', whereArgs: [id]);
+          }
         }
         await t.insert('store_moves', {
-          'kind': kind, 'fromStore': from, 'toStore': to, 'notes': notes, 'time': nowIso(),
-          'prodId': id, 'prodName': l.name, 'qty': l.qty,
+          'kind': kind, 'fromStore': src, 'toStore': dst, 'notes': notes, 'time': time,
+          'prodId': id, 'prodName': l.name, 'qty': l.qty, 'opNo': opNo, 'cost': cost,
         });
+      }
+      if (kind == 'damage' && boxId != null && total > 0) {
+        final why = 'إتلاف أصناف${notes == null || notes.isEmpty ? '' : ': $notes'}';
+        await t.insert('expenses', {'money': total, 'time': time, 'isArchived': 0, 'boxId': boxId, 'notes': why});
+        await _box(t, boxId, -total, 'مصروف', why, time: time);
       }
     });
   }

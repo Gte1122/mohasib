@@ -73,7 +73,22 @@ class ReportsScreen extends StatelessWidget {
             for (final i in items)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: GradBtn(i.$1, icon: i.$2, height: 44, width: double.infinity, onTap: i.$3),
+                child: Material(
+                  color: C.blue2,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: i.$3,
+                    child: Padding(
+                      padding: const EdgeInsets.all(7),
+                      child: Row(children: [
+                        Container(padding: const EdgeInsets.all(5), decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8)), child: Icon(i.$2, size: 18, color: Colors.white)),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(i.$1, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+                      ]),
+                    ),
+                  ),
+                ),
               ),
           ]),
         ),

@@ -203,27 +203,27 @@ class InvoiceDetail extends StatelessWidget {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('استعراض الفاتورة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 16)),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Segments(const ['PDF', 'إكسل'], excel ? 1 : 0, (i) => set(() => excel = i == 1), light: true),
-              Segments(const ['فاتورة', 'أمر صرف'], dispatch ? 1 : 0, (i) => set(() => dispatch = i == 1), light: true),
-              if (!excel) Segments(const ['A4', 'حراري'], roll ? 1 : 0, (i) => set(() => roll = i == 1), light: true),
-              const SizedBox(height: 8),
-              Text('${dispatch ? 'أمر صرف' : 'فاتورة'} - ${excel ? 'إكسل' : (roll ? 'حراري' : 'A4')}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, fontSize: 13)),
-              const SizedBox(height: 6),
-              GradBtn('فتح', icon: Icons.visibility, onTap: () => Navigator.pop(c, 'open')),
-              const SizedBox(height: 6),
-              GradBtn(excel ? 'مشاركة' : 'مشاركة PDF', icon: Icons.share, onTap: () => Navigator.pop(c, 'share')),
-              if (!excel) ...[
-                const SizedBox(height: 6),
-                GradBtn('مشاركة كصورة', icon: Icons.image, onTap: () => Navigator.pop(c, 'image')),
-              ],
-              const SizedBox(height: 6),
-              GradBtn('تعديل الفاتورة', icon: Icons.edit, onTap: () => Navigator.pop(c, 'edit')),
-            ]),
+          backgroundColor: C.bg,
+          insetPadding: const EdgeInsets.all(14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('استعراض الفاتورة', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 16)),
+          content: SizedBox(
+            width: 320,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Segments(const ['فاتورة', 'أمر صرف'], dispatch ? 1 : 0, (i) => set(() => dispatch = i == 1)),
+                if (!excel) Segments(const ['A4', 'حراري'], roll ? 1 : 0, (i) => set(() => roll = i == 1)),
+                const SizedBox(height: 8),
+                ExportChoices(
+                  excel: excel,
+                  onExcel: (v) => set(() => excel = v),
+                  label: '${dispatch ? 'أمر صرف' : 'فاتورة'} - ${excel ? 'إكسل' : (roll ? 'حراري' : 'A4')}',
+                  onAction: (a) => Navigator.pop(c, a),
+                ),
+                const SizedBox(height: 10),
+                GradBtn('تعديل الفاتورة', icon: Icons.edit, onTap: () => Navigator.pop(c, 'edit')),
+              ]),
+            ),
           ),
         ),
       ),
@@ -311,12 +311,23 @@ class InvoiceDetail extends StatelessWidget {
           ],
           body: Column(children: [
             const SizedBox(height: 8),
-            line('${ret ? 'مردود' : 'فاتورة'} ${invoice['type'] == 1 ? 'نقدا' : 'آجل'}  •  رقم ${invoice['invoiceNum']}'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text('${ret ? 'مردود' : 'فاتورة'} ${invoice['type'] == 1 ? 'نقدا' : 'آجل'}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+                  decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(8)),
+                  child: Text('${invoice['invoiceNum']}', style: const TextStyle(color: Colors.black87)),
+                ),
+                Text(moneyC(invoice['total'] as num), style: const TextStyle(fontWeight: FontWeight.bold)),
+              ]),
+            ),
+            const SizedBox(height: 4),
             line('${kind.partyLabel}: ${invoice['name'] ?? '—'}  •  ${fmtDate('${invoice['time']}')}'),
             line('مدفوع: ${moneyC(invoice['prepayment'] as num)}'),
             if (((invoice['discount'] as num?) ?? 0) > 0) line('الخصم: ${moneyC(invoice['discount'] as num)}'),
             if (((invoice['tax'] as num?) ?? 0) > 0) line('الضريبة: ${moneyC(invoice['tax'] as num)}'),
-            line('الإجمالي: ${moneyC(invoice['total'] as num)}'),
             const SizedBox(height: 6),
             Expanded(
               child: ReportTable(

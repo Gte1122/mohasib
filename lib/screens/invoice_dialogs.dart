@@ -134,9 +134,11 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               const Text('الكمية المجانية (البونص)', style: TextStyle(color: Colors.black54, fontSize: 11)),
             ],
             const SizedBox(height: 8),
-            WField(c: price, number: true, center: true, readOnly: priceLocked),
+            WField(c: price, number: true, center: true, readOnly: priceLocked, onChanged: (_) => set(() {})),
             const SizedBox(height: 4),
             Text(buy ? 'سعر الشراء' : 'سعر البيع', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+            if (!buy && p?['consumerPct'] != null && Prefs.b('consumerPriceOn', true))
+              Text('سعر المستهلك المقترح: ${money(num0(price.text) * (1 + (p!['consumerPct'] as num) / 100))}', style: const TextStyle(color: C.blue, fontSize: 12, fontWeight: FontWeight.bold)),
             if (useSerial) ...[
               const SizedBox(height: 8),
               GradBtn('الأرقام التسلسلية (${serials.length})', width: double.infinity, onTap: () async {

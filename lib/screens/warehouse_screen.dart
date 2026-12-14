@@ -8,54 +8,64 @@ import 'product_screens.dart';
 import 'stock_alerts.dart';
 import 'store_moves.dart';
 
-class WarehouseScreen extends StatelessWidget {
+class WarehouseScreen extends StatefulWidget {
   const WarehouseScreen({super.key});
   @override
+  State<WarehouseScreen> createState() => _WarehouseScreenState();
+}
+
+class _WarehouseScreenState extends State<WarehouseScreen> {
+  @override
   Widget build(BuildContext context) {
-    void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
-    final comp = Prefs.b('prodCompany', true), units = Prefs.b('multiUnits', true);
+    // rebuilt on return: a setting changed elsewhere shows or hides buttons
+    Future<void> go(Widget w) async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+      if (mounted) setState(() {});
+    }
+
+    final comp = Prefs.b('prodCompany', true);
     final items = <(String, IconData, Widget)>[
-      ('إضافة صنف جديد', Icons.add_circle_outline, const ProductForm()),
-      ('الأصناف المتوفرة في المخزن', Icons.dialpad, const AvailableProducts()),
-      ('حد أدنى للأصناف', Icons.format_list_bulleted, const StockAlertsScreen(tab: 1)),
-      ('التحويلات المخزنية', Icons.move_to_inbox, const StoreMovesScreen()),
+      ('إضافة صنف جديد', Icons.add_circle_outline, const ProductForm(keepOpen: true)),
+      ('الأصناف المتوفرة في المخزن', Icons.apps, const AvailableProducts()),
+      ('أصناف تنفد قريبًا', Icons.format_list_numbered_rtl, const StockAlertsScreen(tab: 1)),
+      ('العمليات المخزنية', Icons.move_down, const StoreMovesScreen()),
       if (comp) ('تعديل أسعار أصناف الشركات', Icons.attach_money, const PriceUpdateScreen()),
-      ('إضافة وتعديل المخازن', Icons.store, const NameListScreen(table: 'product_storage', title: 'إضافة مخزن جديد', label: 'اسم المخزن', saveLabel: 'حفظ المخزن', protectFirst: true)),
+      if (Prefs.b('multiStore', true)) ('إضافة مخزن جديد', Icons.store, const NameListScreen(table: 'product_storage', title: 'إضافة مخزن جديد', label: 'اسم المخزن', saveLabel: 'حفظ المخزن', protectFirst: true)),
       if (comp) ('إضافة شركة جديدة', Icons.add_box_outlined, const NameListScreen(table: 'product_company', title: 'إضافة شركة جديدة', label: 'اسم الشركة', saveLabel: 'حفظ الشركة', column: 'company')),
-      ('إضافة تصنيف جديد', Icons.reply, const NameListScreen(table: 'product_category', title: 'إضافة تصنيف جديد', label: 'اسم التصنيف', saveLabel: 'حفظ التصنيف', column: 'category')),
-      if (units) ('إضافة وحدة صنف', Icons.credit_card, const NameListScreen(table: 'product_units', title: 'إضافة وحدة صنف جديدة', label: 'اسم وحدة الصنف', saveLabel: 'حفظ الوحدة')),
+      ('إضافة تصنيف جديد', Icons.label_outline, const NameListScreen(table: 'product_category', title: 'إضافة تصنيف جديد', label: 'اسم التصنيف', saveLabel: 'حفظ التصنيف', column: 'category')),
     ];
     return AppPage(
       title: 'المخزن',
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white12)),
           child: Column(children: [
-            const Icon(Icons.storefront, size: 90, color: Color(0xFFC0563B)),
-            const SizedBox(height: 12),
+            const Icon(Icons.storefront, size: 90, color: Color(0xFFE8895A)),
+            const SizedBox(height: 10),
+            const Text('إدارة المخزن', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            const Text('تحكّم بالأصناف وإدارة كميات المخزون وأكثر', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 13)),
+            const SizedBox(height: 18),
             for (final i in items)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Container(
-                  height: 38,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), gradient: const LinearGradient(colors: [C.blue, C.blue2])),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(6),
-                      onTap: () => go(i.$3),
-                      child: Row(children: [
-                        Container(
-                          width: 34,
-                          margin: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4)),
-                          child: Icon(i.$2, size: 18, color: C.blue),
-                        ),
-                        Expanded(child: Text(i.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600))),
-                        const SizedBox(width: 34),
-                      ]),
-                    ),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Ink(
+                  height: 42,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), gradient: const LinearGradient(colors: [C.blue, C.blue2])),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => go(i.$3),
+                    child: Row(children: [
+                      Container(
+                        width: 46,
+                        height: 42,
+                        decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(16)),
+                        child: Icon(i.$2, size: 20, color: Colors.white),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(i.$1, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700))),
+                    ]),
                   ),
                 ),
               ),
@@ -79,6 +89,7 @@ class NameListScreen extends StatefulWidget {
 class _NameListScreenState extends State<NameListScreen> {
   final name = TextEditingController();
   List<Map<String, Object?>> rows = [];
+  bool empty = false;
 
   bool get editable => widget.table != 'product_units';
 
@@ -98,13 +109,54 @@ class _NameListScreenState extends State<NameListScreen> {
 
   Future<void> add() async {
     final n = name.text.trim();
-    if (n.isEmpty) return;
-    if (rows.any((r) => r['name'] == n)) return toast(context, 'الاسم موجود مسبقًا!');
+    if (n.isEmpty) {
+      setState(() => empty = true);
+      return;
+    }
+    if (rows.any((r) => r['name'] == n)) return fail(context, 'الاسم موجود مسبقًا!');
     final d = await Db.get();
     await d.insert(widget.table, {'name': n, 'time': nowIso()});
     name.clear();
     load();
-    if (mounted && widget.table == 'product_units') toast(context, 'تم إضافة وحدة الصنف');
+    if (mounted) toast(context, 'تم الحفظ');
+  }
+
+  /// Products saved without a store (or with one that was deleted) are moved to the chosen store.
+  Future<void> fixStores() async {
+    final names = [for (final r in rows) '${r['name']}'];
+    String? target;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          backgroundColor: C.bg,
+          surfaceTintColor: C.bg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('تصحيح مخزن الأصناف', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 17)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('الأصناف المضافة بدون تحديد مخزن يمكن نقلها جميعًا إلى مخزن واحد: اختر المخزن ثم اضغط تأكيد.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 13)),
+            const SizedBox(height: 14),
+            SizedBox(width: 260, child: PillDrop(value: target, items: names, hint: 'اختر مخزن', onChanged: (v) => set(() => target = v))),
+          ]),
+          actionsAlignment: MainAxisAlignment.spaceEvenly,
+          actions: [
+            GradBtn('رجوع', red: true, width: 100, onTap: () => Navigator.pop(c, false)),
+            GradBtn('تأكيد', width: 100, onTap: () => target == null ? fail(context, 'قم باختيار مخزن !') : Navigator.pop(c, true)),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || target == null) return;
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final lost = await t.query('products', where: "storageN IS NULL OR storageN = '' OR storageN NOT IN (SELECT name FROM product_storage)");
+      for (final p in lost) {
+        await t.update('products', {'storageN': target}, where: '_id = ?', whereArgs: [p['_id']]);
+        await t.delete('product_stock', where: 'prodId = ?', whereArgs: [p['_id']]);
+        await t.insert('product_stock', {'prodId': p['_id'], 'storage': target, 'qty': p['quantity']});
+      }
+    });
+    if (mounted) toast(context, 'تم نقل الأصناف');
   }
 
   Future<void> rename(Map<String, Object?> r) async {
@@ -112,9 +164,9 @@ class _NameListScreenState extends State<NameListScreen> {
     final msg = widget.table == 'product_storage'
         ? 'عند تعديل اسم المخزن، سيتم تعديل جميع الأصناف الموجودة في هذا المخزن وتغييره للاسم الجديد'
         : 'عند تعديل الاسم، سيتم تعديل جميع الأصناف المدرجة تحت هذا الاسم وتغييره للاسم الجديد';
-    final ok = await appDialog(context, '${r['name']}',
+    final ok = await navyDialog(context, '${r['name']}',
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(msg, textAlign: TextAlign.center),
+          Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)),
           const SizedBox(height: 10),
           WField(c: c, hint: 'ادخل الاسم الجديد'),
         ]));
@@ -136,8 +188,8 @@ class _NameListScreenState extends State<NameListScreen> {
       return info(context, 'لا يمكن حذف المخزن الوحيد.');
     }
     final isStore = widget.table == 'product_storage';
-    final ok = await appDialog(context, isStore ? 'حذف ${r['name']}!' : 'حذف ${r['name']}!',
-        content: Text(isStore ? 'إذا كان المخزن \'${r['name']}\' يحتوي على أصناف، الرجاء نقلها إلى مخزن آخر حتى تتم عملية الحذف' : 'سيتم حذف هذا العنصر من القائمة.', textAlign: TextAlign.center),
+    final ok = await navyDialog(context, 'حذف ${r['name']}!',
+        content: Text(isStore ? 'إذا كان المخزن \'${r['name']}\' يحتوي على أصناف، الرجاء نقلها إلى مخزن آخر حتى تتم عملية الحذف' : 'سيتم حذف هذا العنصر من القائمة.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)),
         ok: 'حذف');
     if (!ok) return;
     final d = await Db.get();
@@ -145,7 +197,7 @@ class _NameListScreenState extends State<NameListScreen> {
       final used = await d.query('product_stock', where: 'storage = ? AND qty != 0', whereArgs: [r['name']]);
       final prods = await d.query('products', where: 'storageN = ?', whereArgs: [r['name']], limit: 1);
       if (used.isNotEmpty || prods.isNotEmpty) {
-        if (mounted) toast(context, 'المخزن يحتوي على أصناف، انقلها أولاً');
+        if (mounted) fail(context, 'المخزن يحتوي على أصناف، انقلها أولاً');
         return;
       }
     }
@@ -156,26 +208,33 @@ class _NameListScreenState extends State<NameListScreen> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: widget.title,
+        actions: [
+          if (widget.table == 'product_storage') IconButton(tooltip: 'تصحيح مخزن الأصناف', icon: const Icon(Icons.view_list), onPressed: fixStores),
+        ],
         body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              WField(c: name, label: widget.label),
-              const SizedBox(height: 10),
-              Center(child: GradBtn(widget.saveLabel, onTap: add)),
+            padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(widget.label, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              WField(c: name, center: true, hint: 'ادخل ${widget.label}', error: empty, onChanged: (_) {
+                if (empty) setState(() => empty = false);
+              }),
+              const SizedBox(height: 14),
+              Center(child: GradBtn(widget.saveLabel, width: 180, onTap: add)),
             ]),
           ),
-          const Divider(color: Colors.white24),
+          const Divider(color: Colors.white24, indent: 10, endIndent: 10),
           Expanded(
             child: ListView.builder(
               itemCount: rows.length,
               itemBuilder: (_, i) => Container(
                 color: i.isEven ? C.hl : Colors.white,
                 child: ListTile(
-                  dense: true,
-                  leading: editable ? IconButton(icon: const Icon(Icons.edit, color: Colors.black87, size: 18), onPressed: () => rename(rows[i])) : null,
-                  trailing: editable ? IconButton(icon: const Icon(Icons.delete, color: Colors.black87, size: 18), onPressed: () => remove(rows[i], i)) : null,
-                  title: Text('${rows[i]['name']}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87)),
+                  // right to left: delete on the right, rename on the left
+                  leading: editable ? IconButton(icon: const Icon(Icons.delete, color: Colors.black87, size: 20), onPressed: () => remove(rows[i], i)) : null,
+                  trailing: editable ? IconButton(icon: const Icon(Icons.edit, color: Colors.black87, size: 20), onPressed: () => rename(rows[i])) : null,
+                  title: Text('${rows[i]['name']}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
                 ),
               ),
             ),

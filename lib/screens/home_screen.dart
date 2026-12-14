@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../alerts.dart';
 import 'import_screen.dart';
 import '../db.dart';
 import '../lock.dart';
@@ -29,6 +30,22 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final bell = GlobalKey<AlertBellState>();
+
+  @override
+  void initState() {
+    super.initState();
+    expiryNotice();
+  }
+
+  /// "تنبيه قرب انتهاء الأصناف": once a day, when the setting is on.
+  Future<void> expiryNotice() async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    if (!Prefs.b('showExpiry', true) || !Prefs.b('expiryNotify') || Prefs.s('expiryNoticeDay') == today) return;
+    final n = (await loadAlerts()).where((a) => a.kind == AlertKind.expiry).length;
+    if (n == 0 || !mounted) return;
+    await Prefs.setS('expiryNoticeDay', today);
+    if (mounted) toast(context, '$n من الأصناف قارب على الانتهاء أو انتهى');
+  }
 
   @override
   Widget build(BuildContext context) {

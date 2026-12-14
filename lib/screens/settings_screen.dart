@@ -193,18 +193,94 @@ class SaleBuySettings extends StatelessWidget {
       ]);
 }
 
-class ProductSettings extends StatelessWidget {
+class ProductSettings extends StatefulWidget {
   const ProductSettings({super.key});
   @override
-  Widget build(BuildContext context) => const _Toggles('إعدادات الأصناف', [
-        ('showExpiry', 'انتهاء الأصناف', 'للتنبيه عند قرب انتهاء تاريخ الأصناف', true),
-        ('multiUnits', 'وحدات الأصناف', 'لإدخال الصنف بأكثر من وحدة', true),
-        ('prodBarcode', 'باركود الأصناف', 'للبحث عن الأصناف بواسطة الباركود', true),
-        ('autoBarcode', 'توليد الباركود', 'توليد باركود للأصناف وطباعته', true),
-        ('prodCompany', 'اسماء شركات الأصناف', 'لإضافة اسماء شركات/موردين الأصناف', true),
-        ('prodSerial', 'الرقم التسلسلي للأصناف', 'لتسجيل الرقم التسلسلي لكل صنف عند البيع والشراء', true),
-        ('prodBatch', 'رقم التشغيلة للأصناف', 'لإضافة حقل رقم التشغيلة للأصناف', true),
+  State<ProductSettings> createState() => _ProductSettingsState();
+}
+
+class _ProductSettingsState extends State<ProductSettings> {
+  final days = TextEditingController(text: '${Prefs.i('expiryDays', 30)}');
+
+  Widget box(Widget child) => Container(
+        margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
+        child: child,
+      );
+
+  Widget title(String t, String sub, [String? help]) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: Text(t, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold))),
+          if (help != null)
+            InkWell(
+              onTap: () => navyDialog(context, t, ok: null, content: Text(help, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.7))),
+              child: const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Icon(Icons.help_outline, size: 18, color: C.teal)),
+            ),
+        ]),
+        const SizedBox(height: 2),
+        Text(sub, style: const TextStyle(color: Colors.white60, fontSize: 12)),
       ]);
+
+  Widget toggle(String key, String t, String sub, String help, {bool def = true}) => box(Row(children: [
+        Expanded(child: title(t, sub, help)),
+        Switch(
+          value: Prefs.b(key, def),
+          activeTrackColor: C.blue2,
+          onChanged: (v) async {
+            await Prefs.setB(key, v);
+            setState(() {});
+          },
+        ),
+      ]));
+
+  Future<void> allConsumer() async {
+    final pct = TextEditingController();
+    if (!await navyDialog(context, 'نسبة سعر المستهلك',
+        ok: 'حفظ',
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('تُطبَّق النسبة على كافة الأصناف في المخزن، ويظهر سعر المستهلك المقترح عند تعديل الصنف في فاتورة المبيعات.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 13)),
+          const SizedBox(height: 12),
+          WField(c: pct, number: true, center: true, hint: 'نسبة سعر المستهلك (%)'),
+        ]))) {
+      return;
+    }
+    if (pct.text.trim().isEmpty) return;
+    final d = await Db.get();
+    await d.update('products', {'consumerPct': num0(pct.text)});
+    if (mounted) toast(context, 'تم تعديل كافة الأصناف للنسبة ${money(num0(pct.text))}%');
+  }
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'إعدادات الأصناف',
+        body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
+          toggle('showExpiry', 'انتهاء الأصناف', 'للتنبيه عند قرب انتهاء تاريخ الأصناف', 'فعّله إذا كانت أصنافك لها تاريخ انتهاء، مثل المواد الغذائية والأدوية. يظهر حقل التاريخ في بيانات الصنف.'),
+          if (Prefs.b('showExpiry', true)) ...[
+            toggle('expiryNotify', 'تنبيه قرب انتهاء الأصناف', 'تنبيه داخل التطبيق مرة في اليوم عند فتحه', 'يظهر عند فتح التطبيق عدد الأصناف التي اقترب انتهاؤها أو انتهت. لا يرسل إشعارًا والتطبيق مغلق.', def: false),
+            box(Row(children: [
+              Expanded(child: title('أيام التنبيه قبل الانتهاء', 'يبدأ التنبيه قبل تاريخ الانتهاء بهذا العدد من الأيام')),
+              const SizedBox(width: 8),
+              SizedBox(
+                  width: 80,
+                  child: WField(c: days, number: true, center: true, onChanged: (v) {
+                    final n = int.tryParse(v);
+                    if (n != null) Prefs.setI('expiryDays', n);
+                  })),
+            ])),
+          ],
+          toggle('multiUnits', 'وحدات الأصناف', 'لإدخال الصنف بأكثر من وحدة', 'فعّله إذا كان الصنف يباع بأكثر من وحدة، مثل الكرتون والحبة.'),
+          toggle('prodBarcode', 'باركود الأصناف', 'للبحث عن الأصناف بواسطة الباركود', 'فعّله إذا كنت تستخدم الباركود بقارئ أو بكاميرا الجهاز.'),
+          if (Prefs.b('prodBarcode', true))
+            toggle('autoBarcode', 'توليد الباركود', 'توليد باركود للأصناف وطباعته', 'للأصناف التي ليس عليها ترميز: يولّد التطبيق رقمًا ويمكن طباعة ملصقه.'),
+          toggle('prodCompany', 'اسماء شركات الأصناف', 'لإضافة اسماء شركات/موردين الأصناف', 'لتسجيل الشركة أو المورد لكل صنف والفرز أو تعديل الأسعار حسبها.'),
+          toggle('prodSerial', 'الرقم التسلسلي للأصناف', 'لتسجيل الرقم التسلسلي لكل صنف عند البيع والشراء', 'للأجهزة التي لكل قطعة منها رقم خاص، مثل الجوالات.'),
+          toggle('prodBatch', 'رقم التشغيلة للأصناف', 'لإضافة حقل رقم التشغيلة للأصناف', 'للأصناف التي تُتابع برقم دفعة الإنتاج.'),
+          toggle('multiStore', 'تعدد المخازن', 'لإضافة أكثر من مخزن للأصناف', 'لإضافة مخازن أخرى والتحويل بينها.'),
+          toggle('consumerPriceOn', 'تفعيل سعر المستهلك بفواتير المبيعات', 'لإظهار سعر المستهلك المقترح للأصناف', 'نسبة تزاد على سعر البيع لتعريف المشتري بالسعر المقترح للمستهلك.'),
+          if (Prefs.b('consumerPriceOn', true)) Padding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 0), child: GradBtn('تعديل نسبة سعر المستهلك لكافة الأصناف', onTap: allConsumer)),
+        ]),
+      );
 }
 
 class PrintSettings extends StatefulWidget {

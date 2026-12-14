@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'prefs.dart';
+import 'ui.dart';
 
 String money(num? v) {
   final d = Prefs.i('decimals', 2).clamp(0, 6);
@@ -15,8 +16,35 @@ String fmtDate(String? iso) {
 
 double num0(String s) => double.tryParse(s.trim().replaceAll(',', '').replaceAll('٫', '.')) ?? 0;
 
-void toast(BuildContext c, String m) =>
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m)));
+void _card(BuildContext c, String title, String m, Color color, {IconData? icon, bool hide = false}) {
+  final messenger = ScaffoldMessenger.of(c);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    behavior: SnackBarBehavior.floating,
+    margin: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+    backgroundColor: color,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    content: Row(children: [
+      if (icon != null) ...[Icon(icon, color: Colors.white), const SizedBox(width: 10)],
+      Expanded(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'Almarai')),
+          Text(m, style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'Almarai')),
+        ]),
+      ),
+    ]),
+    action: hide ? SnackBarAction(label: 'إخفاء', textColor: Colors.white, backgroundColor: C.blue2, onPressed: messenger.hideCurrentSnackBar) : null,
+  ));
+}
+
+/// "تنبيه": green when something was done, otherwise a navy card with "إخفاء".
+void toast(BuildContext c, String m) {
+  final done = m.startsWith('تم');
+  _card(c, 'تنبيه', m, done ? const Color(0xF2388E46) : const Color(0xF22C4A66), icon: done ? Icons.check_circle : null, hide: !done);
+}
+
+/// "فشل": the red card for something that could not be done.
+void fail(BuildContext c, String m) => _card(c, 'فشل', m, const Color(0xF2D23B2A), icon: Icons.cancel);
 
 Future<bool> confirm(BuildContext c, String msg) async {
   final r = await showDialog<bool>(

@@ -1,23 +1,26 @@
 import 'package:flutter/material.dart';
 
-/// Design tokens sampled from the original app's screenshots.
+/// Design tokens sampled from frames of the original app.
 class C {
-  static const bg = Color(0xFF0C2239);
+  static const bg = Color(0xFF0F233D);
   static const bg2 = Color(0xFF06101A);
-  static const card = Color(0xFF132C42);
-  static const blue = Color(0xFF306BAD);
-  static const blue2 = Color(0xFF2B8AE8);
-  static const hl = Color(0xFFB7D4F0);
+  static const card = Color(0xFF18364E);
+  static const blue = Color(0xFF04578A);
+  static const blue2 = Color(0xFF0878AE);
+  static const hl = Color(0xFFBDD8F0);
   static const red = Color(0xFFE53935);
   static const red2 = Color(0xFFB71C1C);
-  static const field = Color(0xFFEDEDED);
-  static const thead = Color(0xFF0B3A6B);
+  static const field = Color(0xFFEEF1F2);
+  static const thead = Color(0xFF004E7C);
   static const maroon = Color(0xFF6B2D3E);
+  static const teal = Color(0xFF1AA7D0);
+  static const green = Color(0xFF43A047);
 }
 
 ThemeData appTheme() => ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: 'Almarai',
       scaffoldBackgroundColor: C.bg,
       colorScheme: ColorScheme.fromSeed(seedColor: C.blue, brightness: Brightness.dark, surface: C.bg),
       appBarTheme: const AppBarTheme(
@@ -25,7 +28,7 @@ ThemeData appTheme() => ThemeData(
         foregroundColor: Colors.white,
         centerTitle: true,
         elevation: 0,
-        titleTextStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white),
+        titleTextStyle: TextStyle(fontFamily: 'Almarai', fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white),
       ),
       dialogTheme: const DialogThemeData(backgroundColor: C.card, surfaceTintColor: C.card),
     );
@@ -50,36 +53,69 @@ class AppPage extends StatelessWidget {
 class GradBtn extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
-  final bool red;
+  final bool red, green;
+  /// Border only; [on] marks an enabled option with a white border.
+  final bool outlined, on;
   final IconData? icon;
   final double? width;
   final double height;
-  const GradBtn(this.label, {super.key, this.onTap, this.red = false, this.icon, this.width, this.height = 38});
+  const GradBtn(this.label, {super.key, this.onTap, this.red = false, this.green = false, this.outlined = false, this.on = false, this.icon, this.width, this.height = 40});
   @override
-  Widget build(BuildContext context) => Opacity(
-        opacity: onTap == null ? .5 : 1,
-        child: Container(
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            gradient: LinearGradient(colors: red ? [C.red, C.red2] : [C.blue, C.blue2]),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-                  if (icon != null) ...[Icon(icon, size: 18, color: Colors.white), const SizedBox(width: 6)],
-                  Flexible(child: Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600))),
-                ]),
-              ),
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(height / 2.4);
+    return Opacity(
+      opacity: onTap == null ? .5 : 1,
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: outlined ? Border.all(color: on ? Colors.white : C.blue2, width: on ? 1.6 : 1) : null,
+          gradient: outlined && !on
+              ? null
+              : LinearGradient(colors: red ? [const Color(0xFFD84334), const Color(0xFFD84334)] : (green ? [C.green, C.green] : [C.blue, C.blue2])),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                if (icon != null) ...[Icon(icon, size: 18, color: Colors.white), const SizedBox(width: 6)],
+                Flexible(child: Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))),
+              ]),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The blue pill drop-down with white text.
+class PillDrop extends StatelessWidget {
+  final String? value;
+  final List<String> items;
+  final void Function(String) onChanged;
+  final String hint;
+  const PillDrop({super.key, required this.value, required this.items, required this.onChanged, this.hint = 'فارغ'});
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+        color: C.blue2,
+        position: PopupMenuPosition.under,
+        onSelected: onChanged,
+        itemBuilder: (_) => [for (final i in items) PopupMenuItem(value: i, child: Center(child: Text(i, style: const TextStyle(color: Colors.white))))],
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(color: C.blue2, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white38)),
+          child: Row(children: [
+            Expanded(child: Text(value == null || value!.isEmpty ? hint : value!, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))),
+            const Icon(Icons.keyboard_arrow_down, size: 18, color: Colors.white),
+          ]),
         ),
       );
 }
@@ -99,7 +135,9 @@ class WField extends StatelessWidget {
   final Color fill;
   final FocusNode? focus;
   final bool autofocus;
-  const WField({super.key, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false});
+  /// A required field left empty: red border and red hint.
+  final bool error;
+  const WField({super.key, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false});
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (label != null) Padding(padding: const EdgeInsets.only(bottom: 4, top: 8), child: Text(label!, style: const TextStyle(fontSize: 12, color: Colors.white70))),
@@ -116,14 +154,15 @@ class WField extends StatelessWidget {
           style: const TextStyle(color: Colors.black87, fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
+            hintStyle: TextStyle(color: error ? C.red : Colors.black38, fontSize: 13),
+            enabledBorder: error ? OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: C.red, width: 1.5)) : null,
             filled: true,
             fillColor: fill,
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             prefixIcon: prefix,
             suffixIcon: suffix,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
           ),
         ),
       ]);
@@ -391,3 +430,26 @@ Widget chipToggle(String label, bool on, VoidCallback tap) => Expanded(
         ),
       ),
     );
+
+/// The navy dialog: "رجوع" in red on the right, the confirming button on the left.
+Future<bool> navyDialog(BuildContext context, String title, {Widget? content, String? ok = 'تأكيد', String cancel = 'رجوع'}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      backgroundColor: C.bg,
+      surfaceTintColor: C.bg,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 17)),
+      content: content == null ? null : SizedBox(width: 320, child: SingleChildScrollView(child: content)),
+      actionsAlignment: MainAxisAlignment.spaceEvenly,
+      actions: ok == null
+          ? null
+          : [
+              GradBtn(cancel, red: true, width: 100, onTap: () => Navigator.pop(c, false)),
+              GradBtn(ok, width: 100, onTap: () => Navigator.pop(c, true)),
+            ],
+    ),
+  );
+  return r ?? false;
+}

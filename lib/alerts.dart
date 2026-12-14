@@ -25,7 +25,7 @@ Future<List<Alert>> loadAlerts({DateTime? now}) async {
       final end = DateTime.tryParse('${p['expairy']}');
       if (end == null) continue;
       final days = end.difference(DateTime(today.year, today.month, today.day)).inDays;
-      if (days > 30) continue;
+      if (days > Prefs.i('expiryDays', 30)) continue;
       out.add(Alert(AlertKind.expiry, days <= 0 ? 'انتهى الصنف ${p['name']}' : 'الصنف ${p['name']} قارب على الانتهاء', days <= 0 ? 'تاريخ الانتهاء: ${p['expairy']}' : 'باقي $days يوم'));
     }
   }

@@ -39,22 +39,14 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build) async
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('طباعة التقرير', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 16)),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Segments(const ['PDF', 'إكسل'], excel ? 1 : 0, (i) => set(() => excel = i == 1), light: true),
-          const SizedBox(height: 10),
-          Text(excel ? 'تقرير إكسل' : 'تقرير PDF', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, fontSize: 13)),
-          const SizedBox(height: 6),
-          GradBtn('فتح', icon: Icons.visibility, onTap: () => Navigator.pop(c, 'open')),
-          const SizedBox(height: 6),
-          GradBtn('مشاركة', icon: Icons.share, onTap: () => Navigator.pop(c, 'share')),
-          if (!excel) ...[
-            const SizedBox(height: 6),
-            GradBtn('مشاركة كصورة', icon: Icons.image, onTap: () => Navigator.pop(c, 'image')),
-          ],
-        ]),
+        backgroundColor: C.bg,
+        insetPadding: const EdgeInsets.all(14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text('طباعة التقرير', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 16)),
+        content: SizedBox(
+          width: 320,
+          child: ExportChoices(excel: excel, onExcel: (v) => set(() => excel = v), label: excel ? 'تقرير إكسل' : 'تقرير PDF', onAction: (a) => Navigator.pop(c, a)),
+        ),
       ),
     ),
   );
@@ -110,6 +102,34 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build) async
   }
 }
 
+/// PDF | إكسل, then فتح / مشاركة / مشاركة كصورة in one row.
+class ExportChoices extends StatelessWidget {
+  final bool excel;
+  final void Function(bool) onExcel;
+  final String label;
+  final void Function(String) onAction;
+  const ExportChoices({super.key, required this.excel, required this.onExcel, required this.label, required this.onAction});
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Expanded(child: GradBtn('PDF', icon: Icons.picture_as_pdf, outlined: true, on: !excel, onTap: () => onExcel(false))),
+          const SizedBox(width: 10),
+          Expanded(child: GradBtn('إكسل', icon: Icons.table_chart, outlined: true, on: excel, onTap: () => onExcel(true))),
+        ]),
+        Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+        Row(children: [
+          Expanded(child: GradBtn('فتح', height: 44, onTap: () => onAction('open'))),
+          const SizedBox(width: 8),
+          Expanded(child: GradBtn('مشاركة', height: 44, onTap: () => onAction('share'))),
+          if (!excel) ...[
+            const SizedBox(width: 8),
+            Expanded(child: GradBtn('مشاركة كصورة', height: 44, onTap: () => onAction('image'))),
+          ],
+        ]),
+      ]);
+}
+
 /// Every report screen: title, "?" help, extra buttons, print.
 class ReportPage extends StatelessWidget {
   final String title;
@@ -148,24 +168,22 @@ class Segments extends StatelessWidget {
   final List<String> labels;
   final int value;
   final void Function(int) onChanged;
-  final bool light;
-  const Segments(this.labels, this.value, this.onChanged, {super.key, this.light = false});
+  const Segments(this.labels, this.value, this.onChanged, {super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: light ? const Color(0xFFE6E9EE) : C.card, borderRadius: BorderRadius.circular(10)),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         child: Row(children: [
           for (var i = 0; i < labels.length; i++)
             Expanded(
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () => onChanged(i),
                 child: Container(
                   alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(color: i == value ? C.blue : Colors.transparent, borderRadius: BorderRadius.circular(8)),
-                  child: Text(labels[i], textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: i == value || !light ? Colors.white : Colors.black54)),
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+                  decoration: BoxDecoration(color: i == value ? C.thead : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+                  child: Text(labels[i], textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: i == value ? Colors.white : Colors.white60)),
                 ),
               ),
             ),
@@ -173,30 +191,30 @@ class Segments extends StatelessWidget {
       );
 }
 
-/// Statistic cards, two per row. Zero shows as "لا يوجد".
+/// Statistic cards, one per row: icon, label, value. Zero shows as "لا يوجد".
 class StatGrid extends StatelessWidget {
   final List<(String, String)> stats;
   const StatGrid(this.stats, {super.key});
 
+  static IconData _icon(String label) => label.contains('عدد')
+      ? Icons.receipt_long
+      : (label.contains('آجل') ? Icons.toll : (label.contains('المشتريات') ? Icons.shopping_bag : Icons.sell));
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (_, box) => SingleChildScrollView(
-          padding: const EdgeInsets.all(8),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final s in stats)
-              Container(
-                width: (box.maxWidth - 24) / 2,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-                child: Column(children: [
-                  Text(s.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, fontSize: 12, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  Text(s.$2, textAlign: TextAlign.center, style: const TextStyle(color: C.blue, fontSize: 15, fontWeight: FontWeight.bold)),
-                ]),
-              ),
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(10), children: [
+        for (final s in stats)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
+            child: Row(children: [
+              Container(padding: const EdgeInsets.all(7), decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(10)), child: Icon(_icon(s.$1), size: 20, color: C.teal)),
+              const SizedBox(width: 10),
+              Expanded(child: Text(s.$1, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+              Text(s.$2, textAlign: TextAlign.end, style: TextStyle(color: s.$2 == 'لا يوجد' ? Colors.white38 : Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+            ]),
+          ),
+      ]);
 }
 
 /// Zero or nothing reads "لا يوجد".
@@ -231,19 +249,28 @@ class ReportTable extends StatelessWidget {
       ]);
 }
 
+/// The outlined search box of the report screens.
 Widget searchField(String hint, void Function(String) onChanged) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: WField(hint: hint, fill: Colors.white, prefix: const Icon(Icons.search, color: Colors.black38, size: 18), onChanged: onChanged),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: TextField(
+        onChanged: onChanged,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white, fontSize: 13),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(color: Colors.white60, fontSize: 13),
+          isDense: true,
+          filled: true,
+          fillColor: C.card,
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Colors.white30)),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: C.teal)),
+        ),
+      ),
     );
 
 Widget pickList(String value, List<String> options, void Function(String) onChanged) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: DropdownButton<String>(
-        value: options.contains(value) ? value : options.first,
-        isDense: true,
-        items: [for (final o in options) DropdownMenuItem(value: o, child: Text(o, style: const TextStyle(fontSize: 12)))],
-        onChanged: (v) => onChanged(v!),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      child: PillDrop(value: options.contains(value) ? value : options.first, items: options, onChanged: onChanged),
     );
 
 /// "قبل 6 ساعات"
