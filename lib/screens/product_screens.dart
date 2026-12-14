@@ -286,7 +286,7 @@ class ProductForm extends StatefulWidget {
 
 class _ProductFormState extends State<ProductForm> {
   final c = <String, TextEditingController>{};
-  static const keys = ['barcode', 'name', 'notes', 'batchNum', 'buyprice', 'price', 'price_1', 'price_2', 'unit', 'unit2', 'unit3', 'quantity', 'unit2Qty', 'unit3Qty', 'expairy', 'taxValue', 'minQty', 'consumerPct'];
+  static const keys = ['barcode', 'name', 'notes', 'batchNum', 'buyprice', 'price', 'price_1', 'price_2', 'unit', 'unit2', 'unit3', 'quantity', 'unit2Qty', 'unit3Qty', 'unit1Qty', 'expairy', 'taxValue', 'minQty', 'consumerPct'];
   bool taxed = false, buyTaxed = false, useUnits = false, serial = false, service = false, consumer = false;
   bool nameMissing = false;
   /// An older product whose 2nd and 3rd units are larger than the first.
@@ -397,7 +397,7 @@ class _ProductFormState extends State<ProductForm> {
     return PillDrop(value: c[key]!.text, items: [if (key != 'unit') none, ...units.where((u) => !used.contains(u))], onChanged: (v) {
       setState(() {
         c[key]!.text = v == none ? '' : v;
-        if (c[key]!.text.isEmpty) c['${key}Qty']?.clear();
+        if (c[key]!.text.isEmpty) c['${key == 'unit' ? 'unit1' : key}Qty']?.clear();
       });
       if (c[key]!.text.isEmpty) return;
       if (key == 'unit') toast(context, 'ادخل كمية الصنف المتوفرة في المخزن بال${c[key]!.text} إن وجدت');
@@ -410,7 +410,7 @@ class _ProductFormState extends State<ProductForm> {
   /// The count under a unit slot; it cannot be typed before the unit is chosen.
   Widget unitCount(String key) {
     final empty = c[key]!.text.isEmpty;
-    final field = WField(c: c['${key}Qty']!, number: true, center: true, readOnly: empty, hint: empty ? 'اختر وحدة' : '0');
+    final field = WField(c: c['${key == 'unit' ? 'unit1' : key}Qty']!, number: true, center: true, readOnly: empty, hint: empty ? 'اختر وحدة' : '0');
     if (!empty) return field;
     return GestureDetector(onTap: () => toast(context, 'قم باختيار وحدة الصنف أولاً'), child: AbsorbPointer(child: field));
   }
@@ -616,6 +616,7 @@ class _ProductFormState extends State<ProductForm> {
       'unit': c['unit']!.text.trim().isEmpty && units.isNotEmpty ? units.first : c['unit']!.text.trim(),
       'unit2': useUnits ? c['unit2']!.text.trim() : '',
       'unit3': useUnits ? c['unit3']!.text.trim() : '',
+      'unit1Qty': useUnits && c['unit1Qty']!.text.trim().isNotEmpty ? num0(c['unit1Qty']!.text) : null,
       'unit2Qty': num0(c['unit2Qty']!.text),
       'unit3Qty': num0(c['unit3Qty']!.text),
       'expairy': sExpiry ? c['expairy']!.text.trim() : '',
@@ -797,7 +798,7 @@ class _ProductFormState extends State<ProductForm> {
                 ]),
                 const SizedBox(height: 6),
                 Row(children: [
-                  Expanded(child: WField(readOnly: true, center: true, hint: first.isEmpty ? 'اختر وحدة' : '0')),
+                  Expanded(child: unitCount('unit')),
                   const SizedBox(width: 6),
                   Expanded(child: unitCount('unit2')),
                   const SizedBox(width: 6),
