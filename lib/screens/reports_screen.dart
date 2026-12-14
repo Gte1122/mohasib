@@ -817,7 +817,9 @@ class _Voucher {
   final String time, name, notes, currency;
   final Object? number;
   final double amount;
-  _Voucher(this.group, this.receipt, this.time, this.name, this.notes, this.currency, this.number, this.amount);
+  /// خصم مكتسب: listed with the payments, left out of their totals.
+  final bool discount;
+  _Voucher(this.group, this.receipt, this.time, this.name, this.notes, this.currency, this.number, this.amount, {this.discount = false});
 }
 
 class VouchersReport extends StatefulWidget {
@@ -846,14 +848,14 @@ class _VouchersReportState extends State<VouchersReport> {
     final d = await Db.get();
     final out = <_Voucher>[];
     for (final (g, k) in [Kind.sale, Kind.buy].indexed) {
-      final where = ["t.process IN ('سند قبض', 'سند صرف')", '(t.isArchived IS NULL OR t.isArchived = 0)'];
+      final where = ["t.process IN ('سند قبض', 'سند صرف', 'خصم مكتسب')", '(t.isArchived IS NULL OR t.isArchived = 0)'];
       final args = <Object?>[];
       inPeriod(where, args, range, 't.time');
       final r = await d.rawQuery(
           'SELECT t.*, p.name AS pname FROM ${k.ledgerTable} t LEFT JOIN ${k.partyTable} p ON p._id = t.${k.partyFk} WHERE ${where.join(' AND ')} ORDER BY t.time DESC', args);
       for (final e in r) {
         final c = '${e['currency'] ?? ''}';
-        out.add(_Voucher(g, e['process'] == 'سند قبض', '${e['time']}', '${e['pname'] ?? ''}', '${e['notes'] ?? ''}', c.isEmpty ? Prefs.currency : c, e['billnum'], _num(e['onHim']) + _num(e['forHim'])));
+        out.add(_Voucher(g, e['process'] == 'سند قبض', '${e['time']}', '${e['pname'] ?? ''}', '${e['notes'] ?? ''}', c.isEmpty ? Prefs.currency : c, e['billnum'], _num(e['onHim']) + _num(e['forHim']), discount: e['process'] == 'خصم مكتسب'));
       }
     }
     final where = ['(t.isArchived IS NULL OR t.isArchived = 0)', 't.money > 0'];
@@ -869,7 +871,7 @@ class _VouchersReportState extends State<VouchersReport> {
   /// Totals are kept apart per currency.
   String total(Iterable<_Voucher> list) {
     final by = <String, double>{};
-    for (final v in list) {
+    for (final v in list.where((v) => !v.discount)) {
       by[v.currency] = (by[v.currency] ?? 0) + v.amount;
     }
     return by.isEmpty ? 'لا يوجد' : by.entries.map((e) => '${money(e.value)} ${e.key}').join('\n');
@@ -879,8 +881,10 @@ class _VouchersReportState extends State<VouchersReport> {
         for (final (g, name) in groups.indexed)
           for (final receipt in [true, false]) ...[
             ('سند ${receipt ? 'قبض' : 'صرف'} $name', total(all.where((v) => v.group == g && v.receipt == receipt))),
-            ('عدد سند ${receipt ? 'قبض' : 'صرف'} $name', orNone(all.where((v) => v.group == g && v.receipt == receipt).length)),
-          ]
+            ('عدد سند ${receipt ? 'قبض' : 'صرف'} $name', orNone(all.where((v) => v.group == g && v.receipt == receipt && !v.discount).length)),
+          ],
+        ('الخصم المكتسب من الموردين', total([for (final v in all.where((v) => v.discount)) _Voucher(1, false, v.time, v.name, v.notes, v.currency, null, v.amount)])),
+        ('عدد سندات الخصم المكتسب', orNone(all.where((v) => v.discount).length)),
       ];
 
   List<_Voucher> get rows => all
@@ -891,7 +895,7 @@ class _VouchersReportState extends State<VouchersReport> {
           '${v.name} ${v.number ?? ''} ${v.notes}'.contains(q))
       .toList();
 
-  List<String> row(_Voucher v) => [dayOf(v.time), v.name, v.notes, '${money(v.amount)} ${v.currency}'];
+  List<String> row(_Voucher v) => [dayOf(v.time), v.name, v.discount ? 'خصم مكتسب ${v.notes}' : v.notes, '${money(v.amount)} ${v.currency}'];
   List<String> get head => ['التاريخ', const ['العميل', 'المورد', 'الموظف'][tab == 0 ? 0 : tab - 1], 'البيان', 'المبلغ'];
 
   @override
@@ -899,7 +903,7 @@ class _VouchersReportState extends State<VouchersReport> {
     final list = tab == 0 ? const <_Voucher>[] : rows;
     return ReportPage(
       title: 'تقرير السندات',
-      help: 'يعرض التقرير إحصائيات سندات القبض والصرف للعملاء والموردين والموظفين خلال الفترة المحددة، وقائمة بسندات كل منهم.',
+      help: 'يعرض التقرير إحصائيات سندات القبض والصرف للعملاء والموردين والموظفين خلال الفترة المحددة، وقائمة بسندات كل منهم. الخصم المكتسب من الموردين يظهر ضمن قائمة سندات الصرف ولا يدخل في إجماليها.',
       doc: () => tab == 0
           ? ReportDoc('تقرير السندات', stats: stats)
           : ReportDoc('سندات ${side == 0 ? 'قبض' : 'صرف'} ${groups[tab - 1]}', sections: [ReportSection(head, [for (final v in list) row(v)])], stats: [('الإجمالي', total(list))]),

@@ -198,6 +198,7 @@ class InvoiceDetail extends StatelessWidget {
   /// "استعراض الفاتورة": PDF or Excel, invoice or dispatch order, A4 or receipt.
   Future<void> export(BuildContext context, int id, List<Map<String, Object?>> items) async {
     var excel = false, dispatch = false, roll = false;
+    final returned = invoice['returnedinvoice'] == 1;
     final action = await showDialog<String>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -220,12 +221,21 @@ class InvoiceDetail extends StatelessWidget {
                 const SizedBox(height: 6),
                 GradBtn('مشاركة كصورة', icon: Icons.image, onTap: () => Navigator.pop(c, 'image')),
               ],
+              const SizedBox(height: 6),
+              GradBtn('تعديل الفاتورة', icon: Icons.edit, onTap: () => Navigator.pop(c, 'edit')),
             ]),
           ),
         ),
       ),
     );
     if (action == null) return;
+    if (action == 'edit') {
+      // editing cancels the old invoice, so it is guarded like deleting
+      if (!context.mounted || !await guard(context, kind == Kind.sale ? 'lockSaleDelete' : 'lockBuyDelete') || !context.mounted) return;
+      final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => InvoiceScreen(kind: kind, isReturn: returned, editing: invoice)));
+      if (saved == true && context.mounted) Navigator.pop(context);
+      return;
+    }
     final name = '${dispatch ? 'order' : 'invoice'}_${invoice['invoiceNum']}';
     if (excel) {
       final bytes = xlsxBytes([

@@ -38,6 +38,30 @@ void main() {
     expect(() => Svc.deleteInvoice(Kind.sale, id), throwsA(anything));
   });
 
+  test('editing an invoice keeps its number and replaces its effects', () async {
+    final d = await Db.get();
+    final product = await d.insert('products', {'name': 'e', 'buyprice': 5, 'price': 10, 'price_1': 10, 'price_2': 10, 'price_3': 10, 'quantity': 0, 'time': nowIso()});
+    final box = (await d.query('moneyboxes')).first['_id'] as int;
+    final supplier = await d.insert('suppliers', {'name': 's', 'totalremainOne': 0, 'time': nowIso()});
+    final buy = await Svc.saveInvoice(kind: Kind.buy, isReturn: false, partyId: supplier, lines: [Line(productId: product, name: 'e', qty: 10, price: 6)], paid: 0, boxId: box);
+    await Svc.saveInvoice(kind: Kind.sale, isReturn: false, lines: [Line(productId: product, name: 'e', qty: 4, price: 10, cost: 6)], paid: 40, boxId: box);
+    final number = (await row('buyinvoices', buy))['invoiceNum'];
+
+    // fewer than were already sold: refused, nothing changes
+    await expectLater(Svc.saveInvoice(kind: Kind.buy, isReturn: false, partyId: supplier, lines: [Line(productId: product, name: 'e', qty: 3, price: 6)], paid: 0, boxId: box, replaces: buy), throwsA(anything));
+    expect((await row('products', product))['quantity'], 6);
+    expect((await row('suppliers', supplier))['totalremainOne'], 60);
+
+    final edited = await Svc.saveInvoice(kind: Kind.buy, isReturn: false, partyId: supplier, lines: [Line(productId: product, name: 'e', qty: 8, price: 7)], paid: 0, boxId: box, replaces: buy);
+    expect((await row('buyinvoices', edited))['invoiceNum'], number);
+    expect((await row('buyinvoices', buy))['isArchived'], 2);
+    expect((await row('products', product))['quantity'], 4);
+    expect((await row('suppliers', supplier))['totalremainOne'], 56);
+
+    await Svc.supplierDiscount(supplier, 6, '');
+    expect((await row('suppliers', supplier))['totalremainOne'], 50);
+  });
+
   test('the four vouchers move the balance and the box the right way', () async {
     final d = await Db.get();
     final box = (await d.query('moneyboxes')).first['_id'] as int;

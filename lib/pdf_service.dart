@@ -232,7 +232,7 @@ class PdfService {
         pw.Center(child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _accent))),
         pw.SizedBox(height: 6),
       ]),
-      footer: (c) => pw.Text('تاريخ التقرير: ${fmtDate(DateTime.now().toIso8601String())}   ${c.pageNumber}/${c.pagesCount}', style: const pw.TextStyle(fontSize: 9)),
+      footer: (c) => pw.Text('طبع بواسطة: ${Prefs.cashier.isEmpty ? 'المدير' : Prefs.cashier}   تاريخ التقرير: ${fmtDate(DateTime.now().toIso8601String())}   ${c.pageNumber}/${c.pagesCount}', style: const pw.TextStyle(fontSize: 9)),
       build: (_) => [
         if (stats.isNotEmpty)
           pw.Wrap(spacing: 6, runSpacing: 6, children: [

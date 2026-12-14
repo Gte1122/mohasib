@@ -394,6 +394,17 @@ class _PartyStatementState extends State<PartyStatement> {
     );
   }
 
+  /// A discount the supplier gave us, in the main currency.
+  Future<void> discount() async {
+    final amount = TextEditingController(), note = TextEditingController();
+    final ok = await appDialog(context, 'خصم مكتسب من المورد (${Prefs.currency})',
+        content: Column(mainAxisSize: MainAxisSize.min, children: [WField(c: amount, hint: 'المبلغ', number: true, center: true), const SizedBox(height: 6), WField(c: note, hint: 'البيان', center: true)]),
+        ok: 'حفظ');
+    if (!ok || num0(amount.text) <= 0) return;
+    await Svc.supplierDiscount(widget.partyId, num0(amount.text), note.text.trim());
+    load();
+  }
+
   Future<void> voucher(bool receipt) async {
     await voucherDialog(context, widget.kind, receipt: receipt, party: party);
     load();
@@ -444,6 +455,11 @@ class _PartyStatementState extends State<PartyStatement> {
             },
           ),
         ),
+        if (!client)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: GradBtn('خصم مكتسب', width: double.infinity, onTap: discount),
+          ),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(8),

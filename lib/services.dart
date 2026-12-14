@@ -146,6 +146,12 @@ class Svc {
     });
   }
 
+  /// خصم مكتسب من المورد: lowers what we owe him; no money moves.
+  static Future<void> supplierDiscount(int supplierId, double amount, String? notes) async {
+    final d = await Db.get();
+    await d.transaction((t) => _party(t, Kind.buy, supplierId, -amount, 'خصم مكتسب', notes: notes));
+  }
+
   /// سند قبض / سند صرف.
   static Future<void> settle(Kind k, int partyId, double amount, int boxId, {String? notes}) =>
       voucher(k, partyId, receipt: k == Kind.sale, amount: amount, boxId: boxId, notes: notes);
@@ -197,6 +203,8 @@ class Svc {
     List<(DateTime, double)> installments = const [],
     String? payRef,
     DateTime? date,
+    /// Editing: this invoice is cancelled and re-saved under its number, all or nothing.
+    int? replaces,
   }) async {
     if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
     final tot = InvoiceTotals.of(lines, discount, taxPercent, inclusive: taxIncluded);
@@ -210,6 +218,21 @@ class Svc {
       final sign = isReturn ? -1 : 1;
       final stockUp = sale == isReturn; // sale-return or buy -> stock increases
       final time = date?.toIso8601String() ?? nowIso();
+
+      int? keepNumber;
+      final touched = <int>{for (final l in lines) if (l.productId != null) l.productId!};
+      if (replaces != null) {
+        final old = await t.query(kind.invTable, where: '_id = ?', whereArgs: [replaces]);
+        if (old.isEmpty) throw 'الفاتورة غير موجودة';
+        keepNumber = old.first['invoiceNum'] as int?;
+        if ((await t.query('installments', where: 'inv_id = ? AND isPaid = 1', whereArgs: [replaces])).isNotEmpty && sale) {
+          throw 'لا يمكن تعديل فاتورة سُدد منها قسط';
+        }
+        for (final l in await t.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [replaces])) {
+          if (l['product_id'] != null) touched.add(l['product_id'] as int);
+        }
+        await _cancel(t, kind, replaces, editing: true);
+      }
 
       // stock check for outgoing goods
       if (!stockUp) {
@@ -227,7 +250,7 @@ class Svc {
       }
 
       final c = await t.rawQuery('SELECT COALESCE(MAX(invoiceNum),0)+1 AS n FROM ${kind.invTable}');
-      final invNum = (c.first['n'] as num).toInt();
+      final invNum = keepNumber ?? (c.first['n'] as num).toInt();
       // the tax inside an inclusive price is not profit
       final net = taxIncluded ? 100 / (100 + taxPercent) : 1.0;
       double lineProfit(Line l) => l.price * l.qty * net - l.cost * (l.qty + l.bonus);
@@ -260,7 +283,7 @@ class Svc {
               final old = (r.first['buyprice'] as num?)?.toDouble() ?? 0;
               // متوسط سعر الشراء (إعداد البيع والشراء) أو آخر سعر شراء
               upd['buyprice'] = Prefs.b('avgCost', true) && q > 0 && old > 0 ? (old * q + l.total) / (q + l.stockQty) : l.price / l.factor;
-              if (Prefs.b('autoSalePrice') && old > 0) {
+              if (Prefs.b('autoSalePrice') && old > 0 && replaces == null) {
                 // sale prices move by the same percentage as the purchase price
                 final ratio = l.price / l.factor / old;
                 for (final k in const ['price', 'price_1', 'price_2', 'price_3']) {
@@ -305,6 +328,15 @@ class Svc {
           'amount': i.$2, 'paid': 0, 'isPaid': 0,
         });
       }
+      if (replaces != null) {
+        // an edit may pass through negative stock, but must not end there
+        for (final id in touched) {
+          final r = await t.query('products', where: '_id = ?', whereArgs: [id]);
+          if (r.isNotEmpty && (r.first['isServProd'] ?? 0) != 1 && (r.first['quantity'] as num) < -1e-6) {
+            throw 'لا يمكن التعديل: كمية ${r.first['name']} بالمخزن لا تكفي';
+          }
+        }
+      }
       final label = '${isReturn ? 'مردود ' : 'فاتورة '}${kind.title}';
       if (partyId != null) {
         await _party(t, kind, partyId, (tot.total - paid) * sign, label, billNum: invNum, invId: invId, boxId: boxId, payMeth: payMeth);
@@ -322,7 +354,10 @@ class Svc {
   /// The row is kept with isArchived = 2, so "unarchive all" does not bring it back.
   static Future<void> deleteInvoice(Kind kind, int invId) async {
     final d = await Db.get();
-    await d.transaction((t) async {
+    await d.transaction((t) => _cancel(t, kind, invId));
+  }
+
+  static Future<void> _cancel(DatabaseExecutor t, Kind kind, int invId, {bool editing = false}) async {
       final r = await t.query(kind.invTable, where: '_id = ? AND (isArchived IS NULL OR isArchived = 0)', whereArgs: [invId]);
       if (r.isEmpty) throw 'الفاتورة غير موجودة';
       final inv = r.first;
@@ -339,8 +374,14 @@ class Svc {
         if (p.isEmpty || (p.first['isServProd'] ?? 0) == 1) continue;
         final moved = ((l['quantity'] as num).toDouble() + ((l['bonus'] as num?) ?? 0)) * ((l['unitQty'] as num?) ?? 1);
         final have = (p.first['quantity'] as num).toDouble();
-        if (stockUp && have < moved - 1e-6) throw 'لا يمكن الحذف: كمية ${p.first['name']} بالمخزن لا تكفي';
-        await t.update('products', {'quantity': snap(stockUp ? have - moved : have + moved)}, where: '_id = ?', whereArgs: [id]);
+        if (!editing && stockUp && have < moved - 1e-6) throw 'لا يمكن الحذف: كمية ${p.first['name']} بالمخزن لا تكفي';
+        final back = <String, Object?>{'quantity': snap(stockUp ? have - moved : have + moved)};
+        // take this purchase out of the average cost before it is added again
+        if (editing && kind == Kind.buy && !isReturn && Prefs.b('avgCost', true) && have - moved > 1e-6) {
+          final cost = (have * (p.first['buyprice'] as num).toDouble() - (l['total'] as num).toDouble()) / (have - moved);
+          if (cost > 0) back['buyprice'] = cost;
+        }
+        await t.update('products', back, where: '_id = ?', whereArgs: [id]);
         await _stock(t, id, (p.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? -moved : moved);
         await t.update('product_traffic', {'isArchived': 2}, where: 'prodId = ? AND invoiceNum = ? AND process = ?',
             whereArgs: [id, number, '${isReturn ? 'مردود ' : ''}${kind.title}']);
@@ -358,7 +399,6 @@ class Svc {
       if (sale) await t.delete('installments', where: 'inv_id = ?', whereArgs: [invId]);
       await t.update(kind.invTable, {'isArchived': 2}, where: '_id = ?', whereArgs: [invId]);
       await t.update(kind.transTable, {'isArchived': 2}, where: 'invoice_id = ?', whereArgs: [invId]);
-    });
   }
 
   // ---------- stores ----------

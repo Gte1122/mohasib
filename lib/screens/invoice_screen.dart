@@ -20,7 +20,9 @@ class InvoiceScreen extends StatefulWidget {
   final bool isReturn;
   /// A line already on the invoice, e.g. the item being returned.
   final Line? initial;
-  const InvoiceScreen({super.key, required this.kind, this.isReturn = false, this.initial});
+  /// The saved invoice being edited.
+  final Map<String, Object?>? editing;
+  const InvoiceScreen({super.key, required this.kind, this.isReturn = false, this.initial, this.editing});
   @override
   State<InvoiceScreen> createState() => _InvoiceScreenState();
 }
@@ -64,7 +66,39 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   void initState() {
     super.initState();
     if (widget.initial != null) lines.add(widget.initial!);
+    if (widget.editing != null) loadOld();
     load();
+  }
+
+  Future<void> loadOld() async {
+    final inv = widget.editing!;
+    final d = await Db.get();
+    final rows = await d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [inv['_id']]);
+    final net = inv['isIncTax'] == 1 && taxPct > 0 ? 100 / (100 + taxPct) : 1.0;
+    final old = <Line>[];
+    for (final r in rows) {
+      final line = Line(
+        productId: r['product_id'] as int?,
+        name: '${r['brandname']}',
+        qty: (r['quantity'] as num).toDouble(),
+        price: (r['price'] as num).toDouble(),
+        unit: '${r['unitName'] ?? ''}',
+        factor: ((r['unitQty'] as num?) ?? 1).toDouble(),
+        barcode: r['prodBarcode'] as String?,
+      )..bonus = ((r['bonus'] as num?) ?? 0).toDouble();
+      final moved = line.qty + line.bonus;
+      // the cost the sale was saved with, recovered from its profit
+      if (sale && moved > 0) line.cost = (line.price * line.qty * net - ((r['profit'] as num?) ?? 0)) / moved;
+      old.add(line);
+    }
+    if (!mounted) return;
+    setState(() {
+      lines.addAll(old);
+      final off = (inv['discount'] as num?) ?? 0;
+      if (off > 0) discount.text = '$off';
+      notes = '${inv['notes'] ?? ''}';
+      date = DateTime.tryParse('${inv['time']}') ?? date;
+    });
   }
 
   Future<void> load() async {
@@ -82,7 +116,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       stores = st;
       currencies = cur;
       final m = (n.first['m'] as num).toInt();
-      number = m == 0 ? start : m + 1;
+      number = widget.editing == null ? (m == 0 ? start : m + 1) : widget.editing!['invoiceNum'] as int;
     });
   }
 
@@ -160,7 +194,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final res = await showDialog<_PayResult>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => PaymentDialog(kind: kind, isReturn: widget.isReturn, number: number, total: totals.total, boxes: boxes),
+      builder: (_) => PaymentDialog(kind: kind, isReturn: widget.isReturn, number: number, total: totals.total, boxes: boxes, old: widget.editing),
     );
     if (res == null) return;
     await save(res);
@@ -190,11 +224,19 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         boxId: res.boxId,
         notes: [notes, res.reference ?? ''].where((e) => e.isNotEmpty).join(' - '),
         date: date,
-        cashier: Prefs.cashier,
+        cashier: widget.editing == null ? Prefs.cashier : '${widget.editing!['cashier'] ?? ''}',
+        replaces: widget.editing?['_id'] as int?,
         payMeth: res.method,
         installments: res.installments,
       );
       if (!mounted) return;
+      if (widget.editing != null) {
+        toast(context, 'تم تعديل الفاتورة');
+        setState(() => lines.clear());
+        leaveArmed = true;
+        Navigator.pop(context, true);
+        return;
+      }
       if (!widget.isReturn && res.partyId != null) {
         await (sale ? notifyClientInvoice : notifySupplierInvoice)(res.partyId!, id);
         if (!mounted) return;
@@ -256,7 +298,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           ),
         ]),
         actions: [
-          if (sale && !widget.isReturn && Prefs.b('quickSale', true))
+          if (sale && !widget.isReturn && widget.editing == null && Prefs.b('quickSale', true))
             IconButton(tooltip: 'بيع نقدي سريع', icon: const Icon(Icons.bolt), onPressed: quickSale),
           IconButton(
             tooltip: sale ? 'إنشاء عرض سعر' : 'إنشاء أمر شراء',
@@ -461,7 +503,8 @@ class PaymentDialog extends StatefulWidget {
   final int number;
   final double total;
   final List<Map<String, Object?>> boxes;
-  const PaymentDialog({super.key, required this.kind, required this.isReturn, required this.number, required this.total, required this.boxes});
+  final Map<String, Object?>? old;
+  const PaymentDialog({super.key, required this.kind, required this.isReturn, required this.number, required this.total, required this.boxes, this.old});
   @override
   State<PaymentDialog> createState() => _PaymentDialogState();
 }
@@ -486,13 +529,26 @@ class _PaymentDialogState extends State<PaymentDialog> {
     super.initState();
     boxId = widget.boxes.isEmpty ? null : widget.boxes.first['_id'] as int;
     paid.text = money(widget.total).replaceAll(',', '');
+    final old = widget.old;
+    if (old != null) {
+      if (widget.boxes.any((b) => b['_id'] == old['boxId'])) boxId = old['boxId'] as int;
+      method = (old['payMeth'] as int?) ?? 0;
+      if (old['type'] != 1) {
+        mode = 1;
+        paid.text = '${old['prepayment']}';
+      }
+    }
     loadParties();
   }
 
   Future<void> loadParties() async {
     final d = await Db.get();
     final r = await d.query(widget.kind.partyTable, where: 'isArchived IS NULL OR isArchived = 0', orderBy: 'name COLLATE NOCASE');
-    if (mounted) setState(() => parties = r);
+    if (!mounted) return;
+    setState(() {
+      parties = r;
+      party ??= r.where((p) => p['_id'] == widget.old?['client_id']).firstOrNull;
+    });
   }
 
   double get paidV => mode == 2 ? num0(first.text) : num0(paid.text);
