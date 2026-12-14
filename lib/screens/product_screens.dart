@@ -31,6 +31,7 @@ class _AvailableProductsState extends State<AvailableProducts> {
   static const columns = ['م (التسلسل)', 'اسم الصنف', 'الكمية', 'سعر الشراء', 'سعر البيع', 'إجمالي الشراء', 'إجمالي البيع', 'العملة'];
 
   List<Map<String, Object?>> rows = [];
+  List<String> storeNames = [];
   String q = '';
   int sort = 0;
   String? category, store, company, currency;
@@ -52,7 +53,13 @@ class _AvailableProductsState extends State<AvailableProducts> {
         '${company == null ? '' : ' AND p.company = ?'}${currency == null ? '' : ' AND p.currency = ?'}',
         [like, like, if (category != null) category, if (store != null) store, if (company != null) company, if (currency != null) currency]);
     final list = [...r]..sort(compare);
-    if (mounted) setState(() => rows = list);
+    final stores = await d.query('product_storage', orderBy: '_id');
+    if (mounted) {
+      setState(() {
+        rows = list;
+        storeNames = [for (final x in stores) '${x['name']}'];
+      });
+    }
   }
 
   int compare(Map<String, Object?> a, Map<String, Object?> b) {
@@ -201,14 +208,10 @@ class _AvailableProductsState extends State<AvailableProducts> {
               store = v.isEmpty ? null : v;
               load();
             },
-            itemBuilder: (_) async {
-              final d = await Db.get();
-              final r = await d.query('product_storage', orderBy: '_id');
-              return [
-                const PopupMenuItem(value: '', child: Text('جميع المخازن', style: TextStyle(color: Colors.white))),
-                for (final x in r) PopupMenuItem(value: '${x['name']}', child: Text('${x['name']}', style: const TextStyle(color: Colors.white))),
-              ];
-            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: '', child: Text('جميع المخازن', style: TextStyle(color: Colors.white))),
+              for (final n in storeNames) PopupMenuItem(value: n, child: Text(n, style: const TextStyle(color: Colors.white))),
+            ],
           ),
       ],
       body: Column(children: [
