@@ -9,9 +9,12 @@ import '../prefs.dart';
 import '../pdf_service.dart';
 import '../scanner.dart';
 import '../services.dart';
+import '../xlsx.dart';
+import 'package:share_plus/share_plus.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'import_screen.dart';
+import 'warehouse_screen.dart';
 
 class AvailableProducts extends StatefulWidget {
   const AvailableProducts({super.key});
@@ -20,10 +23,18 @@ class AvailableProducts extends StatefulWidget {
 }
 
 class _AvailableProductsState extends State<AvailableProducts> {
+  static const sorts = [
+    'الاسم (أ - ي)', 'الاسم (ي - أ)', 'أقل كمية', 'أعلى كمية', 'أقل سعر', 'أعلى سعر',
+    'تاريخ الإنشاء (الأقدم)', 'تاريخ الإنشاء (الأحدث)', 'آخر تعامل (الأقدم)', 'آخر تعامل (الأحدث)',
+    'تاريخ الانتهاء (الأقرب)', 'تاريخ الانتهاء (الأبعد)',
+  ];
+  static const columns = ['م', 'الصنف', 'الباركود', 'التصنيف', 'المخزن', 'الكمية', 'سعر الشراء', 'سعر البيع'];
+
   List<Map<String, Object?>> rows = [];
   String q = '';
-  String? category;
-  String? store;
+  int sort = 0;
+  String? category, store, company;
+  final selected = {...columns};
   final searchCtl = TextEditingController();
   bool get showExpiry => Prefs.b('showExpiry', true);
 
@@ -36,11 +47,28 @@ class _AvailableProductsState extends State<AvailableProducts> {
   Future<void> load() async {
     final d = await Db.get();
     final like = '%$q%';
-    final r = await d.query('products',
-        where: '(name LIKE ? OR barcode LIKE ?)${category == null ? '' : ' AND category = ?'}${store == null ? '' : ' AND storageN = ?'}',
-        whereArgs: [like, like, if (category != null) category, if (store != null) store],
-        orderBy: 'name COLLATE NOCASE');
-    if (mounted) setState(() => rows = r);
+    final r = await d.rawQuery(
+        'SELECT p.*, (SELECT MAX(time) FROM product_traffic t WHERE t.prodId = p._id) AS lastDeal FROM products p '
+        'WHERE (p.name LIKE ? OR p.barcode LIKE ?)${category == null ? '' : ' AND p.category = ?'}${store == null ? '' : ' AND p.storageN = ?'}${company == null ? '' : ' AND p.company = ?'}',
+        [like, like, if (category != null) category, if (store != null) store, if (company != null) company]);
+    final list = [...r]..sort(compare);
+    if (mounted) setState(() => rows = list);
+  }
+
+  int compare(Map<String, Object?> a, Map<String, Object?> b) {
+    int by(String k) {
+      final x = a[k], y = b[k];
+      if (x is num && y is num) return x.compareTo(y);
+      return '${x ?? ''}'.toLowerCase().compareTo('${y ?? ''}'.toLowerCase());
+    }
+
+    final key = const ['name', 'quantity', 'price', 'time', 'lastDeal', 'expairy'][sort ~/ 2];
+    // products without an expiry date go last in both directions
+    if (key == 'expairy') {
+      final x = '${a[key] ?? ''}'.isEmpty, y = '${b[key] ?? ''}'.isEmpty;
+      if (x != y) return x ? 1 : -1;
+    }
+    return sort.isOdd ? -by(key) : by(key);
   }
 
   int? daysLeft(String? exp) {
@@ -48,91 +76,127 @@ class _AvailableProductsState extends State<AvailableProducts> {
     return d?.difference(DateTime.now()).inDays;
   }
 
-  Future<void> filter() async {
-    final d = await Db.get();
-    final cats = [for (final r in await d.query('product_category', orderBy: 'name')) '${r['name']}'];
-    String? sel = category;
-    if (!mounted) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('فرز حسب التصنيف', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 16)),
-          content: DropdownButtonFormField<String?>(
-            value: sel,
-            dropdownColor: Colors.white,
-            style: const TextStyle(color: Colors.black87),
-            decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-            items: [const DropdownMenuItem(value: null, child: Text('جميع التصنيفات')), for (final x in cats) DropdownMenuItem(value: x, child: Text(x))],
-            onChanged: (v) => set(() => sel = v),
-          ),
-          actionsAlignment: MainAxisAlignment.spaceEvenly,
-          actions: [GradBtn('رجوع', red: true, onTap: () => Navigator.pop(c, false)), GradBtn('حسنا', onTap: () => Navigator.pop(c, true))],
-        ),
-      ),
-    );
-    if (ok == true) {
-      category = sel;
-      load();
-    }
+  String cell(String column, int i) {
+    final p = rows[i];
+    return switch (column) {
+      'م' => '${i + 1}',
+      'الصنف' => '${p['name']}',
+      'الباركود' => '${p['barcode'] ?? ''}',
+      'التصنيف' => '${p['category'] ?? ''}',
+      'المخزن' => '${p['storageN'] ?? ''}',
+      'الكمية' => money(p['quantity'] as num),
+      'سعر الشراء' => money(p['buyprice'] as num),
+      _ => money(p['price'] as num),
+    };
   }
 
-  Future<void> reportDialog() async {
-    final d = await Db.get();
-    final stores = [for (final r in await d.query('product_storage', orderBy: '_id')) '${r['name']}'];
-    final cats = [for (final r in await d.query('product_category', orderBy: 'name')) '${r['name']}'];
-    String? st = store, ct = category;
-    if (!mounted) return;
-    Future<void> run(bool preview, bool image) async {
-      final r = await d.query('products',
-          where: '1=1${ct == null ? '' : ' AND category = ?'}${st == null ? '' : ' AND storageN = ?'}',
-          whereArgs: [if (ct != null) ct, if (st != null) st],
-          orderBy: 'name COLLATE NOCASE');
-      final showExp = Prefs.b('showExpiry', true);
-      await PdfService.report(
-        'الأصناف المتوفرة في المخزن${st == null ? '' : ' - $st'}${ct == null ? '' : ' - $ct'}',
-        ['الكمية', 'السعر', 'الصنف', if (showExp) 'الأيام المتبقية'],
-        [for (final p in r) [money(p['quantity'] as num), money(p['price'] as num), '${p['name']}', if (showExp) '${daysLeft(p['expairy'] as String?) ?? '—'}']],
-        preview: preview,
-        image: image,
+  String get reportTitle => 'الأصناف المتوفرة في ${store == null ? 'جميع المخازن' : store!}${category == null ? '' : ' - $category'}${company == null ? '' : ' - $company'}';
+
+  Future<void> pdf({required bool preview, bool image = false}) async {
+    // the PDF table is laid out left to right
+    final cols = [for (final c in columns) if (selected.contains(c)) c].reversed.toList();
+    if (cols.isEmpty) return toast(context, 'حدد أعمدة التقرير');
+    await PdfService.report(reportTitle, cols, [for (var i = 0; i < rows.length; i++) [for (final c in cols) cell(c, i)]], preview: preview, image: image);
+  }
+
+  Future<void> excel() async {
+    final cols = [for (final c in columns) if (selected.contains(c)) c];
+    if (cols.isEmpty) return toast(context, 'حدد أعمدة التقرير');
+    final bytes = xlsxBytes([cols, for (var i = 0; i < rows.length; i++) [for (final c in cols) cell(c, i).replaceAll(',', '')]]);
+    await SharePlus.instance.share(ShareParams(
+        files: [XFile.fromData(bytes, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')], fileNameOverrides: ['products.xlsx']));
+  }
+
+  Future<void> chooseColumns(BuildContext context) => showDialog<void>(
+        context: context,
+        builder: (c) => StatefulBuilder(
+          builder: (c, set) => AlertDialog(
+            backgroundColor: Colors.white,
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final x in columns)
+                  CheckboxListTile(
+                    dense: true,
+                    title: Text(x, style: const TextStyle(color: Colors.black87)),
+                    value: selected.contains(x),
+                    onChanged: (v) => set(() => v! ? selected.add(x) : selected.remove(x)),
+                  ),
+              ]),
+            ),
+            actions: [GradBtn('حسنا', onTap: () => Navigator.pop(c))],
+          ),
+        ),
       );
-    }
-    Widget chip(String t, String? v, List<String> items, String all, void Function(String?) on) => PopupMenuButton<String?>(
-          onSelected: on,
-          itemBuilder: (_) => [PopupMenuItem(value: null, child: Text(all)), for (final x in items) PopupMenuItem(value: x, child: Text(x))],
-          child: Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(border: Border.all(color: C.blue), borderRadius: BorderRadius.circular(8)),
-            child: Text(v ?? t, style: const TextStyle(color: Colors.black87, fontSize: 13)),
+
+  Future<void> options() async {
+    final d = await Db.get();
+    Future<List<String>> names(String t) async => [for (final r in await d.query(t, orderBy: '_id')) '${r['name']}'];
+    final cats = await names('product_category'), stores = await names('product_storage'), companies = await names('product_company');
+    if (!mounted) return;
+
+    Widget pick<T>(T value, List<(T, String)> items, void Function(T) on) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: DropdownButtonFormField<T>(
+            value: value,
+            isExpanded: true,
+            dropdownColor: Colors.white,
+            style: const TextStyle(color: Colors.black87, fontSize: 13),
+            decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+            items: [for (final i in items) DropdownMenuItem<T>(value: i.$1, child: Text(i.$2))],
+            onChanged: (v) => on(v as T),
           ),
         );
+
     await showDialog<void>(
       context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+      builder: (c) => StatefulBuilder(builder: (c, set) {
+        Future<void> apply(VoidCallback change) async {
+          change();
+          set(() {});
+          await load();
+        }
+
+        return AlertDialog(
           backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('طباعة تقرير للأصناف', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 15)),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            GradBtn('الأصناف المتوفرة في المخزن', width: double.infinity, onTap: () => run(true, false)),
-            const SizedBox(height: 8),
-            GradBtn('مشاركة تقرير الأصناف', width: double.infinity, onTap: () => run(false, false)),
-            const SizedBox(height: 8),
-            GradBtn('حفظ ومشاركة كصورة', width: double.infinity, onTap: () => run(false, true)),
-            chip('اختر مخزن', st, stores, 'جميع المخازن', (v) => set(() => st = v)),
-            chip('جميع التصنيفات', ct, cats, 'جميع التصنيفات', (v) => set(() => ct = v)),
-          ]),
-        ),
-      ),
+          title: const Text('فرز الأصناف حسب', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 15)),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              pick<int>(sort, [for (var i = 0; i < sorts.length; i++) (i, sorts[i])], (v) => apply(() => sort = v)),
+              pick<String?>(category, [(null, 'جميع التصنيفات'), for (final x in cats) (x, x)], (v) => apply(() => category = v)),
+              pick<String?>(store, [(null, 'جميع المخازن'), for (final x in stores) (x, x)], (v) => apply(() => store = v)),
+              if (Prefs.b('prodCompany', true)) pick<String?>(company, [(null, 'جميع الشركات'), for (final x in companies) (x, x)], (v) => apply(() => company = v)),
+              TextButton(
+                onPressed: () async {
+                  await chooseColumns(c);
+                  set(() {});
+                },
+                child: Text('أعمدة التقرير المحدد: ${selected.length} من ${columns.length}'),
+              ),
+              const Text('PDF', style: TextStyle(color: Colors.black54)),
+              GradBtn('فتح', width: double.infinity, onTap: () => pdf(preview: true)),
+              const SizedBox(height: 6),
+              GradBtn('مشاركة', width: double.infinity, onTap: () => pdf(preview: false)),
+              const SizedBox(height: 6),
+              GradBtn('مشاركة كصورة', width: double.infinity, onTap: () => pdf(preview: false, image: true)),
+              const SizedBox(height: 8),
+              const Text('إكسل', style: TextStyle(color: Colors.black54)),
+              GradBtn('فتح أو مشاركة', width: double.infinity, onTap: excel),
+            ]),
+          ),
+          actions: [GradBtn('رجوع', red: true, onTap: () => Navigator.pop(c))],
+        );
+      }),
     );
   }
+
+  Widget picture(String? path) => path != null && path.isNotEmpty && File(path).existsSync()
+      ? Image.file(File(path), width: 34, height: 34, fit: BoxFit.cover, cacheWidth: 100)
+      : const Icon(Icons.image_outlined, color: Colors.black26);
 
   @override
   Widget build(BuildContext context) => AppPage(
-        title: 'الأصناف المتوفرة في المخزن',
+        title: store == null ? 'الأصناف المتوفرة في جميع المخازن' : 'الأصناف المتوفرة في $store',
         actions: [
           IconButton(
               icon: const Icon(Icons.upload_file),
@@ -141,32 +205,35 @@ class _AvailableProductsState extends State<AvailableProducts> {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportProductsScreen()));
                 load();
               }),
-          IconButton(icon: const Icon(Icons.picture_as_pdf_outlined), tooltip: 'طباعة تقرير للأصناف', onPressed: reportDialog),
+          IconButton(icon: const Icon(Icons.picture_as_pdf_outlined), tooltip: 'طباعة تقرير للأصناف', onPressed: options),
         ],
         body: Column(children: [
           Text('الأصناف المعرّفة : ${rows.length}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
           Padding(
             padding: const EdgeInsets.all(8),
             child: Row(children: [
-              IconButton(icon: const Icon(Icons.category), tooltip: 'فرز حسب التصنيف', onPressed: filter),
-              Expanded(child: WField(
-              c: searchCtl,
-              hint: Prefs.b('prodBarcode', true) ? 'اسم الصنف او رقم الباركود' : 'اسم الصنف',
-              fill: Colors.white,
-              prefix: const Icon(Icons.search, color: Colors.black38, size: 18),
-              suffix: !Prefs.b('prodBarcode', true) ? null : ScanButton(color: Colors.black87, onCode: (code) {
-                searchCtl.text = code;
-                q = code;
-                load();
-              }),
-              onChanged: (v) {
-                q = v;
-                load();
-              },
+              IconButton(icon: const Icon(Icons.sort), tooltip: 'فرز الأصناف', onPressed: options),
+              Expanded(
+                  child: WField(
+                c: searchCtl,
+                hint: Prefs.b('prodBarcode', true) ? 'اسم الصنف او رقم الباركود' : 'اسم الصنف',
+                fill: Colors.white,
+                prefix: const Icon(Icons.search, color: Colors.black38, size: 18),
+                suffix: !Prefs.b('prodBarcode', true)
+                    ? null
+                    : ScanButton(color: Colors.black87, onCode: (code) {
+                        searchCtl.text = code;
+                        q = code;
+                        load();
+                      }),
+                onChanged: (v) {
+                  q = v;
+                  load();
+                },
               )),
             ]),
           ),
-          THead(['الكمية', 'السعر', 'الصنف', if (showExpiry) 'الأيام المتبقية قبل الانتهاء']),
+          THead(['الصورة', 'الصنف', 'السعر', 'الكمية', if (showExpiry) 'الأيام المتبقية قبل الانتهاء']),
           Expanded(
             child: ListView.builder(
               itemCount: rows.length,
@@ -174,9 +241,10 @@ class _AvailableProductsState extends State<AvailableProducts> {
                 final r = rows[i];
                 final dl = daysLeft(r['expairy'] as String?);
                 return TRow([
-                  Text(money(r['quantity'] as num)),
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), color: C.field, child: Text(money(r['price'] as num))),
+                  picture(r['image'] as String?),
                   Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), color: C.field, child: Text(money(r['price'] as num))),
+                  Text(money(r['quantity'] as num)),
                   if (showExpiry) Text(dl == null ? '—' : '$dl', style: TextStyle(color: dl == null ? null : dl <= 0 ? Colors.red : dl <= 30 ? Colors.orange : null)),
                 ], index: i, onTap: () async {
                   if (!await guard(context, 'lockProducts') || !context.mounted) return;
@@ -199,8 +267,12 @@ class ProductForm extends StatefulWidget {
 
 class _ProductFormState extends State<ProductForm> {
   final c = <String, TextEditingController>{};
-  static const keys = ['barcode', 'name', 'notes', 'batchNum', 'buyprice', 'price', 'price_1', 'price_2', 'unit', 'unit2', 'unit3', 'quantity', 'unit2Qty', 'unit3Qty', 'expairy', 'taxValue'];
-  bool taxed = false, useUnits = false, serial = false;
+  static const keys = ['barcode', 'name', 'notes', 'batchNum', 'buyprice', 'price', 'price_1', 'price_2', 'unit', 'unit2', 'unit3', 'quantity', 'unit2Qty', 'unit3Qty', 'expairy', 'taxValue', 'minQty', 'consumerPrice'];
+  bool taxed = false, useUnits = false, serial = false, service = false, consumer = false;
+  /// An older product whose 2nd and 3rd units are larger than the first.
+  bool legacy = false;
+  int defUnit = 1;
+  String loadedQty = '';
   String? category, company, storage, currency;
   List<String> cats = [], companies = [], stores = [], units = [], currencies = [];
   String serials = '';
@@ -225,6 +297,11 @@ class _ProductFormState extends State<ProductForm> {
       c[k] = TextEditingController(text: p == null || v == null ? '' : (v is num ? money(v).replaceAll(',', '') : '$v'));
     }
     if (isNew) c['taxValue']!.text = '${Prefs.taxPercent}';
+    loadedQty = c['quantity']!.text;
+    service = (p?['isServProd'] ?? 0) == 1;
+    consumer = p?['consumerPrice'] != null;
+    defUnit = (p?['defUnit'] as num?)?.toInt() ?? 1;
+    legacy = p != null && p['unitDesc'] != 1 && '${p['unit2'] ?? ''}'.isNotEmpty;
     taxed = (p?['isTaxed'] ?? 0) == 1;
     serial = (p?['useSerial'] ?? 0) == 1;
     useUnits = sUnits && ((p?['unit2'] ?? '') as String).isNotEmpty;
@@ -293,10 +370,35 @@ class _ProductFormState extends State<ProductForm> {
     const none = 'فارغ';
     final used = {for (final k in const ['unit', 'unit2', 'unit3']) if (k != key) c[k]!.text};
     final value = c[key]!.text;
-    return dd('', value.isEmpty ? null : value, [if (key != 'unit') none, ...units.where((u) => !used.contains(u))], (v) => setState(() {
-          c[key]!.text = v == null || v == none ? '' : v;
-          if (c[key]!.text.isEmpty) c['${key}Qty']?.clear();
-        }), hint: none);
+    return dd('', value.isEmpty ? null : value, [if (key != 'unit') none, ...units.where((u) => !used.contains(u))], (v) {
+      setState(() {
+        c[key]!.text = v == null || v == none ? '' : v;
+        if (c[key]!.text.isEmpty) c['${key}Qty']?.clear();
+      });
+      if (legacy || c[key]!.text.isEmpty) return;
+      if (key == 'unit2') toast(context, 'ادخل عدد ال${c[key]!.text} في كل $unitName');
+      if (key == 'unit3' && c['unit2']!.text.isNotEmpty) toast(context, 'ادخل عدد ال${c[key]!.text} في كل ${c['unit2']!.text}');
+    }, hint: none);
+  }
+
+  /// The count under a unit slot; it cannot be typed before the unit is chosen.
+  Widget unitCount(String key) {
+    final empty = c[key]!.text.isEmpty;
+    final field = WField(c: c['${key}Qty']!, number: true, center: true, readOnly: empty, hint: legacy ? 'معامل' : 'العدد');
+    if (!empty) return field;
+    return GestureDetector(onTap: () => toast(context, 'قم باختيار وحدة الصنف أولاً'), child: AbsorbPointer(child: field));
+  }
+
+  void nextDefaultUnit() {
+    final slots = [for (var i = 0; i < 3; i++) if (c[const ['unit', 'unit2', 'unit3'][i]]!.text.isNotEmpty) i + 1];
+    if (slots.isEmpty) return toast(context, 'قم باختيار وحدة الصنف أولاً');
+    setState(() => defUnit = slots[(slots.indexOf(defUnit) + 1) % slots.length]);
+    toast(context, 'تم تغيير الوحدة الافتراضية إلى $defaultName');
+  }
+
+  String get defaultName {
+    final v = c[const ['unit', 'unit2', 'unit3'][(defUnit - 1).clamp(0, 2)]]!.text;
+    return v.isEmpty ? unitName : v;
   }
 
   Widget lbl(String t, TextEditingController ctl, {bool number = false, bool ro = false, String? hint}) =>
@@ -392,7 +494,16 @@ class _ProductFormState extends State<ProductForm> {
       if (dup.isNotEmpty) return toast(context, 'الباركود مسجل مسبقًا!');
     }
     final dupName = await d.query('products', where: 'name = ? AND _id != ?', whereArgs: [name, widget.product?['_id'] ?? -1]);
-    if (dupName.isNotEmpty) return toast(context, 'اسم الصنف مسجل مسبقًا!');
+    if (dupName.isNotEmpty) {
+      if (!mounted) return;
+      if (!await appDialog(context, 'اسم الصنف موجود مسبقًا هل تريد المتابعة؟', ok: 'إضافة', cancel: 'رجوع')) return;
+    }
+    if (useUnits && !legacy) {
+      final has2 = c['unit2']!.text.isNotEmpty, has3 = c['unit3']!.text.isNotEmpty;
+      if (!mounted) return;
+      if (has3 && !has2) return toast(context, 'اختر الوحدة الثانية قبل الثالثة');
+      if ((has2 && num0(c['unit2Qty']!.text) <= 0) || (has3 && num0(c['unit3Qty']!.text) <= 0)) return toast(context, 'أدخل عدد الوحدة');
+    }
     final price = num0(c['price']!.text);
     final data = <String, Object?>{
       'name': name,
@@ -418,8 +529,14 @@ class _ProductFormState extends State<ProductForm> {
       'taxValue': taxed ? num0(c['taxValue']!.text) : 0,
       'useSerial': serial ? 1 : 0,
       'image': image,
+      'unitDesc': legacy && useUnits ? 0 : 1,
+      'defUnit': useUnits ? defUnit : 1,
+      'isServProd': service ? 1 : 0,
+      'minQty': c['minQty']!.text.trim().isEmpty ? null : num0(c['minQty']!.text),
+      'consumerPrice': consumer ? num0(c['consumerPrice']!.text) : null,
     };
-    final q = num0(c['quantity']!.text);
+    // the field shows a rounded figure: an untouched one must not change the stock
+    final q = !isNew && c['quantity']!.text == loadedQty ? (widget.product!['quantity'] as num?)?.toDouble() ?? 0 : num0(c['quantity']!.text);
     int id;
     if (isNew) {
       data['quantity'] = q;
@@ -505,6 +622,8 @@ class _ProductFormState extends State<ProductForm> {
                       : const Icon(Icons.add_photo_alternate, size: 64, color: C.blue),
                 ),
               ),
+              check('تفعيل سعر المستهلك للصنف', consumer, (v) => setState(() => consumer = v!)),
+              if (consumer) lbl('سعر المستهلك', c['consumerPrice']!, number: true),
               if (sBarcode)
                 Row(children: [
                   ScanButton(color: Colors.black87, size: 32, onCode: (v) => setState(() => c['barcode']!.text = v)),
@@ -515,6 +634,7 @@ class _ProductFormState extends State<ProductForm> {
                 if (taxed) WField(c: c['taxValue']!, number: true, center: true, hint: 'نسبة الضريبة %'),
               ],
               lbl('اسم الصنف بالكامل', c['name']!),
+              check('تعيين كصنف خدمي', service, (v) => setState(() => service = v!)),
               lbl('ملاحظات إضافية على الصنف', c['notes']!),
               if (sBatch) lbl('رقم التشغيلة الخاص بالصنف', c['batchNum']!),
               dd('عملة الصنف', currency, currencies, (v) => setState(() => currency = v)),
@@ -526,19 +646,16 @@ class _ProductFormState extends State<ProductForm> {
               lbl('سعر البيع - تجزئة $u', c['price']!, number: true),
               lbl('سعر البيع - جملة $u', c['price_1']!, number: true),
               lbl('سعر البيع - حد أدنى للسعر $u', c['price_2']!, number: true),
-              if (sUnits) check('إدخال وحدة الصنف', useUnits, (v) => setState(() => useUnits = v!)),
+              if (sUnits)
+                check('تفعيل وحدة الصنف', useUnits, (v) {
+                  setState(() => useUnits = v!);
+                  if (v! && !legacy) toast(context, 'ادخل وحدات الصنف ${c['name']!.text.trim()} من الأكبر للأصغر، مثلاً: طن، كيلو، جرام');
+                }),
               if (useUnits) ...[
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('الوحدة الافتراضية: $unitName', style: const TextStyle(color: Colors.black54, fontSize: 12)),
-                  InkWell(
-                    onTap: () => quickAdd('product_units', 'إضافة وحدة جديدة', 'اسم الوحدة', (v) {
-                      // goes into the first empty slot of the three units
-                      final slot = ['unit', 'unit2', 'unit3'].where((k) => c[k]!.text.isEmpty).firstOrNull;
-                      if (slot != null) c[slot]!.text = v;
-                    }),
-                    child: const Text('إضافة وحدة جديدة', style: TextStyle(color: C.blue, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ),
-                ]),
+                GradBtn('إضافة وحدة صنف', width: double.infinity, onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const NameListScreen(table: 'product_units', title: 'إضافة وحدة صنف جديدة', label: 'اسم وحدة الصنف', saveLabel: 'حفظ الوحدة')));
+                  loadLists();
+                }),
                 Row(children: [
                   Expanded(child: unitPicker('unit')),
                   const SizedBox(width: 6),
@@ -550,12 +667,15 @@ class _ProductFormState extends State<ProductForm> {
                 Row(children: [
                   const Expanded(child: WField(readOnly: true, hint: '1', center: true)),
                   const SizedBox(width: 6),
-                  Expanded(child: WField(c: c['unit2Qty']!, number: true, center: true, hint: 'معامل وحدة 2')),
+                  Expanded(child: unitCount('unit2')),
                   const SizedBox(width: 6),
-                  Expanded(child: WField(c: c['unit3Qty']!, number: true, center: true, hint: 'معامل وحدة 3')),
+                  Expanded(child: unitCount('unit3')),
                 ]),
+                const SizedBox(height: 8),
+                GradBtn('الوحدة الافتراضية: $defaultName', width: double.infinity, onTap: nextDefaultUnit),
               ],
               lbl('الكمية المتوفرة في المخزن (بال$unitName)', c['quantity']!, number: true),
+              if (!service) lbl('الحد الأدنى للكمية (اختياري)', c['minQty']!, number: true),
               if (sCompany) dd('اسم الشركة', company, companies, (v) => setState(() => company = v), hint: 'اختر اسم الشركة', link: 'شركة جديدة', onLink: () => quickAdd('product_company', 'شركة جديدة', 'اسم الشركة', (v) => company = v)),
               if (sExpiry) ...[
                 label('تاريخ الانتهاء (سنة - شهر - يوم)'),
@@ -574,73 +694,4 @@ class _ProductFormState extends State<ProductForm> {
       ]),
     );
   }
-}
-
-class MinStockScreen extends StatefulWidget {
-  const MinStockScreen({super.key});
-  @override
-  State<MinStockScreen> createState() => _MinStockScreenState();
-}
-
-class _MinStockScreenState extends State<MinStockScreen> {
-  List<Map<String, Object?>> rows = [];
-  double? threshold;
-  int unitNo = 1;
-
-  Future<void> load() async {
-    final d = await Db.get();
-    final r = await d.query('products',
-        where: threshold == null ? 'isServProd IS NOT 1 AND quantity <= COALESCE(minQty,0)' : 'isServProd IS NOT 1 AND quantity / CASE ? WHEN 2 THEN COALESCE(NULLIF(unit2Qty,0),1) WHEN 3 THEN COALESCE(NULLIF(unit3Qty,0),1) ELSE 1 END <= ?',
-        whereArgs: threshold == null ? null : [unitNo, threshold],
-        orderBy: 'quantity');
-    if (mounted) setState(() => rows = r);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    load();
-  }
-
-  Future<void> pickUnit() async {
-    final u = await showDialog<int>(
-      context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('فرز كمية الأصناف حسب :', style: TextStyle(color: Colors.black87, fontSize: 13)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final e in const [(1, 'وحدة الصنف الأولى'), (2, 'وحدة الصنف الثانية'), (3, 'وحدة الصنف الثالثة')])
-            Padding(padding: const EdgeInsets.only(bottom: 8), child: GradBtn('${e.$2}${e.$1 == unitNo ? '  ✓' : ''}', width: double.infinity, onTap: () => Navigator.pop(c, e.$1))),
-        ]),
-      ),
-    );
-    if (u == null || !mounted) return;
-    unitNo = u;
-    load();
-  }
-
-  @override
-  Widget build(BuildContext context) => AppPage(
-        title: 'أصناف تنفذ قريبًا من المخزن',
-        actions: [IconButton(icon: const Icon(Icons.filter_list), onPressed: pickUnit)],
-        body: Column(children: [
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: GradBtn(threshold == null ? 'إضغط لتحديد الكمية' : 'الكمية أقل من أو تساوي ${money(threshold)}', onTap: () async {
-              final q = TextEditingController();
-              if (!await appDialog(context, 'الكمية', content: WField(c: q, hint: 'أدخل الكمية', number: true))) return;
-              threshold = num0(q.text);
-              load();
-            }),
-          ),
-          const THead(['الكمية', 'اسم الصنف']),
-          Expanded(
-            child: ListView.builder(
-              itemCount: rows.length,
-              itemBuilder: (_, i) => TRow([Text(money(rows[i]['quantity'] as num), style: const TextStyle(color: Colors.red)), Text('${rows[i]['name']}')], index: i),
-            ),
-          ),
-        ]),
-      );
 }

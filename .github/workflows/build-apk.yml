@@ -4,6 +4,11 @@ on:
     branches: [main, purchases-screen, parties-screen, employees-screen]
   workflow_dispatch:
 
+# a newer push replaces a build that is still running on the same branch
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apk:
     runs-on: ubuntu-latest

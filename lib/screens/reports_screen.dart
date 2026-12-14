@@ -5,7 +5,7 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
-import 'product_screens.dart';
+import 'stock_alerts.dart';
 import 'store_moves.dart';
 import 'service_screens.dart';
 import '../prefs.dart';
@@ -24,7 +24,7 @@ class ReportsScreen extends StatelessWidget {
       ('مبيعات الأصناف', const RankReport(client: true, items: true)),
       ('تقرير بأرباح العميل', const PartyStatReport(client: true)),
       ('تقرير بمشتريات المورد', const PartyStatReport(client: false)),
-      ('أصناف تنفذ قريبًا من المخزن', const MinStockScreen()),
+      ('أصناف تنفذ قريبًا من المخزن', const StockAlertsScreen(tab: 1)),
       ('الأقساط المتأخرة', const LateInstallments()),
       ('الإقرار الضريبي', const TaxReturn()),
       if (Prefs.b('sec_maintenance')) ('الصيانة', const ServiceScreen(kind: 'maintenance', title: 'الصيانة')),

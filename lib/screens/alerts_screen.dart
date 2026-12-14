@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../alerts.dart';
 import '../ui.dart';
 import '../widgets.dart';
-import 'product_screens.dart';
+import 'stock_alerts.dart';
 import 'reports_screen.dart';
 
 class AlertsScreen extends StatefulWidget {
@@ -34,7 +34,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
   };
 
   Future<void> open(AlertKind k) async {
-    final target = switch (k) { AlertKind.stock => const MinStockScreen(), AlertKind.installment => const LateInstallments(), _ => null };
+    final target = switch (k) { AlertKind.stock => const StockAlertsScreen(tab: 1), AlertKind.installment => const LateInstallments(), _ => null };
     if (target == null) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => target));
     load();

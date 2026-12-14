@@ -343,6 +343,7 @@ class _PartyStatementState extends State<PartyStatement> {
             'كشف حساب ${client ? 'العميل' : 'المورد'}: ${party['name']} ($currency)\n${client ? 'المتبقي عليه' : 'المتبقي له'}: ${money(balanceIn(party, currency, Prefs.currency))}',
             const ['العملية', 'المبلغ', 'الإجمالي بعد العملية', 'التاريخ', 'البيان'],
             [for (final e in rows) [change(e) >= 0 ? 'إضافة' : 'خصم', money(change(e).abs()), money(after(e)), _day(e['time']), describe(e)]],
+            note: Prefs.s('statementNote'),
             preview: preview,
             image: image,
           );

@@ -5,6 +5,7 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'product_screens.dart';
+import 'stock_alerts.dart';
 import 'store_moves.dart';
 
 class WarehouseScreen extends StatelessWidget {
@@ -16,7 +17,7 @@ class WarehouseScreen extends StatelessWidget {
     final items = <(String, IconData, Widget)>[
       ('إضافة صنف جديد', Icons.add_circle_outline, const ProductForm()),
       ('الأصناف المتوفرة في المخزن', Icons.dialpad, const AvailableProducts()),
-      ('حد أدنى للأصناف', Icons.format_list_bulleted, const MinStockScreen()),
+      ('حد أدنى للأصناف', Icons.format_list_bulleted, const StockAlertsScreen(tab: 1)),
       ('التحويلات المخزنية', Icons.move_to_inbox, const StoreMovesScreen()),
       if (comp) ('تعديل أسعار أصناف الشركات', Icons.attach_money, const PriceUpdateScreen()),
       ('إضافة وتعديل المخازن', Icons.store, const NameListScreen(table: 'product_storage', title: 'إضافة مخزن جديد', label: 'اسم المخزن', saveLabel: 'حفظ المخزن', protectFirst: true)),
@@ -103,6 +104,7 @@ class _NameListScreenState extends State<NameListScreen> {
     await d.insert(widget.table, {'name': n, 'time': nowIso()});
     name.clear();
     load();
+    if (mounted && widget.table == 'product_units') toast(context, 'تم إضافة وحدة الصنف');
   }
 
   Future<void> rename(Map<String, Object?> r) async {

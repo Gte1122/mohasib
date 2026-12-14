@@ -20,8 +20,8 @@ class ImportProductsScreen extends StatefulWidget {
 class _ImportProductsScreenState extends State<ImportProductsScreen> {
   static const cols = [
     ('barcode', 'الباركود'), ('name', 'اسم الصنف'), ('buyprice', 'سعر الشراء'), ('price', 'سعر البيع'), ('quantity', 'الكمية'),
-    ('category', 'التصنيف'), ('unit', 'الوحدة الأولى'), ('unit2', 'الوحدة الثانية'), ('unit2Qty', 'معامل الوحدة الثانية'),
-    ('unit3', 'الوحدة الثالثة'), ('unit3Qty', 'معامل الوحدة الثالثة'), ('defUnit', 'رقم الوحدة الافتراضية'),
+    ('category', 'التصنيف'), ('unit', 'الوحدة الأولى'), ('unit2', 'الوحدة الثانية'), ('unit2Qty', 'عدد الثانية في الأولى'),
+    ('unit3', 'الوحدة الثالثة'), ('unit3Qty', 'عدد الثالثة في الثانية'), ('defUnit', 'رقم الوحدة الافتراضية'),
     ('currency', 'عملة الصنف'), ('storageN', 'المخزن'), ('expairy', 'تاريخ انتهاء الصنف'),
   ];
   final sel = <String>{'name', 'buyprice', 'price'};
@@ -144,6 +144,13 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
                 if ((m[k] ?? '').isNotEmpty) k: num0(m[k]!),
               if ((m['expairy'] ?? '').isNotEmpty) 'expairy': date(m['expairy']!),
             };
+            // a product still on the old unit order keeps its units
+            if (old['unitDesc'] != 1 && '${old['unit2'] ?? ''}'.isNotEmpty) {
+              data.removeWhere((k, _) => k.startsWith('unit'));
+            } else if (data.containsKey('unit2')) {
+              data['unitDesc'] = 1;
+            }
+            if ((m['defUnit'] ?? '').isNotEmpty) data['defUnit'] = num0(m['defUnit']!).toInt().clamp(1, 3);
             var delta = 0.0;
             if ((m['quantity'] ?? '').isNotEmpty) {
               final total = item.action == 'merge' ? oldQty + q : q.toDouble();
@@ -172,6 +179,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
             'quantity': q, 'category': (m['category'] ?? '').isEmpty ? null : m['category'], 'unit': (m['unit'] ?? '').isEmpty ? 'حبة' : m['unit'],
             'unit2': m['unit2'] == (m['unit'] ?? '') ? '' : m['unit2'] ?? '',
             'unit3': m['unit3'] == (m['unit'] ?? '') || m['unit3'] == (m['unit2'] ?? '') ? '' : m['unit3'] ?? '', 'unit2Qty': num0(m['unit2Qty'] ?? ''), 'unit3Qty': num0(m['unit3Qty'] ?? ''),
+            'unitDesc': 1, 'defUnit': num0(m['defUnit'] ?? '1').toInt().clamp(1, 3),
             'currency': (m['currency'] ?? '').isEmpty ? null : m['currency'], 'storageN': store, 'expairy': date(m['expairy'] ?? ''), 'time': nowIso(),
           });
           await t.insert('product_stock', {'prodId': id, 'storage': store, 'qty': q});
@@ -189,7 +197,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
   Widget preview([ScrollController? scroll]) {
     const samples = {
       'barcode': '10001', 'name': 'بنادول', 'buyprice': '150', 'price': '250', 'quantity': '20', 'category': 'أدوية',
-      'unit': 'حبة', 'unit2': 'شريط', 'unit2Qty': '10', 'unit3': 'كرتون', 'unit3Qty': '100', 'defUnit': '1',
+      'unit': 'كرتون', 'unit2': 'شريط', 'unit2Qty': '10', 'unit3': 'حبة', 'unit3Qty': '10', 'defUnit': '1',
       'currency': 'ريال يمني', 'storageN': 'الرئيسي', 'expairy': '2027-01-31',
     };
     final shown = [for (final c in cols) if (sel.contains(c.$1)) c];

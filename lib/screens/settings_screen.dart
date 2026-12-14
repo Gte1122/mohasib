@@ -46,10 +46,10 @@ class SettingsScreen extends StatelessWidget {
 }
 
 /// Explicit save button shown under settings screens that contain input fields.
-Widget saveBar(BuildContext context, Future<void> Function() save) => SafeArea(
+Widget saveBar(BuildContext context, Future<void> Function() save, {String label = 'حفظ الإعدادات'}) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-        child: GradBtn('حفظ الإعدادات', height: 42, width: double.infinity, onTap: () async {
+        child: GradBtn(label, height: 42, width: double.infinity, onTap: () async {
           FocusScope.of(context).unfocus();
           await save();
           if (context.mounted) toast(context, 'تم حفظ الإعدادات');
@@ -99,6 +99,20 @@ class _InvoiceSettingsState extends State<InvoiceSettings> {
   final address = TextEditingController(text: Prefs.s('address'));
   final addressEn = TextEditingController(text: Prefs.s('addressEn'));
   final note = TextEditingController(text: Prefs.s('footerNote'));
+  final statementNote = TextEditingController(text: Prefs.s('statementNote'));
+  final commercialNo = TextEditingController(text: Prefs.s('commercialNo'));
+  final driveName = TextEditingController(text: Prefs.s('driveName'));
+
+  Future<void> save() async {
+    Prefs.shopName = name.text.trim().isEmpty ? 'المحاسب المالي' : name.text.trim();
+    Prefs.shopPhone = phone.text.trim();
+    for (final (k, c) in [
+      ('shopNameEn', nameEn), ('shopPhoneEn', phoneEn), ('address', address), ('addressEn', addressEn),
+      ('footerNote', note), ('statementNote', statementNote), ('commercialNo', commercialNo), ('driveName', driveName),
+    ]) {
+      await Prefs.setS(k, c.text.trim());
+    }
+  }
 
   Future<void> pickLogo() async {
     final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 512, maxHeight: 512);
@@ -123,15 +137,13 @@ class _InvoiceSettingsState extends State<InvoiceSettings> {
     final hasLogo = logo.isNotEmpty && File(logo).existsSync();
     return AppPage(
       title: 'إعدادات الفواتير',
-      bottom: saveBar(context, () async {
-        Prefs.shopName = name.text.trim().isEmpty ? 'المحاسب المالي' : name.text.trim();
-        Prefs.shopPhone = phone.text.trim();
-        await Prefs.setS('shopNameEn', nameEn.text.trim());
-        await Prefs.setS('shopPhoneEn', phoneEn.text.trim());
-        await Prefs.setS('address', address.text.trim());
-        await Prefs.setS('addressEn', addressEn.text.trim());
-        await Prefs.setS('footerNote', note.text.trim());
-      }),
+      actions: [
+        IconButton(tooltip: 'حفظ', icon: const Icon(Icons.save), onPressed: () async {
+          await save();
+          if (context.mounted) toast(context, 'تم حفظ الإعدادات');
+        }),
+      ],
+      bottom: saveBar(context, save, label: 'حفظ البيانات'),
       body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
         card(Column(children: [
           const Text('شعار الشركة', style: TextStyle(color: Colors.black87, fontSize: 13)),
@@ -151,11 +163,14 @@ class _InvoiceSettingsState extends State<InvoiceSettings> {
         ])),
         card(WField(c: name, label: 'اسم الشركة الذي يظهر في الفواتير')),
         card(WField(c: nameEn, label: 'اسم الشركة بالانجليزية')),
-        card(WField(c: phone, label: 'رقم الهاتف بالعربية', hint: 'يمكن إضافة عدة أرقام بالضغط على سطر جديد', lines: 3)),
-        card(WField(c: phoneEn, label: 'رقم الهاتف بالانجليزية', lines: 3)),
+        card(WField(c: phone, label: 'رقم الهاتف بالعربية', lines: 3)),
+        card(WField(c: phoneEn, label: 'رقم الهاتف بالانجليزية', hint: 'يمكن إضافة عدة أرقام بالضغط على سطر جديد', lines: 3)),
         card(WField(c: address, label: 'عنوان الشركة', lines: 2)),
         card(WField(c: addressEn, label: 'العنوان بالانجليزية', lines: 2)),
         card(WField(c: note, label: 'ملاحظات تكتب آخر الفاتورة', lines: 3)),
+        card(WField(c: statementNote, label: 'ملاحظات تكتب آخر كشف الحساب للعملاء والموردين', lines: 3)),
+        card(WField(c: commercialNo, label: 'رقم السجل التجاري', hint: '0', number: true)),
+        card(WField(c: driveName, label: 'اسم الملف المخصص لقاعدة البيانات على درايف')),
       ]),
     );
   }

@@ -89,7 +89,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       if (Prefs.b('blockOutOfStock')) return toast(context, 'نفدت كمية الصنف ${p['name']}');
       if (!Prefs.b('noLowStockAlert')) toast(context, 'تنبيه: نفدت كمية الصنف ${p['name']}');
     }
-    final i = lines.indexWhere((l) => l.productId == p['_id'] && l.factor == 1 && !Prefs.b('repeatItems'));
+    final unit = defaultUnit(p);
+    final i = lines.indexWhere((l) => l.productId == p['_id'] && l.unit == unit.$1 && !Prefs.b('repeatItems'));
     setState(() {
       if (i >= 0 && !widget.isReturn) {
         lines[i].qty += 1;
@@ -97,9 +98,11 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         lines.add(Line(
           productId: p['_id'] as int,
           name: '${p['name']}',
-          price: price.toDouble(),
-          cost: (p['buyprice'] as num).toDouble(),
-          unit: '${p['unit'] ?? ''}',
+          // saved prices are per first unit
+          price: price.toDouble() * unit.$2,
+          cost: (p['buyprice'] as num).toDouble() * unit.$2,
+          unit: unit.$1,
+          factor: unit.$2,
           barcode: p['barcode'] as String?,
         ));
       }

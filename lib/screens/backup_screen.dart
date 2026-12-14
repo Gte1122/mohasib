@@ -2,7 +2,9 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import '../db.dart';
+import '../prefs.dart';
 import '../ui.dart';
 import '../widgets.dart';
 
@@ -24,7 +26,11 @@ class BackupScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: GradBtn('أخذ نسخة احتياطية ومشاركتها', height: 42, icon: Icons.backup, onTap: () async {
-                  await SharePlus.instance.share(ShareParams(files: [XFile(await Db.filePath())], subject: 'نسخة احتياطية - المحاسب المالي'));
+                  var path = await Db.filePath();
+                  // the file name chosen in "إعدادات الفواتير"
+                  final name = Prefs.s('driveName').replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
+                  if (name.isNotEmpty) path = (await File(path).copy('${(await getTemporaryDirectory()).path}/$name.db')).path;
+                  await SharePlus.instance.share(ShareParams(files: [XFile(path)], subject: 'نسخة احتياطية - المحاسب المالي'));
                 }),
               ),
               const SizedBox(height: 8),

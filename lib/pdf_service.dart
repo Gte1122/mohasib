@@ -39,7 +39,7 @@ class PdfService {
                   textAlign: pw.TextAlign.center,
                   style: pw.TextStyle(fontSize: i == 0 ? (roll ? 11 : 16) : null, fontWeight: i == 0 ? pw.FontWeight.bold : null)),
         ]);
-    final ar = side([Prefs.shopName, Prefs.shopPhone, Prefs.s('address'), if (Prefs.taxNumber.isNotEmpty) 'الرقم الضريبي: ${Prefs.taxNumber}'], pw.TextDirection.rtl);
+    final ar = side([Prefs.shopName, Prefs.shopPhone, Prefs.s('address'), if (Prefs.taxNumber.isNotEmpty) 'الرقم الضريبي: ${Prefs.taxNumber}', if (!const ['', '0'].contains(Prefs.s('commercialNo'))) 'السجل التجاري: ${Prefs.s('commercialNo')}'], pw.TextDirection.rtl);
     final enLines = [Prefs.s('shopNameEn'), Prefs.s('shopPhoneEn'), Prefs.s('addressEn')];
     final en = enLines.every((e) => e.isEmpty) ? null : side(enLines, pw.TextDirection.ltr);
     final image = logo == null ? null : pw.Image(logo, width: roll ? 50 : 70, height: roll ? 50 : 70, fit: pw.BoxFit.contain);
@@ -213,7 +213,7 @@ class PdfService {
   }
 
   /// Generic table report as PDF (used by the report screens).
-  static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false}) async {
+  static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false, String note = ''}) async {
     final font = await PdfGoogleFonts.cairoRegular();
     final bold = await PdfGoogleFonts.cairoBold();
     final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
@@ -238,6 +238,7 @@ class PdfService {
           border: _border,
           oddRowDecoration: Prefs.b('pdfZebra', true) ? pw.BoxDecoration(color: _tint) : null,
         ),
+        if (note.isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 8), child: pw.Center(child: pw.Text(note, textAlign: pw.TextAlign.center))),
       ],
     ));
     final bytes = await doc.save();

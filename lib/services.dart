@@ -50,16 +50,36 @@ class InvoiceTotals {
   }
 }
 
-/// The units a product can be traded in, with how many base units each one holds.
+/// The units a product can be traded in, with how much of the first unit each one is.
+/// With unitDesc = 1 units go from the largest down, each count being per the unit before it
+/// (factor below 1). Products saved before that have larger 2nd/3rd units (factor above 1).
 List<(String, double)> unitsOf(Map<String, Object?> p) {
   final out = [('${p['unit'] ?? ''}', 1.0)];
+  final desc = p['unitDesc'] == 1;
+  var f = 1.0;
   for (final k in const ['unit2', 'unit3']) {
     final name = '${p[k] ?? ''}';
-    final f = (p['${k}Qty'] as num?)?.toDouble() ?? 0;
-    if (name.isNotEmpty && f > 0) out.add((name, f));
+    final n = (p['${k}Qty'] as num?)?.toDouble() ?? 0;
+    if (name.isEmpty || n <= 0) {
+      if (desc) break; // the 3rd is counted inside the 2nd
+      continue;
+    }
+    f = desc ? f / n : n;
+    out.add((name, f));
   }
   return out;
 }
+
+/// The unit a product is added to an invoice with.
+(String, double) defaultUnit(Map<String, Object?> p) {
+  final units = unitsOf(p);
+  final slot = (p['defUnit'] as num?)?.toInt() ?? 1;
+  final name = slot == 2 ? p['unit2'] : slot == 3 ? p['unit3'] : null;
+  return units.firstWhere((u) => u.$1 == name, orElse: () => units.first);
+}
+
+/// Fractions of a unit can leave a tiny remainder instead of zero.
+double snap(double v) => v.abs() < 1e-6 ? 0 : v;
 
 String nowIso() => DateTime.now().toIso8601String();
 
@@ -201,7 +221,7 @@ class Svc {
           final r = await t.query('products', where: '_id = ?', whereArgs: [e.key]);
           if (r.isNotEmpty && (r.first['isServProd'] ?? 0) != 1) {
             final have = (r.first['quantity'] as num).toDouble();
-            if (have < e.value) throw 'الكمية بالمخزن لا تكفي: ${r.first['name']} (المتوفر ${_n(have)})';
+            if (have < e.value - 1e-6) throw 'الكمية بالمخزن لا تكفي: ${r.first['name']} (المتوفر ${_n(have)})';
           }
         }
       }
@@ -235,7 +255,7 @@ class Svc {
             final serv = (r.first['isServProd'] ?? 0) == 1;
             final q = (r.first['quantity'] as num).toDouble();
             final upd = <String, Object?>{};
-            if (!serv) upd['quantity'] = stockUp ? q + l.stockQty : q - l.stockQty;
+            if (!serv) upd['quantity'] = snap(stockUp ? q + l.stockQty : q - l.stockQty);
             if (!sale && !isReturn) {
               final old = (r.first['buyprice'] as num?)?.toDouble() ?? 0;
               // متوسط سعر الشراء (إعداد البيع والشراء) أو آخر سعر شراء
@@ -319,8 +339,8 @@ class Svc {
         if (p.isEmpty || (p.first['isServProd'] ?? 0) == 1) continue;
         final moved = ((l['quantity'] as num).toDouble() + ((l['bonus'] as num?) ?? 0)) * ((l['unitQty'] as num?) ?? 1);
         final have = (p.first['quantity'] as num).toDouble();
-        if (stockUp && have < moved) throw 'لا يمكن الحذف: كمية ${p.first['name']} بالمخزن لا تكفي';
-        await t.update('products', {'quantity': stockUp ? have - moved : have + moved}, where: '_id = ?', whereArgs: [id]);
+        if (stockUp && have < moved - 1e-6) throw 'لا يمكن الحذف: كمية ${p.first['name']} بالمخزن لا تكفي';
+        await t.update('products', {'quantity': snap(stockUp ? have - moved : have + moved)}, where: '_id = ?', whereArgs: [id]);
         await _stock(t, id, (p.first['storageN'] as String?) ?? 'المخزن الرئيسي', stockUp ? -moved : moved);
         await t.update('product_traffic', {'isArchived': 2}, where: 'prodId = ? AND invoiceNum = ? AND process = ?',
             whereArgs: [id, number, '${isReturn ? 'مردود ' : ''}${kind.title}']);
@@ -362,7 +382,7 @@ class Svc {
         if (kind == 'transfer') {
           final have = await t.query('product_stock', where: 'prodId = ? AND storage = ?', whereArgs: [id, from]);
           final q = have.isEmpty ? 0.0 : (have.first['qty'] as num).toDouble();
-          if (q < l.qty) throw 'الكمية في المخزن المحوّل منه لا تكفي: ${l.name}';
+          if (q < l.qty - 1e-6) throw 'الكمية في المخزن المحوّل منه لا تكفي: ${l.name}';
           await _stock(t, id, from!, -l.qty);
           await _stock(t, id, to!, l.qty);
         } else if (deduct) {
