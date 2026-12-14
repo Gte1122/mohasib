@@ -74,8 +74,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final inv = widget.editing!;
     final d = await Db.get();
     final rows = await d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [inv['_id']]);
-    final net = inv['isIncTax'] == 1 && taxPct > 0 ? 100 / (100 + taxPct) : 1.0;
-    final old = <Line>[];
+        final old = <Line>[];
     for (final r in rows) {
       final line = Line(
         productId: r['product_id'] as int?,
@@ -85,10 +84,14 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         unit: '${r['unitName'] ?? ''}',
         factor: ((r['unitQty'] as num?) ?? 1).toDouble(),
         barcode: r['prodBarcode'] as String?,
-      )..bonus = ((r['bonus'] as num?) ?? 0).toDouble();
+      )
+        ..bonus = ((r['bonus'] as num?) ?? 0).toDouble()
+        ..serials = '${r['serials'] ?? ''}'.split('\n').where((e) => e.isNotEmpty).toList();
+      final prod = await d.query('products', where: '_id = ?', whereArgs: [line.productId]);
+      if (prod.isNotEmpty) line.taxRate = InvoiceTotals.rateFor(prod.first, sale, taxPct);
       final moved = line.qty + line.bonus;
       // the cost the sale was saved with, recovered from its profit
-      if (sale && moved > 0) line.cost = (line.price * line.qty * net - ((r['profit'] as num?) ?? 0)) / moved;
+      if (sale && moved > 0) line.cost = (line.price * line.qty * InvoiceTotals.netOf(line, taxPct, inv['isIncTax'] == 1 && taxPct > 0) - ((r['profit'] as num?) ?? 0)) / moved;
       old.add(line);
     }
     if (!mounted) return;
@@ -141,7 +144,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           unit: unit.$1,
           factor: unit.$2,
           barcode: p['barcode'] as String?,
-        ));
+        )..taxRate = InvoiceTotals.rateFor(p, sale, taxPct));
       }
       search.clear();
     });
@@ -168,7 +171,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   Future<void> editLine(Line l) async {
     final p = products.where((p) => p['_id'] == l.productId).firstOrNull;
-    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked);
+    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked, isReturn: widget.isReturn);
     if (!mounted || remove == null) return;
     setState(() {
       if (remove) {
@@ -208,8 +211,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 
   Future<void> save(_PayResult res) async {
-    final net = taxIncluded ? 100 / (100 + taxPct) : 1.0;
-    final profit = lines.fold<double>(0, (a, l) => a + l.price * l.qty * net - l.cost * (l.qty + l.bonus)) - discountValue * net;
+    double netOf(Line l) => InvoiceTotals.netOf(l, taxPct, taxIncluded);
+    final sub = lines.fold<double>(0, (a, l) => a + l.total);
+    final discountNet = sub > 0 ? lines.fold<double>(0, (a, l) => a + l.total * netOf(l)) / sub : 1.0;
+    final profit = lines.fold<double>(0, (a, l) => a + l.price * l.qty * netOf(l) - l.cost * (l.qty + l.bonus)) - discountValue * discountNet;
     try {
       final id = await Svc.saveInvoice(
         kind: kind,

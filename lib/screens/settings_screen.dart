@@ -222,10 +222,10 @@ class _ProductSettingsState extends State<ProductSettings> {
         Text(sub, style: const TextStyle(color: Colors.white60, fontSize: 12)),
       ]);
 
-  Widget toggle(String key, String t, String sub, String help, {bool def = true}) => box(Row(children: [
+  Widget toggle(String key, String t, String sub, String help) => box(Row(children: [
         Expanded(child: title(t, sub, help)),
         Switch(
-          value: Prefs.b(key, def),
+          value: Prefs.b(key),
           activeTrackColor: C.blue2,
           onChanged: (v) async {
             await Prefs.setB(key, v);
@@ -235,20 +235,31 @@ class _ProductSettingsState extends State<ProductSettings> {
       ]));
 
   Future<void> allConsumer() async {
-    final pct = TextEditingController();
-    if (!await navyDialog(context, 'نسبة سعر المستهلك',
+    final pct = TextEditingController(text: Prefs.s('consumerPct'));
+    if (!await navyDialog(context, 'تعديل نسبة سعر المستهلك',
         ok: 'حفظ',
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('تُطبَّق النسبة على كافة الأصناف في المخزن، ويظهر سعر المستهلك المقترح عند تعديل الصنف في فاتورة المبيعات.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 13)),
-          const SizedBox(height: 12),
-          WField(c: pct, number: true, center: true, hint: 'نسبة سعر المستهلك (%)'),
-        ]))) {
+        cancel: 'إلغاء',
+        content: StatefulBuilder(
+            builder: (c, set) => SingleChildScrollView(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text(
+                        'يمكنك هنا تحديد نسبة سعر المستهلك التي يتم تطبيقها على كافة الأصناف المتوفرة في المخزن دفعة واحدة، بدلًا من تعديل نسبة كل صنف بشكل منفصل.\n\nأدخل النسبة التي تريدها ثم اضغط على الزر أدناه لتطبيقها على جميع الأصناف دفعة واحدة، ويمكنك لاحقًا تعديل نسبة أي صنف بشكل مستقل من شاشة تعديله.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white, fontSize: 13, height: 1.6)),
+                    const SizedBox(height: 12),
+                    WField(c: pct, number: true, center: true, hint: 'نسبة سعر المستهلك (%)', onChanged: (_) => set(() {})),
+                    const SizedBox(height: 8),
+                    GradBtn('تعديل كافة الأصناف للنسبة ${money(num0(pct.text))}%', width: double.infinity, onTap: () async {
+                      final d = await Db.get();
+                      await d.update('products', {'consumerPct': num0(pct.text) > 0 ? num0(pct.text) : null});
+                      if (c.mounted) toast(c, 'تم تعديل كافة الأصناف للنسبة ${money(num0(pct.text))}%');
+                    }),
+                  ]),
+                )))) {
       return;
     }
-    if (pct.text.trim().isEmpty) return;
-    final d = await Db.get();
-    await d.update('products', {'consumerPct': num0(pct.text)});
-    if (mounted) toast(context, 'تم تعديل كافة الأصناف للنسبة ${money(num0(pct.text))}%');
+    await Prefs.setS('consumerPct', pct.text.trim());
+    if (mounted) toast(context, 'تم حفظ نسبة سعر المستهلك بنجاح');
   }
 
   @override
@@ -256,8 +267,8 @@ class _ProductSettingsState extends State<ProductSettings> {
         title: 'إعدادات الأصناف',
         body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
           toggle('showExpiry', 'انتهاء الأصناف', 'للتنبيه عند قرب انتهاء تاريخ الأصناف', 'فعّله إذا كانت أصنافك لها تاريخ انتهاء، مثل المواد الغذائية والأدوية. يظهر حقل التاريخ في بيانات الصنف.'),
-          if (Prefs.b('showExpiry', true)) ...[
-            toggle('expiryNotify', 'تنبيه قرب انتهاء الأصناف', 'تنبيه داخل التطبيق مرة في اليوم عند فتحه', 'يظهر عند فتح التطبيق عدد الأصناف التي اقترب انتهاؤها أو انتهت. لا يرسل إشعارًا والتطبيق مغلق.', def: false),
+          if (Prefs.b('showExpiry')) ...[
+            toggle('expiryNotify', 'تنبيه قرب انتهاء الأصناف', 'إشعار في الهاتف قبل انتهاء الأصناف', 'يصلك إشعار حتى لو كان التطبيق مغلقًا، ويظهر تنبيه عند فتحه. بعد إعادة تشغيل الهاتف افتح التطبيق مرة واحدة.'),
             box(Row(children: [
               Expanded(child: title('أيام التنبيه قبل الانتهاء', 'يبدأ التنبيه قبل تاريخ الانتهاء بهذا العدد من الأيام')),
               const SizedBox(width: 8),
@@ -271,14 +282,13 @@ class _ProductSettingsState extends State<ProductSettings> {
           ],
           toggle('multiUnits', 'وحدات الأصناف', 'لإدخال الصنف بأكثر من وحدة', 'فعّله إذا كان الصنف يباع بأكثر من وحدة، مثل الكرتون والحبة.'),
           toggle('prodBarcode', 'باركود الأصناف', 'للبحث عن الأصناف بواسطة الباركود', 'فعّله إذا كنت تستخدم الباركود بقارئ أو بكاميرا الجهاز.'),
-          if (Prefs.b('prodBarcode', true))
-            toggle('autoBarcode', 'توليد الباركود', 'توليد باركود للأصناف وطباعته', 'للأصناف التي ليس عليها ترميز: يولّد التطبيق رقمًا ويمكن طباعة ملصقه.'),
+          toggle('autoBarcode', 'توليد الباركود', 'توليد باركود للأصناف وطباعته', 'للأصناف التي ليس عليها ترميز: يولّد التطبيق رقمًا ويمكن طباعة ملصقه.'),
           toggle('prodCompany', 'اسماء شركات الأصناف', 'لإضافة اسماء شركات/موردين الأصناف', 'لتسجيل الشركة أو المورد لكل صنف والفرز أو تعديل الأسعار حسبها.'),
           toggle('prodSerial', 'الرقم التسلسلي للأصناف', 'لتسجيل الرقم التسلسلي لكل صنف عند البيع والشراء', 'للأجهزة التي لكل قطعة منها رقم خاص، مثل الجوالات.'),
           toggle('prodBatch', 'رقم التشغيلة للأصناف', 'لإضافة حقل رقم التشغيلة للأصناف', 'للأصناف التي تُتابع برقم دفعة الإنتاج.'),
           toggle('multiStore', 'تعدد المخازن', 'لإضافة أكثر من مخزن للأصناف', 'لإضافة مخازن أخرى والتحويل بينها.'),
           toggle('consumerPriceOn', 'تفعيل سعر المستهلك بفواتير المبيعات', 'لإظهار سعر المستهلك المقترح للأصناف', 'نسبة تزاد على سعر البيع لتعريف المشتري بالسعر المقترح للمستهلك.'),
-          if (Prefs.b('consumerPriceOn', true)) Padding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 0), child: GradBtn('تعديل نسبة سعر المستهلك لكافة الأصناف', onTap: allConsumer)),
+          if (Prefs.b('consumerPriceOn')) Padding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 0), child: GradBtn('تعديل نسبة سعر المستهلك لكافة الأصناف', onTap: allConsumer)),
         ]),
       );
 }
@@ -422,7 +432,7 @@ class _TaxSettingsState extends State<TaxSettings> {
             if (v && context.mounted) {
               if (await appDialog(context, 'تعديل ضريبة الأصناف', content: const Text('هل تريد تعديل قيمة الضريبة المضافة لكافة الأصناف المتوفرة في المخزن إلى النسبة', textAlign: TextAlign.center))) {
                 final d = await Db.get();
-                await d.update('products', {'isTaxed': 1, 'taxValue': Prefs.taxPercent});
+                await d.update('products', {'isTaxed': 1, 'buyTaxed': 1, 'taxValue': Prefs.taxPercent});
               }
             }
           }),
@@ -442,7 +452,7 @@ class _TaxSettingsState extends State<TaxSettings> {
                 Prefs.taxPercent = num0(pct.text).toDouble();
                 if (!await appDialog(context, 'تعديل ضريبة الأصناف', content: Text('سيتم تعديل ضريبة كافة الأصناف إلى ${Prefs.taxPercent}%', textAlign: TextAlign.center))) return;
                 final d = await Db.get();
-                await d.update('products', {'isTaxed': 1, 'taxValue': Prefs.taxPercent});
+                await d.update('products', {'isTaxed': 1, 'buyTaxed': 1, 'taxValue': Prefs.taxPercent});
                 if (context.mounted) toast(context, 'تم تعديل الضريبة');
               }),
             ),

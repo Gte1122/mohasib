@@ -155,12 +155,12 @@ class _AvailableProductsState extends State<AvailableProducts> {
             const Text('فرز الأصناف حسب :', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 14),
             grid([
-              for (var i = 0; i < (Prefs.b('showExpiry', true) ? sorts.length : sorts.length - 2); i++)
+              for (var i = 0; i < (Prefs.b('showExpiry') ? sorts.length : sorts.length - 2); i++)
                 GradBtn(sorts[i], height: 38, outlined: true, on: sort == i, onTap: () => apply(() => sort = i)),
             ]),
             filter('فرز حسب التصنيف :', 'جميع التصنيفات', category, cats, (v) => category = v),
-            if (Prefs.b('multiStore', true)) filter('فرز حسب المخزن :', 'جميع المخازن', store, stores, (v) => store = v),
-            if (Prefs.b('prodCompany', true)) filter('فرز حسب الشركة :', 'جميع الشركات', company, companies, (v) => company = v),
+            if (Prefs.b('multiStore')) filter('فرز حسب المخزن :', 'جميع المخازن', store, stores, (v) => store = v),
+            if (Prefs.b('prodCompany')) filter('فرز حسب الشركة :', 'جميع الشركات', company, companies, (v) => company = v),
             filter('فرز حسب العملة :', 'جميع العملات', currency, currencies, (v) => currency = v),
             const Divider(color: Colors.white24, height: 24),
             InkWell(
@@ -194,7 +194,7 @@ class _AvailableProductsState extends State<AvailableProducts> {
 
   @override
   Widget build(BuildContext context) {
-    final multi = Prefs.b('multiStore', true), barcode = Prefs.b('prodBarcode', true);
+    final multi = Prefs.b('multiStore'), barcode = Prefs.b('prodBarcode');
     return AppPage(
       title: !multi ? 'الأصناف المتوفرة في المخزن' : 'الأصناف المتوفرة في ${store ?? 'جميع المخازن'}',
       actions: [
@@ -299,13 +299,13 @@ class _ProductFormState extends State<ProductForm> {
   String? image;
 
   bool get isNew => widget.product == null;
-  bool get sBarcode => Prefs.b('prodBarcode', true);
-  bool get sGen => Prefs.b('autoBarcode', true);
-  bool get sExpiry => Prefs.b('showExpiry', true);
-  bool get sUnits => Prefs.b('multiUnits', true);
-  bool get sCompany => Prefs.b('prodCompany', true);
-  bool get sSerial => Prefs.b('prodSerial', true);
-  bool get sBatch => Prefs.b('prodBatch', true);
+  bool get sBarcode => Prefs.b('prodBarcode');
+  bool get sGen => Prefs.b('autoBarcode');
+  bool get sExpiry => Prefs.b('showExpiry');
+  bool get sUnits => Prefs.b('multiUnits');
+  bool get sCompany => Prefs.b('prodCompany');
+  bool get sSerial => Prefs.b('prodSerial');
+  bool get sBatch => Prefs.b('prodBatch');
   String get unitName => c['unit']!.text.isEmpty ? 'حبة' : c['unit']!.text;
 
   @override
@@ -317,13 +317,19 @@ class _ProductFormState extends State<ProductForm> {
       c[k] = TextEditingController(text: p == null || v == null ? '' : (v is num ? money(v).replaceAll(',', '') : '$v'));
     }
     if (isNew) c['taxValue']!.text = '${Prefs.taxPercent}';
+    if (isNew && Prefs.b('consumerPriceOn') && num0(Prefs.s('consumerPct')) > 0) c['consumerPct']!.text = Prefs.s('consumerPct');
     loadedQty = c['quantity']!.text;
     service = (p?['isServProd'] ?? 0) == 1;
-    consumer = p?['consumerPct'] != null;
+    consumer = isNew ? c['consumerPct']!.text.isNotEmpty : p!['consumerPct'] != null;
     buyTaxed = (p?['buyTaxed'] ?? 0) == 1;
     defUnit = (p?['defUnit'] as num?)?.toInt() ?? 1;
     legacy = p != null && p['unitDesc'] != 1 && '${p['unit2'] ?? ''}'.isNotEmpty;
     taxed = (p?['isTaxed'] ?? 0) == 1;
+    // new items, and items saved before the per-item switches, carry the general tax
+    if (Prefs.taxEnabled && p?['buyTaxed'] == null) {
+      taxed = buyTaxed = true;
+      if (num0(c['taxValue']!.text) <= 0) c['taxValue']!.text = '${Prefs.taxPercent}';
+    }
     serial = (p?['useSerial'] ?? 0) == 1;
     useUnits = sUnits && ((p?['unit2'] ?? '') as String).isNotEmpty;
     category = p?['category'] as String?;
@@ -567,7 +573,8 @@ class _ProductFormState extends State<ProductForm> {
     if (mounted) setState(() => serials = list.join('\n'));
   }
 
-  Future<void> save() async {
+  /// [another]: the quick add button keeps an empty form open for the next item.
+  Future<void> save({bool another = false}) async {
     final name = c['name']!.text.trim();
     if (name.isEmpty) {
       setState(() => nameMissing = true);
@@ -675,7 +682,7 @@ class _ProductFormState extends State<ProductForm> {
     }
     if (!mounted) return;
     toast(context, isNew ? 'تم إضافة الصنف' : 'تم حفظ الصنف');
-    if (isNew && widget.keepOpen) {
+    if (isNew && (widget.keepOpen || another)) {
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProductForm(keepOpen: true)));
     } else {
       Navigator.pop(context);
@@ -700,7 +707,7 @@ class _ProductFormState extends State<ProductForm> {
     const gap = SizedBox(height: 8);
     return AppPage(
       title: isNew ? 'إضافة صنف جديد' : 'تعديل صنف حالي',
-      actions: [IconButton(tooltip: 'حفظ', icon: const Icon(Icons.save), onPressed: save)],
+      actions: [IconButton(tooltip: 'حفظ', icon: const Icon(Icons.save), onPressed: () => save())],
       body: ListView(padding: const EdgeInsets.all(8), children: [
         Container(
           padding: const EdgeInsets.all(10),
@@ -722,7 +729,7 @@ class _ProductFormState extends State<ProductForm> {
               Expanded(child: GradBtn('تفعيل ضريبة الشراء', outlined: true, on: buyTaxed, onTap: () => toggleTax(false))),
             ]),
             if (taxed || buyTaxed) lbl('نسبة الضريبة', c['taxValue']!, number: true),
-            if (Prefs.b('consumerPriceOn', true)) ...[
+            if (Prefs.b('consumerPriceOn')) ...[
               gap,
               GradBtn('تفعيل سعر المستهلك للصنف', outlined: true, on: consumer, onTap: () => setState(() => consumer = !consumer)),
               if (consumer) lbl('نسبة سعر المستهلك (%)', c['consumerPct']!, number: true, hint: 'نسبة سعر المستهلك 0%'),
@@ -741,7 +748,7 @@ class _ProductFormState extends State<ProductForm> {
             label('اسم الصنف بالكامل'),
             Row(children: [
               Expanded(child: WField(c: c['name']!, center: true, hint: 'ادخل اسم الصنف', error: nameMissing, suffix: c['name']!.text.isEmpty ? null : const Icon(Icons.check, color: C.green, size: 18), onChanged: (_) => setState(() => nameMissing = false))),
-              IconButton(tooltip: 'حفظ البيانات', icon: const Icon(Icons.add_box, color: C.teal, size: 28), onPressed: save),
+              IconButton(tooltip: 'إضافة سريعة للصنف', icon: const Icon(Icons.add_box, color: C.teal, size: 28), onPressed: () => save(another: true)),
             ]),
             head('ملاحظات إضافية', 'تعيين كصنف خدمي', () {
               setState(() => service = !service);
@@ -819,7 +826,7 @@ class _ProductFormState extends State<ProductForm> {
                 ),
               ),
             ],
-            if (Prefs.b('multiStore', true))
+            if (Prefs.b('multiStore'))
               dd('اسم المخزن', storage, stores, (v) => setState(() => storage = v), hint: 'بدون مخزن', link: 'إضافة مخزن', onLink: () => openList(const NameListScreen(table: 'product_storage', title: 'إضافة مخزن جديد', label: 'اسم المخزن', saveLabel: 'حفظ المخزن', protectFirst: true))),
             const SizedBox(height: 12),
             if (sSerial) ...[
@@ -828,7 +835,7 @@ class _ProductFormState extends State<ProductForm> {
               if (serial) ...[GradBtn('إضافة وتعديل الرقم التسلسلي', onTap: editSerials), gap],
             ],
             if (sBarcode && sGen) ...[GradBtn('طباعة ملصق الباركود', icon: Icons.print, onTap: printLabels), gap],
-            GradBtn('حفظ البيانات', green: true, height: 46, onTap: save),
+            GradBtn('حفظ البيانات', green: true, height: 46, onTap: () => save()),
             if (!isNew) ...[gap, GradBtn('حذف الصنف', red: true, onTap: remove)],
           ]),
         ),

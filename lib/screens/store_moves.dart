@@ -60,7 +60,7 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
     final d = await Db.get();
     final stores = [for (final r in await d.query('product_storage', orderBy: '_id')) '${r['name']}'];
     final transfer = kind == 'transfer';
-    final choose = transfer || (kind != 'damage' && Prefs.b('multiStore', true) && stores.length > 1);
+    final choose = transfer || (kind != 'damage' && Prefs.b('multiStore') && stores.length > 1);
     String? a = transfer && stores.isNotEmpty ? stores.first : null, b = transfer && stores.length > 1 ? stores[1] : null;
     final notes = TextEditingController();
     var deduct = true;
@@ -125,7 +125,7 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
               ('issue', Icons.outbox),
               ('supply', Icons.move_to_inbox),
               ('damage', Icons.delete_forever),
-              if (Prefs.b('multiStore', true)) ('transfer', Icons.swap_horiz),
+              if (Prefs.b('multiStore')) ('transfer', Icons.swap_horiz),
             ])
               Padding(padding: const EdgeInsets.only(bottom: 10), child: Material(color: Colors.transparent, child: GradBtn(moveKinds[k]!, icon: icon, width: 190, height: 44, onTap: () => Navigator.pop(c, k)))),
           ]),
@@ -432,7 +432,7 @@ class _StockMoveScreenState extends State<StockMoveScreen> {
             content: SizedBox(
               width: 320,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('هل تريد إتلاف الأصناف من المخزن بتكلفة ${money(cost)} ${currencies.join('، ')}؟\nتُسجَّل التكلفة مصروفًا من الصندوق المختار.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                Text('هل تريد إتلاف الأصناف من المخزن بتكلفة ${money(cost)} ${currencies.join('، ')}؟\nيُخصم المبلغ من الصندوق المختار ويُسجَّل مصروف «خسائر إتلاف».', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)),
                 const SizedBox(height: 12),
                 const Text('اختر الصندوق :', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),

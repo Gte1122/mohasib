@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'db.dart';
 import 'prefs.dart';
 import 'widgets.dart';
@@ -10,6 +11,38 @@ class Alert {
   Alert(this.kind, this.title, this.detail);
 }
 
+/// The days to warn on: [days] before each product expires, with the number of products.
+Map<DateTime, int> expiryWarnings(Iterable<String> expiries, int days, DateTime now) {
+  final out = <DateTime, int>{};
+  for (final e in expiries) {
+    final end = DateTime.tryParse(e);
+    if (end == null) continue;
+    final at = DateTime(end.year, end.month, end.day - days, 9);
+    if (at.isAfter(now)) out[at] = (out[at] ?? 0) + 1;
+  }
+  return out;
+}
+
+/// Hands the coming warnings to Android so they show while the app is closed.
+/// Called at start and on leaving the settings; an off setting clears them.
+Future<void> scheduleExpiryNotices() async {
+  var warnings = <DateTime, int>{};
+  if (Prefs.b('showExpiry') && Prefs.b('expiryNotify')) {
+    final d = await Db.get();
+    final r = await d.query('products', where: "expairy IS NOT NULL AND expairy != '' AND quantity > 0");
+    warnings = expiryWarnings([for (final p in r) '${p['expairy']}'], Prefs.i('expiryDays', 30), DateTime.now());
+  }
+  final soonest = warnings.keys.toList()..sort();
+  try {
+    await const MethodChannel('mohasib/notify').invokeMethod('schedule', [
+      for (final at in soonest.take(60))
+        {'at': at.millisecondsSinceEpoch, 'title': 'تنبيه قرب انتهاء الأصناف', 'body': '${warnings[at]} من الأصناف قارب على الانتهاء'},
+    ]);
+  } on MissingPluginException {
+    // tests and other platforms have no alarm manager
+  }
+}
+
 /// Everything that needs attention now; computed from the data, nothing is stored.
 Future<List<Alert>> loadAlerts({DateTime? now}) async {
   final d = await Db.get();
@@ -20,7 +53,7 @@ Future<List<Alert>> loadAlerts({DateTime? now}) async {
     out.add(Alert(AlertKind.stock, 'كمية الصنف ${p['name']} على وشك النفاد', 'المتوفر: ${money(p['quantity'] as num)} ${p['unit'] ?? ''}'));
   }
 
-  if (Prefs.b('showExpiry', true)) {
+  if (Prefs.b('showExpiry')) {
     for (final p in await d.query('products', where: "expairy IS NOT NULL AND expairy != '' AND quantity > 0", orderBy: 'expairy')) {
       final end = DateTime.tryParse('${p['expairy']}');
       if (end == null) continue;

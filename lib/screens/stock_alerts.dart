@@ -28,7 +28,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
   @override
   void initState() {
     super.initState();
-    tab = widget.tab == 0 && Prefs.b('showExpiry', true) ? 0 : 1;
+    tab = widget.tab == 0 && Prefs.b('showExpiry') ? 0 : 1;
     load();
   }
 
@@ -158,7 +158,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final expiry = Prefs.b('showExpiry', true);
+    final expiry = Prefs.b('showExpiry');
     final dated = [for (final p in products) if (daysLeft(p) != null && (p['quantity'] as num) > 0) p];
     final expiring = [for (final p in dated) if (daysLeft(p)! <= num0(days.text) && matches(p)) p]..sort((a, b) => daysLeft(a)!.compareTo(daysLeft(b)!));
     final low = [for (final p in products) if (qtyOf(p) <= limitOf(p)) p]..sort((a, b) => qtyOf(a).compareTo(qtyOf(b)));
@@ -191,7 +191,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
             counter('نفدت تماماً', low.where((p) => qtyOf(p) <= 0).length, darkRed, C.red),
             counter('عند الحد أو تحته', low.where((p) => qtyOf(p) > 0).length, darkOrange, Colors.orange),
           ]),
-          filters(limit, 'minLimit', sort: Prefs.b('multiUnits', true) ? IconButton(icon: const Icon(Icons.filter_list), onPressed: pickUnit) : null),
+          filters(limit, 'minLimit', sort: Prefs.b('multiUnits') ? IconButton(icon: const Icon(Icons.filter_list), onPressed: pickUnit) : null),
           Expanded(
             child: ListView.builder(
               itemCount: shown.length,

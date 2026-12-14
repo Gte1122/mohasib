@@ -49,6 +49,8 @@ class Db {
             ('products', 'consumerPrice REAL'),
             ('products', 'consumerPct REAL'),
             ('products', 'buyTaxed INTEGER'),
+            ('saleinvoicestrans', 'serials TEXT'),
+            ('buyinvoicestrans', 'serials TEXT'),
             ('store_moves', 'opNo INTEGER'),
             ('store_moves', 'cost REAL'),
             ('service_orders', 'type TEXT'),

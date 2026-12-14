@@ -85,7 +85,7 @@ Future<void> productPicker(BuildContext context, List<Map<String, Object?>> prod
 
 /// "تعديل بيانات الصنف": unit, quantity and price of one invoice line.
 /// Returns true to remove the line, false when it was saved, null when dismissed.
-Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>? p, {required bool buy, required bool priceLocked}) {
+Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>? p, {required bool buy, required bool priceLocked, bool isReturn = false}) async {
   String plain(double v) => money(v).replaceAll(',', '');
   final units = p == null ? [(l.unit, l.factor)] : unitsOf(p);
   var unit = l.unit;
@@ -94,7 +94,15 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
   final price = TextEditingController(text: plain(l.price));
   final bonus = TextEditingController(text: l.bonus > 0 ? plain(l.bonus) : '');
   var serials = [...l.serials];
-  final useSerial = buy && Prefs.b('prodSerial', true) && (p?['useSerial'] ?? 0) == 1;
+  final useSerial = Prefs.b('prodSerial') && (p?['useSerial'] ?? 0) == 1;
+  // a sale picks from the numbers in stock, a sale return from the sold ones
+  final pickable = <String>[];
+  if (useSerial && !buy) {
+    final d = await Db.get();
+    final rows = await d.query('product_serials', where: 'prodId = ? AND sold = ?', whereArgs: [l.productId, isReturn ? 1 : 0], orderBy: '_id');
+    pickable.addAll({...serials, for (final r in rows) '${r['serial']}'});
+  }
+  if (!context.mounted) return null;
   return showDialog<bool>(
     context: context,
     builder: (_) => StatefulBuilder(
@@ -137,11 +145,29 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
             WField(c: price, number: true, center: true, readOnly: priceLocked, onChanged: (_) => set(() {})),
             const SizedBox(height: 4),
             Text(buy ? 'سعر الشراء' : 'سعر البيع', style: const TextStyle(color: Colors.black54, fontSize: 11)),
-            if (!buy && p?['consumerPct'] != null && Prefs.b('consumerPriceOn', true))
+            if (!buy && p?['consumerPct'] != null && Prefs.b('consumerPriceOn'))
               Text('سعر المستهلك المقترح: ${money(num0(price.text) * (1 + (p!['consumerPct'] as num) / 100))}', style: const TextStyle(color: C.blue, fontSize: 12, fontWeight: FontWeight.bold)),
             if (useSerial) ...[
               const SizedBox(height: 8),
               GradBtn('الأرقام التسلسلية (${serials.length})', width: double.infinity, onTap: () async {
+                if (!buy) {
+                  if (pickable.isEmpty) return toast(c, 'لا توجد أرقام تسلسلية لهذا الصنف');
+                  final chosen = {...serials};
+                  if (await appDialog(c, 'الأرقام التسلسلية',
+                      ok: 'حفظ',
+                      content: StatefulBuilder(
+                          builder: (_, pick) => SizedBox(
+                                width: 320,
+                                height: 300,
+                                child: ListView(children: [
+                                  for (final n in pickable)
+                                    CheckboxListTile(dense: true, value: chosen.contains(n), title: Text(n), onChanged: (v) => pick(() => v! ? chosen.add(n) : chosen.remove(n))),
+                                ]),
+                              )))) {
+                    set(() => serials = chosen.toList());
+                  }
+                  return;
+                }
                 final t = TextEditingController(text: serials.join('\n'));
                 if (await appDialog(c, 'الأرقام التسلسلية', content: WField(c: t, lines: 6, hint: 'رقم في كل سطر'), ok: 'حفظ')) {
                   set(() => serials = t.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().toList());

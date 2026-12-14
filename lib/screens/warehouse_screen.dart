@@ -23,14 +23,14 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
       if (mounted) setState(() {});
     }
 
-    final comp = Prefs.b('prodCompany', true);
+    final comp = Prefs.b('prodCompany');
     final items = <(String, IconData, Widget)>[
       ('إضافة صنف جديد', Icons.add_circle_outline, const ProductForm(keepOpen: true)),
       ('الأصناف المتوفرة في المخزن', Icons.apps, const AvailableProducts()),
       ('أصناف تنفد قريبًا', Icons.format_list_numbered_rtl, const StockAlertsScreen(tab: 1)),
       ('العمليات المخزنية', Icons.move_down, const StoreMovesScreen()),
       if (comp) ('تعديل أسعار أصناف الشركات', Icons.attach_money, const PriceUpdateScreen()),
-      if (Prefs.b('multiStore', true)) ('إضافة مخزن جديد', Icons.store, const NameListScreen(table: 'product_storage', title: 'إضافة مخزن جديد', label: 'اسم المخزن', saveLabel: 'حفظ المخزن', protectFirst: true)),
+      if (Prefs.b('multiStore')) ('إضافة مخزن جديد', Icons.store, const NameListScreen(table: 'product_storage', title: 'إضافة مخزن جديد', label: 'اسم المخزن', saveLabel: 'حفظ المخزن', protectFirst: true)),
       if (comp) ('إضافة شركة جديدة', Icons.add_box_outlined, const NameListScreen(table: 'product_company', title: 'إضافة شركة جديدة', label: 'اسم الشركة', saveLabel: 'حفظ الشركة', column: 'company')),
       ('إضافة تصنيف جديد', Icons.label_outline, const NameListScreen(table: 'product_category', title: 'إضافة تصنيف جديد', label: 'اسم التصنيف', saveLabel: 'حفظ التصنيف', column: 'category')),
     ];

@@ -3,7 +3,13 @@ package app.rebuild.mohasib
 import android.Manifest
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbManager
@@ -29,6 +35,14 @@ class MainActivity : FlutterFragmentActivity() {
             if (call.method == "keepOn") {
                 if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
+        MethodChannel(messenger, "mohasib/notify").setMethodCallHandler { call, result ->
+            if (call.method == "schedule") {
+                schedule(call.arguments as List<*>)
                 result.success(null)
             } else {
                 result.notImplemented()
@@ -76,6 +90,25 @@ class MainActivity : FlutterFragmentActivity() {
                     runOnUiThread { result.error("printer", "تعذر الاتصال بالطابعة", e.message) }
                 }
             }
+        }
+    }
+
+    /** Replaces the waiting expiry warnings with [items] (at, title, body). */
+    private fun schedule(items: List<*>) {
+        if (items.isNotEmpty() && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8)
+        }
+        val alarms = getSystemService(ALARM_SERVICE) as AlarmManager
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        for (i in 0 until 60) {
+            val intent = Intent(this, ExpiryReceiver::class.java)
+            val item = items.getOrNull(i) as Map<*, *>?
+            if (item != null) {
+                intent.putExtra("title", item["title"] as String).putExtra("body", item["body"] as String)
+            }
+            val pending = PendingIntent.getBroadcast(this, 100 + i, intent, flags)
+            if (item == null) alarms.cancel(pending)
+            else alarms.set(AlarmManager.RTC_WAKEUP, (item["at"] as Number).toLong(), pending)
         }
     }
 
@@ -137,5 +170,27 @@ class MainActivity : FlutterFragmentActivity() {
     private fun close() {
         try { printer?.close() } catch (_: Exception) {}
         printer = null
+    }
+}
+
+class ExpiryReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel("expiry", "انتهاء الأصناف", NotificationManager.IMPORTANCE_DEFAULT))
+            Notification.Builder(context, "expiry")
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val flags = if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        val body = intent.getStringExtra("body")
+        builder.setSmallIcon(context.applicationInfo.icon)
+            .setContentTitle(intent.getStringExtra("title"))
+            .setContentText(body)
+            .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
+            .setAutoCancel(true)
+        manager.notify(body.hashCode(), builder.build())
     }
 }

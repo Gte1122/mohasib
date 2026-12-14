@@ -30,6 +30,8 @@ class Line {
   List<String> serials = [];
   /// Bumped when the line is edited in a dialog, so its price field rebuilds.
   int rev = 0;
+  /// This product's tax percent; null means the general one.
+  double? taxRate;
   Line({this.productId, required this.name, this.qty = 1, required this.price, this.cost = 0, this.unit = '', this.barcode, this.factor = 1});
   double get total => qty * price;
   double get baseQty => qty * factor;
@@ -40,13 +42,33 @@ class Line {
 class InvoiceTotals {
   final double sub, discount, tax, total;
   InvoiceTotals(this.sub, this.discount, this.tax, this.total);
+  /// The percent a product is taxed at: its own switch for sales or purchases.
+  /// Items saved before the switches existed ([product] has no buyTaxed) use the general one.
+  static double rateFor(Map<String, Object?> product, bool sale, double general) {
+    if (general <= 0) return 0;
+    if (product['buyTaxed'] == null) return general;
+    if (((sale ? product['isTaxed'] : product['buyTaxed']) ?? 0) != 1) return 0;
+    final own = (product['taxValue'] as num?)?.toDouble() ?? 0;
+    return own > 0 ? own : general;
+  }
+
+  /// The share of a line's price that is not tax, when prices include it.
+  static double netOf(Line l, double general, bool inclusive) => inclusive ? 100 / (100 + (l.taxRate ?? general)) : 1.0;
+
   /// With [inclusive] the prices already contain the tax, so it is only split out.
+  /// The discount is spread over the lines before each one is taxed.
   factory InvoiceTotals.of(List<Line> lines, double discount, double taxPercent, {bool inclusive = false}) {
     final sub = lines.fold<double>(0, (a, l) => a + l.total);
     final taxable = (sub - discount).clamp(0, double.infinity).toDouble();
-    if (inclusive) return InvoiceTotals(sub, discount, taxable * taxPercent / (100 + taxPercent), taxable);
-    final tax = taxable * taxPercent / 100;
-    return InvoiceTotals(sub, discount, tax, taxable + tax);
+    final share = sub > 0 ? taxable / sub : 0.0;
+    var tax = 0.0;
+    if (taxPercent > 0) {
+      for (final l in lines) {
+        final r = l.taxRate ?? taxPercent;
+        tax += l.total * share * r / (inclusive ? 100 + r : 100);
+      }
+    }
+    return InvoiceTotals(sub, discount, tax, inclusive ? taxable : taxable + tax);
   }
 }
 
@@ -207,12 +229,16 @@ class Svc {
     int? replaces,
   }) async {
     if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
+    final d = await Db.get();
+    for (final l in lines.where((l) => l.productId != null)) {
+      final r = await d.query('products', where: '_id = ?', whereArgs: [l.productId]);
+      if (r.isNotEmpty) l.taxRate = InvoiceTotals.rateFor(r.first, kind == Kind.sale, taxPercent);
+    }
     final tot = InvoiceTotals.of(lines, discount, taxPercent, inclusive: taxIncluded);
     if (paid > tot.total + 0.0001) paid = tot.total;
     if (partyId == null && paid < tot.total - 0.0001) {
       throw 'اختر ${kind.partyLabel} للعمليات الآجلة';
     }
-    final d = await Db.get();
     return d.transaction((t) async {
       final sale = kind == Kind.sale;
       final sign = isReturn ? -1 : 1;
@@ -252,9 +278,11 @@ class Svc {
       final c = await t.rawQuery('SELECT COALESCE(MAX(invoiceNum),0)+1 AS n FROM ${kind.invTable}');
       final invNum = keepNumber ?? (c.first['n'] as num).toInt();
       // the tax inside an inclusive price is not profit
-      final net = taxIncluded ? 100 / (100 + taxPercent) : 1.0;
-      double lineProfit(Line l) => l.price * l.qty * net - l.cost * (l.qty + l.bonus);
-      final profit = sale ? lines.fold<double>(0, (a, l) => a + lineProfit(l)) - discount * net : 0.0;
+      double netOf(Line l) => InvoiceTotals.netOf(l, taxPercent, taxIncluded);
+      double lineProfit(Line l) => l.price * l.qty * netOf(l) - l.cost * (l.qty + l.bonus);
+      // the discount loses the same share of tax as the goods it is taken from
+      final discountNet = tot.sub > 0 ? lines.fold<double>(0, (a, l) => a + l.total * netOf(l)) / tot.sub : 1.0;
+      final profit = sale ? lines.fold<double>(0, (a, l) => a + lineProfit(l)) - discount * discountNet : 0.0;
 
       final invId = await t.insert(kind.invTable, {
         'boxId': boxId, 'tax': tot.tax, 'cashier': cashier, 'notes': notes, 'isArchived': 0,
@@ -270,7 +298,7 @@ class Svc {
           'prodBarcode': l.barcode, 'unitName': l.unit, 'unitQty': l.factor, 'returnedinvoice': isReturn ? 1 : 0,
           'isArchived': 0, 'brandname': l.name, 'quantity': l.qty, 'price': l.price,
           'profit': sale ? lineProfit(l) : 0, 'bonus': l.bonus, 'total': l.total, 'time': time,
-          'invoice_id': invId, 'product_id': l.productId,
+          'invoice_id': invId, 'product_id': l.productId, 'serials': l.serials.isEmpty ? null : l.serials.join('\n'),
         });
         if (l.productId != null) {
           final r = await t.query('products', where: '_id = ?', whereArgs: [l.productId]);
@@ -308,16 +336,16 @@ class Svc {
         }
       }
 
-      if (!sale) {
-        for (final l in lines.where((l) => l.productId != null)) {
-          for (final s in l.serials) {
-            const where = 'prodId = ? AND serial = ?';
-            final args = [l.productId, s];
-            if (isReturn) {
-              await t.delete('product_serials', where: where, whereArgs: args);
-            } else if ((await t.query('product_serials', where: where, whereArgs: args)).isEmpty) {
-              await t.insert('product_serials', {'prodId': l.productId, 'serial': s, 'sold': 0});
-            }
+      for (final l in lines.where((l) => l.productId != null)) {
+        for (final n in l.serials) {
+          const where = 'prodId = ? AND serial = ?';
+          final args = [l.productId, n];
+          if (sale) {
+            await t.update('product_serials', {'sold': isReturn ? 0 : 1}, where: where, whereArgs: args);
+          } else if (isReturn) {
+            await t.delete('product_serials', where: where, whereArgs: args);
+          } else if ((await t.query('product_serials', where: where, whereArgs: args)).isEmpty) {
+            await t.insert('product_serials', {'prodId': l.productId, 'serial': n, 'sold': 0});
           }
         }
       }
@@ -350,7 +378,7 @@ class Svc {
   }
 
   /// Cancels a saved invoice: stock, box and party balance go back.
-  /// The average purchase price and serial numbers are left as they are.
+  /// The average purchase price and bought serial numbers are left as they are.
   /// The row is kept with isArchived = 2, so "unarchive all" does not bring it back.
   static Future<void> deleteInvoice(Kind kind, int invId) async {
     final d = await Db.get();
@@ -370,6 +398,15 @@ class Svc {
       for (final l in await t.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [invId])) {
         final id = l['product_id'] as int?;
         if (id == null) continue;
+        for (final n in '${l['serials'] ?? ''}'.split('\n').where((e) => e.isNotEmpty)) {
+          const where = 'prodId = ? AND serial = ?';
+          if (sale) {
+            await t.update('product_serials', {'sold': isReturn ? 1 : 0}, where: where, whereArgs: [id, n]);
+          } else if (editing && !isReturn) {
+            // the edited purchase writes its own list again
+            await t.delete('product_serials', where: '$where AND sold = 0', whereArgs: [id, n]);
+          }
+        }
         final p = await t.query('products', where: '_id = ?', whereArgs: [id]);
         if (p.isEmpty || (p.first['isServProd'] ?? 0) == 1) continue;
         final moved = ((l['quantity'] as num).toDouble() + ((l['bonus'] as num?) ?? 0)) * ((l['unitQty'] as num?) ?? 1);
@@ -460,7 +497,7 @@ class Svc {
         });
       }
       if (kind == 'damage' && boxId != null && total > 0) {
-        final why = 'إتلاف أصناف${notes == null || notes.isEmpty ? '' : ': $notes'}';
+        final why = 'خسائر إتلاف${notes == null || notes.isEmpty ? '' : ': $notes'}';
         await t.insert('expenses', {'money': total, 'time': time, 'isArchived': 0, 'boxId': boxId, 'notes': why});
         await _box(t, boxId, -total, 'مصروف', why, time: time);
       }

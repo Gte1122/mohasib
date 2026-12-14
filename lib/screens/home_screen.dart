@@ -35,12 +35,13 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     expiryNotice();
+    scheduleExpiryNotices();
   }
 
   /// "تنبيه قرب انتهاء الأصناف": once a day, when the setting is on.
   Future<void> expiryNotice() async {
     final today = DateTime.now().toIso8601String().substring(0, 10);
-    if (!Prefs.b('showExpiry', true) || !Prefs.b('expiryNotify') || Prefs.s('expiryNoticeDay') == today) return;
+    if (!Prefs.b('showExpiry') || !Prefs.b('expiryNotify') || Prefs.s('expiryNoticeDay') == today) return;
     final n = (await loadAlerts()).where((a) => a.kind == AlertKind.expiry).length;
     if (n == 0 || !mounted) return;
     await Prefs.setS('expiryNoticeDay', today);
@@ -53,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Future<void> go(Widget w) async {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => w));
       bell.currentState?.load();
+      scheduleExpiryNotices();
     }
     Future<void> locked(String key, Widget w) async {
       if (await guard(context, key) && mounted) await go(w);
