@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mohasib/screens/import_screen.dart';
+import 'package:mohasib/prefs.dart';
+import 'package:mohasib/screens/reports_screen.dart';
 import 'package:mohasib/services.dart';
 import 'package:mohasib/xlsx.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('unitsOf lists the default unit and the sized larger ones', () {
@@ -24,6 +26,18 @@ void main() {
 
   test('the excel export can be read back by the importer', () {
     final rows = [['الصنف', 'الكمية', 'الباركود'], ['a & <b>', '2.5', '007']];
-    expect(ImportProductsScreen.readXlsx(xlsxBytes(rows)), rows);
+    expect(readXlsx(xlsxBytes(rows)), rows);
+  });
+
+  test('report stats split cash and credit and keep returns apart', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Prefs.init();
+    Map<String, Object?> inv(int type, int ret, double total) => {'type': type, 'returnedinvoice': ret, 'total': total, 'profit': total / 10, 'discount': 0};
+    final s = {for (final e in invoiceStats([inv(1, 0, 100), inv(0, 0, 50), inv(1, 1, 30)], const [])) e.$1: e.$2};
+    expect(s['المبيعات نقدًا'], '100');
+    expect(s['المبيعات بالآجل'], '50');
+    expect(s['إجمالي الأرباح'], '12');
+    expect(s['مردود المبيعات'], '30');
+    expect(s['إجمالي المشتريات'], 'لا يوجد');
   });
 }

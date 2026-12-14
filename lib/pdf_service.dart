@@ -68,7 +68,7 @@ class PdfService {
   }
 
   /// A4 by default, or a 58mm receipt when [roll] is set.
-  static Future<Uint8List> invoice(Kind kind, int invId, {bool roll = false, double? rollMm}) async {
+  static Future<Uint8List> invoice(Kind kind, int invId, {bool roll = false, double? rollMm, bool dispatch = false}) async {
     final d = await Db.get();
     final inv = (await d.query(kind.invTable, where: '_id = ?', whereArgs: [invId])).first;
     final lines = await d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [invId]);
@@ -87,7 +87,7 @@ class PdfService {
     final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
     final sale = kind == Kind.sale;
     final ret = inv['returnedinvoice'] == 1;
-    final title = '${ret ? 'مردود ' : 'فاتورة '}${kind.title} رقم ${inv['invoiceNum']}';
+    final title = dispatch ? 'أمر صرف رقم ${inv['invoiceNum']}' : '${ret ? 'مردود ' : 'فاتورة '}${kind.title} رقم ${inv['invoiceNum']}';
     final total = (inv['total'] as num).toDouble();
     final paid = (inv['prepayment'] as num).toDouble();
 
@@ -116,6 +116,9 @@ class PdfService {
             if ('${party['address'] ?? ''}'.isNotEmpty) pw.Text('العنوان: ${party['address']}'),
           ],
           pw.SizedBox(height: 8),
+          if (dispatch)
+            pw.TableHelper.fromTextArray(headers: ['الكمية', 'الصنف'], data: [for (final l in lines) [qty(l), '${l['brandname']}']], cellAlignment: pw.Alignment.center, border: _border)
+          else
           pw.Table(
             border: _border,
             columnWidths: {0: pw.FlexColumnWidth(roll ? 2.4 : 4), 1: const pw.FlexColumnWidth(1.2), 2: const pw.FlexColumnWidth(1.5), 3: const pw.FlexColumnWidth(1.7), if (showStore) 4: const pw.FlexColumnWidth(2)},
@@ -132,6 +135,7 @@ class PdfService {
             ],
           ),
           pw.SizedBox(height: 8),
+          if (!dispatch) ...[
           if (((inv['discount'] as num?) ?? 0) > 0) pw.Text('الخصم: ${moneyC(inv['discount'] as num)}'),
           if (((inv['tax'] as num?) ?? 0) > 0) pw.Text('الضريبة: ${moneyC(inv['tax'] as num)}'),
           pw.Text('إجمالي الفاتورة: ${moneyC(total)}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: roll ? 10 : 14)),
@@ -151,6 +155,7 @@ class PdfService {
           if (total - paid > 0.001) pw.Text('المتبقي: ${moneyC(total - paid)}'),
           if (Prefs.b('printDebt') && party != null)
             pw.Text('${sale ? 'المديونية على العميل' : 'الرصيد للمورد'}: ${moneyC((party['totalremainOne'] as num?) ?? 0)}'),
+          ],
           if ((inv['notes'] ?? '').toString().isNotEmpty) pw.Text('ملاحظات: ${inv['notes']}'),
           if ((inv['cashier'] ?? '').toString().isNotEmpty) pw.Text('الكاشير: ${inv['cashier']}'),
           if (Prefs.s('footerNote').isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 8), child: pw.Center(child: pw.Text(Prefs.s('footerNote'), textAlign: pw.TextAlign.center))),
@@ -212,6 +217,53 @@ class PdfService {
     return true;
   }
 
+  /// A report with statistic boxes and any number of tables. Cells are given right to left.
+  static Future<Uint8List> sections(String title, List<(String, String)> stats, List<(String?, List<String>, List<List<String>>)> tables) async {
+    final font = await PdfGoogleFonts.cairoRegular();
+    final bold = await PdfGoogleFonts.cairoBold();
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      textDirection: pw.TextDirection.rtl,
+      margin: const pw.EdgeInsets.all(24),
+      maxPages: 1000,
+      header: (_) => pw.Column(children: [
+        _letterhead(),
+        pw.Center(child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _accent))),
+        pw.SizedBox(height: 6),
+      ]),
+      footer: (c) => pw.Text('تاريخ التقرير: ${fmtDate(DateTime.now().toIso8601String())}   ${c.pageNumber}/${c.pagesCount}', style: const pw.TextStyle(fontSize: 9)),
+      build: (_) => [
+        if (stats.isNotEmpty)
+          pw.Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final s in stats)
+              pw.Container(
+                width: 130,
+                padding: const pw.EdgeInsets.all(6),
+                decoration: pw.BoxDecoration(border: pw.Border.all(color: _accent)),
+                child: pw.Column(children: [pw.Text(s.$1, style: const pw.TextStyle(fontSize: 9)), pw.Text(s.$2, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10))]),
+              ),
+          ]),
+        for (final t in tables) ...[
+          pw.SizedBox(height: 8),
+          if (t.$1 != null) pw.Text(t.$1!, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
+          // the pdf table is laid out left to right, so the columns go in reversed
+          pw.TableHelper.fromTextArray(
+            headers: t.$2.reversed.toList(),
+            data: [for (final r in t.$3) r.reversed.toList()],
+            cellAlignment: pw.Alignment.center,
+            headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10, color: _headText),
+            cellStyle: const pw.TextStyle(fontSize: 9),
+            headerDecoration: _headFill,
+            border: _border,
+            oddRowDecoration: Prefs.b('pdfZebra', true) ? pw.BoxDecoration(color: _tint) : null,
+          ),
+        ],
+      ],
+    ));
+    return doc.save();
+  }
+
   /// Generic table report as PDF (used by the report screens).
   static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false, String note = ''}) async {
     final font = await PdfGoogleFonts.cairoRegular();
@@ -221,6 +273,7 @@ class PdfService {
       pageFormat: PdfPageFormat.a4,
       textDirection: pw.TextDirection.rtl,
       margin: const pw.EdgeInsets.all(24),
+      maxPages: 1000,
       header: (_) => pw.Column(children: [
         _letterhead(),
         pw.Center(child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _accent))),

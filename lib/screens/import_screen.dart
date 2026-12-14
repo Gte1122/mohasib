@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../db.dart';
@@ -8,6 +7,7 @@ import '../import_logic.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import '../xlsx.dart';
 import 'duplicates_screen.dart';
 
 /// Imports products from an .xlsx / .csv file; the checked columns define the column order.
@@ -28,56 +28,6 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
   bool busy = false;
   final previewScroll = ScrollController(), exampleScroll = ScrollController();
 
-  static String _unesc(String s) => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&amp;', '&');
-
-  /// Minimal xlsx reader (first sheet, shared strings, inline strings, numbers).
-  static List<List<String>> readXlsx(Uint8List bytes) {
-    final z = ZipDecoder().decodeBytes(bytes);
-    String text(String name) {
-      for (final f in z.files) {
-        if (f.name == name) return utf8.decode(f.content as List<int>, allowMalformed: true);
-      }
-      return '';
-    }
-    final shared = <String>[
-      for (final m in RegExp(r'<si>(.*?)</si>', dotAll: true).allMatches(text('xl/sharedStrings.xml')))
-        _unesc([for (final t in RegExp(r'<t[^>]*>(.*?)</t>', dotAll: true).allMatches(m.group(1)!)) t.group(1)!].join())
-    ];
-    var sheet = text('xl/worksheets/sheet1.xml');
-    if (sheet.isEmpty) {
-      final f = z.files.where((f) => f.name.startsWith('xl/worksheets/sheet') && f.name.endsWith('.xml')).toList();
-      if (f.isNotEmpty) sheet = utf8.decode(f.first.content as List<int>, allowMalformed: true);
-    }
-    final rows = <List<String>>[];
-    for (final r in RegExp(r'<row[^>]*>(.*?)</row>', dotAll: true).allMatches(sheet)) {
-      final row = <String>[];
-      for (final c in RegExp(r'<c ([^>]*?)(?:/>|>(.*?)</c>)', dotAll: true).allMatches(r.group(1)!)) {
-        final attrs = c.group(1)!;
-        final ref = RegExp(r'r="([A-Z]+)\d+"').firstMatch(attrs)?.group(1) ?? 'A';
-        var idx = 0;
-        for (final ch in ref.codeUnits) {
-          idx = idx * 26 + (ch - 64);
-        }
-        idx -= 1;
-        final body = c.group(2) ?? '';
-        final type = RegExp(r't="(\w+)"').firstMatch(attrs)?.group(1);
-        String v = RegExp(r'<v>(.*?)</v>', dotAll: true).firstMatch(body)?.group(1) ?? '';
-        if (type == 's') {
-          v = shared[int.tryParse(v) ?? 0];
-        } else if (type == 'inlineStr') {
-          v = _unesc([for (final t in RegExp(r'<t[^>]*>(.*?)</t>', dotAll: true).allMatches(body)) t.group(1)!].join());
-        } else {
-          v = _unesc(v);
-        }
-        while (row.length <= idx) {
-          row.add('');
-        }
-        row[idx] = v.trim();
-      }
-      rows.add(row);
-    }
-    return rows;
-  }
 
   static List<List<String>> readCsv(String s) => [for (final l in const LineSplitter().convert(s)) l.split(',').map((e) => e.trim().replaceAll('"', '')).toList()];
 

@@ -129,6 +129,8 @@ class WField extends StatelessWidget {
       ]);
 }
 
+const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
 /// الكل / يومي / شهري / تخصيص
 class PeriodBar extends StatefulWidget {
   final void Function(DateTimeRange? range) onChanged;
@@ -200,13 +202,20 @@ class _PeriodBarState extends State<PeriodBar> {
               emit();
             },
           ),
-          Text(tab == 1 ? '${day.day}-${day.month}-${day.year}' : '${day.month}-${day.year}', style: const TextStyle(fontSize: 14)),
+          Text(tab == 1 ? '${day.day}-${day.month}-${day.year}' : "${day.month}-${day.year} '${monthNames[day.month - 1]}'", style: const TextStyle(fontSize: 14)),
           IconButton(
             icon: const Icon(Icons.chevron_left),
             onPressed: () {
               setState(() => day = tab == 1 ? day.add(const Duration(days: 1)) : DateTime(day.year, day.month + 1, 1));
               emit();
             },
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() => day = DateTime.now());
+              emit();
+            },
+            child: Text(tab == 1 ? 'اليوم' : 'هذا الشهر', style: const TextStyle(fontSize: 12)),
           ),
         ]),
     ]);

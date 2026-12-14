@@ -18,7 +18,9 @@ import 'party_form.dart';
 class InvoiceScreen extends StatefulWidget {
   final Kind kind;
   final bool isReturn;
-  const InvoiceScreen({super.key, required this.kind, this.isReturn = false});
+  /// A line already on the invoice, e.g. the item being returned.
+  final Line? initial;
+  const InvoiceScreen({super.key, required this.kind, this.isReturn = false, this.initial});
   @override
   State<InvoiceScreen> createState() => _InvoiceScreenState();
 }
@@ -61,6 +63,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initial != null) lines.add(widget.initial!);
     load();
   }
 

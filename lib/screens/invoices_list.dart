@@ -1,3 +1,5 @@
+import 'package:share_plus/share_plus.dart';
+import 'package:printing/printing.dart';
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../lock.dart';
@@ -5,6 +7,9 @@ import '../pdf_service.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import '../xlsx.dart';
+import 'invoice_screen.dart';
+import 'report_widgets.dart';
 import 'boxes_screen.dart';
 
 /// Saved invoices of one side (sales or purchases).
@@ -190,47 +195,140 @@ class InvoiceDetail extends StatelessWidget {
   final Map<String, Object?> invoice;
   const InvoiceDetail({super.key, required this.kind, required this.invoice});
 
+  /// "استعراض الفاتورة": PDF or Excel, invoice or dispatch order, A4 or receipt.
+  Future<void> export(BuildContext context, int id, List<Map<String, Object?>> items) async {
+    var excel = false, dispatch = false, roll = false;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: const Text('استعراض الفاتورة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 16)),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Segments(const ['PDF', 'إكسل'], excel ? 1 : 0, (i) => set(() => excel = i == 1), light: true),
+              Segments(const ['فاتورة', 'أمر صرف'], dispatch ? 1 : 0, (i) => set(() => dispatch = i == 1), light: true),
+              if (!excel) Segments(const ['A4', 'حراري'], roll ? 1 : 0, (i) => set(() => roll = i == 1), light: true),
+              const SizedBox(height: 8),
+              Text('${dispatch ? 'أمر صرف' : 'فاتورة'} - ${excel ? 'إكسل' : (roll ? 'حراري' : 'A4')}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+              const SizedBox(height: 6),
+              GradBtn('فتح', icon: Icons.visibility, onTap: () => Navigator.pop(c, 'open')),
+              const SizedBox(height: 6),
+              GradBtn(excel ? 'مشاركة' : 'مشاركة PDF', icon: Icons.share, onTap: () => Navigator.pop(c, 'share')),
+              if (!excel) ...[
+                const SizedBox(height: 6),
+                GradBtn('مشاركة كصورة', icon: Icons.image, onTap: () => Navigator.pop(c, 'image')),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (action == null) return;
+    final name = '${dispatch ? 'order' : 'invoice'}_${invoice['invoiceNum']}';
+    if (excel) {
+      final bytes = xlsxBytes([
+        [dispatch ? 'أمر صرف' : 'فاتورة ${kind.title}', '${invoice['invoiceNum']}'],
+        [kind.partyLabel, '${invoice['name'] ?? ''}'],
+        ['التاريخ', fmtDate('${invoice['time']}')],
+        ['اسم الصنف', 'الكمية', 'الوحدة', if (!dispatch) 'سعر الوحدة', if (!dispatch) 'الإجمالي'],
+        for (final l in items) ['${l['brandname']}', '${l['quantity']}', '${l['unitName'] ?? ''}', if (!dispatch) '${l['price']}', if (!dispatch) '${l['total']}'],
+        if (!dispatch) ['الإجمالي', '${invoice['total']}'],
+      ]);
+      await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')], fileNameOverrides: ['$name.xlsx']));
+      return;
+    }
+    final bytes = await PdfService.invoice(kind, id, roll: roll, dispatch: dispatch);
+    if (action == 'open') {
+      await Printing.layoutPdf(onLayout: (_) async => bytes);
+    } else if (action == 'share') {
+      await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
+    } else {
+      final files = <XFile>[];
+      await for (final page in Printing.raster(bytes, dpi: 150)) {
+        files.add(XFile.fromData(await page.toPng(), mimeType: 'image/png'));
+      }
+      await SharePlus.instance.share(ShareParams(files: files, fileNameOverrides: [for (var i = 0; i < files.length; i++) '${name}_${i + 1}.png']));
+    }
+  }
+
+  Future<void> returnItem(BuildContext context, Map<String, Object?> l) async {
+    final ok = await appDialog(context, 'إرجاع الصنف (${l['brandname']}) ؟',
+        content: const Text('سيتم فتح فاتورة مردود جديدة بهذا الصنف، ولن يتم تعديل هذه الفاتورة. أدخل الكمية المرتجعة في شاشة المردود ثم أكمل الحفظ.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 13)),
+        ok: 'متابعة');
+    if (!ok || !context.mounted) return;
+    final line = Line(
+      productId: l['product_id'] as int?,
+      name: '${l['brandname']}',
+      price: (l['price'] as num).toDouble(),
+      unit: '${l['unitName'] ?? ''}',
+      factor: ((l['unitQty'] as num?) ?? 1).toDouble(),
+      barcode: l['prodBarcode'] as String?,
+    );
+    if (line.productId != null) {
+      final p = await (await Db.get()).query('products', where: '_id = ?', whereArgs: [line.productId]);
+      if (p.isNotEmpty) line.cost = (p.first['buyprice'] as num).toDouble() * line.factor;
+    }
+    if (!context.mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(kind: kind, isReturn: true, initial: line)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final id = invoice['_id'] as int;
-    return Scaffold(
-      appBar: AppBar(title: Text('فاتورة ${invoice['invoiceNum']}'), actions: [
-        IconButton(icon: const Icon(Icons.share), onPressed: () => PdfService.share(kind, id)),
-        IconButton(icon: const Icon(Icons.print), onPressed: () => PdfService.print(kind, id)),
-        IconButton(icon: const Icon(Icons.delete), onPressed: () async {
-          if (!await guard(context, kind == Kind.sale ? 'lockSaleDelete' : 'lockBuyDelete') || !context.mounted) return;
-          if (!await confirm(context, 'حذف الفاتورة؟ ستعود الكميات ورصيد الصندوق والحساب كما كانت.')) return;
-          try {
-            await Svc.deleteInvoice(kind, id);
-            if (context.mounted) Navigator.pop(context);
-          } catch (e) {
-            if (context.mounted) toast(context, '$e');
-          }
-        }),
-      ]),
-      body: FutureBuilder<List<Map<String, Object?>>>(
-        future: Db.get().then((d) => d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [id])),
-        builder: (_, s) {
-          final items = s.data ?? [];
-          return ListView(padding: const EdgeInsets.all(12), children: [
-            Text('${kind.partyLabel}: ${invoice['name'] ?? '—'}'),
-            Text('التاريخ: ${fmtDate('${invoice['time']}')}'),
-            const Divider(),
-            for (final l in items)
-              ListTile(
-                dense: true,
-                title: Text('${l['brandname']}'),
-                subtitle: Text('${money(l['quantity'] as num)} ${l['unitName'] ?? ''} × ${money(l['price'] as num)}${((l['bonus'] as num?) ?? 0) > 0 ? '  + بونص ${money(l['bonus'] as num)}' : ''}'),
-                trailing: Text(money(l['total'] as num)),
+    final ret = invoice['returnedinvoice'] == 1;
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: Db.get().then((d) => d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [id])),
+      builder: (_, s) {
+        final items = s.data ?? [];
+        Widget line(String t) => Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(t, textAlign: TextAlign.center));
+        return AppPage(
+          title: 'تفاصيل ${ret ? 'مردود' : 'فاتورة'} ${kind == Kind.sale ? 'البيع' : 'الشراء'}',
+          actions: [
+            IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: () => PdfService.print(kind, id)),
+            IconButton(tooltip: 'مشاركة', icon: const Icon(Icons.share), onPressed: () => export(context, id, items)),
+            IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete), onPressed: () async {
+              if (!await guard(context, kind == Kind.sale ? 'lockSaleDelete' : 'lockBuyDelete') || !context.mounted) return;
+              if (!await confirm(context, 'حذف الفاتورة؟ ستعود الكميات ورصيد الصندوق والحساب كما كانت.')) return;
+              try {
+                await Svc.deleteInvoice(kind, id);
+                if (context.mounted) Navigator.pop(context);
+              } catch (e) {
+                if (context.mounted) toast(context, '$e');
+              }
+            }),
+          ],
+          body: Column(children: [
+            const SizedBox(height: 8),
+            line('${ret ? 'مردود' : 'فاتورة'} ${invoice['type'] == 1 ? 'نقدا' : 'آجل'}  •  رقم ${invoice['invoiceNum']}'),
+            line('${kind.partyLabel}: ${invoice['name'] ?? '—'}  •  ${fmtDate('${invoice['time']}')}'),
+            line('مدفوع: ${moneyC(invoice['prepayment'] as num)}'),
+            if (((invoice['discount'] as num?) ?? 0) > 0) line('الخصم: ${moneyC(invoice['discount'] as num)}'),
+            if (((invoice['tax'] as num?) ?? 0) > 0) line('الضريبة: ${moneyC(invoice['tax'] as num)}'),
+            line('الإجمالي: ${moneyC(invoice['total'] as num)}'),
+            const SizedBox(height: 6),
+            Expanded(
+              child: ReportTable(
+                head: const ['اسم الصنف', 'الكمية', 'سعر الوحدة', 'الإجمالي'],
+                flex: const [2, 1, 1, 1],
+                count: items.length,
+                cells: (i) {
+                  final l = items[i];
+                  final bonus = (l['bonus'] as num?) ?? 0;
+                  return [
+                    Text('${l['brandname']}'),
+                    Text('${money(l['quantity'] as num)}${bonus > 0 ? ' +${money(bonus)}' : ''} ${l['unitName'] ?? ''}'),
+                    Text(money(l['price'] as num)),
+                    Text(money(l['total'] as num)),
+                  ];
+                },
+                onTap: ret ? null : (i) => returnItem(context, items[i]),
               ),
-            const Divider(),
-            if (((invoice['discount'] as num?) ?? 0) > 0) Text('الخصم: ${moneyC(invoice['discount'] as num)}'),
-            if (((invoice['tax'] as num?) ?? 0) > 0) Text('الضريبة: ${moneyC(invoice['tax'] as num)}'),
-            Text('الإجمالي: ${moneyC(invoice['total'] as num)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text('المدفوع: ${moneyC(invoice['prepayment'] as num)}'),
-          ]);
-        },
-      ),
+            ),
+          ]),
+        );
+      },
     );
   }
 }
