@@ -25,7 +25,14 @@ class ReportsScreen extends StatelessWidget {
 
     Future<void> capital(String label, String key) async {
       final s = await Svc.summary(DateTime(2000), DateTime(2100));
-      if (context.mounted) info(context, '$label\n\n${moneyC(s[key])}');
+      if (!context.mounted) return;
+      toast(context, 'تم إصلاح إجمالي رأس المال');
+      await navyDialog(context, label,
+          ok: null,
+          content: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(moneyC(s[key]), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+          ));
     }
 
     Future<void> cashBox() async {

@@ -13,8 +13,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
@@ -60,7 +60,7 @@ jobs:
       - run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }}
       - name: Show the APK version and permissions
         run: $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/aapt dump badging build/app/outputs/flutter-apk/app-release.apk | grep -E "^package|uses-permission"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: mohasib-apk
           path: build/app/outputs/flutter-apk/app-release.apk
