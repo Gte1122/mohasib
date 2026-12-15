@@ -40,6 +40,22 @@ class MainActivity : FlutterFragmentActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(messenger, "mohasib/open").setMethodCallHandler { call, result ->
+            if (call.method != "view") return@setMethodCallHandler result.notImplemented()
+            try {
+                val dir = java.io.File(cacheDir, "reports").apply { mkdirs() }
+                val file = java.io.File(dir, call.argument<String>("name")!!)
+                file.writeBytes(call.argument<ByteArray>("bytes")!!)
+                val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.reportfiles", file)
+                val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, call.argument<String>("mime")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(view, "فتح التقرير بواسطة").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                result.success(true)
+            } catch (e: android.content.ActivityNotFoundException) {
+                result.success(false)
+            } catch (e: Exception) {
+                result.error("open", e.message, null)
+            }
+        }
         MethodChannel(messenger, "mohasib/notify").setMethodCallHandler { call, result ->
             if (call.method == "schedule") {
                 schedule(call.arguments as List<*>)

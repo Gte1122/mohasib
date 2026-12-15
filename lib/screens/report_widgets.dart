@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
+import '../open_file.dart';
 import '../pdf_service.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -74,10 +75,13 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build) async
   try {
     final doc = build();
     if (excel) {
-      // no file-viewer plugin: "فتح" goes through the system sheet as well
       final bytes = xlsxBytes(doc.asSheet);
       done();
-      await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')], fileNameOverrides: ['report.xlsx']));
+      if (action == 'open') {
+        await openWithApp(bytes, 'report.xlsx', xlsxMime);
+      } else {
+        await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: xlsxMime)], fileNameOverrides: ['report.xlsx']));
+      }
     } else {
       final bytes = await PdfService.sections(doc.title, doc.stats, [for (final s in doc.sections) (s.title, s.head, s.rows)]);
       if (action == 'image') {
@@ -90,7 +94,7 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build) async
       } else {
         done();
         if (action == 'open') {
-          await Printing.layoutPdf(onLayout: (_) async => bytes);
+          await openWithApp(bytes, 'report.pdf', pdfMime);
         } else {
           await Printing.sharePdf(bytes: bytes, filename: 'report.pdf');
         }
@@ -150,9 +154,10 @@ class ReportPage extends StatelessWidget {
               onPressed: () => showDialog<void>(
                 context: context,
                 builder: (_) => AlertDialog(
-                  backgroundColor: Colors.white,
-                  title: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 15)),
-                  content: Text(help!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 13)),
+                  backgroundColor: C.card,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                  title: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                  content: Text(help!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.7)),
                 ),
               ),
             ),

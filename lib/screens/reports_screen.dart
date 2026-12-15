@@ -11,7 +11,6 @@ import 'invoices_list.dart';
 import 'product_screens.dart';
 import 'report_widgets.dart';
 import 'service_screens.dart';
-import 'stock_alerts.dart';
 import 'store_moves.dart';
 
 class ReportsScreen extends StatelessWidget {
@@ -56,35 +55,37 @@ class ReportsScreen extends StatelessWidget {
       ('جرد البضاعة في المخزن', Icons.inventory, () => go(const AvailableProducts())),
       ('إجمالي رأس المال بسعر الشراء', Icons.savings, () => capital('إجمالي رأس المال بسعر الشراء', 'capitalCost')),
       ('إجمالي رأس المال بسعر البيع', Icons.storefront, () => capital('إجمالي رأس المال بسعر البيع', 'capitalSale')),
-      ('أصناف تنفذ قريبًا من المخزن', Icons.warning_amber, () => go(const StockAlertsScreen(tab: 1))),
-      if (Prefs.b('sec_maintenance')) ('الصيانة', Icons.handyman, () => go(const ServiceScreen(kind: 'maintenance', title: 'الصيانة'))),
-      if (Prefs.b('sec_rental')) ('التأجير', Icons.car_rental, () => go(const ServiceScreen(kind: 'rental', title: 'التأجير'))),
-      if (Prefs.b('sec_tailoring')) ('الخياطة', Icons.content_cut, () => go(const ServiceScreen(kind: 'tailoring', title: 'الخياطة'))),
     ];
     return AppPage(
       title: 'التقارير',
-      body: ListView(padding: const EdgeInsets.all(10), children: [
-        const Text('جميع تقاريرك في مكان واحد', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
-        const SizedBox(height: 8),
+      body: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 16), children: [
         Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14)),
+          padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+          decoration: BoxDecoration(color: C.card.withValues(alpha: .6), borderRadius: BorderRadius.circular(24), border: Border.all(color: Colors.white12)),
           child: Column(children: [
+            const Text('جميع تقاريرك في مكان واحد', style: TextStyle(color: Colors.white70, fontSize: 13)),
+            const SizedBox(height: 10),
             for (final i in items)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.only(bottom: 9),
                 child: Material(
-                  color: C.blue2,
-                  borderRadius: BorderRadius.circular(14),
+                  color: Colors.transparent,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: i.$3,
-                    child: Padding(
-                      padding: const EdgeInsets.all(7),
+                    child: Ink(
+                      height: 42,
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), gradient: const LinearGradient(colors: [C.blue, C.blue2])),
                       child: Row(children: [
-                        Container(padding: const EdgeInsets.all(5), decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8)), child: Icon(i.$2, size: 18, color: Colors.white)),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(i.$1, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(i.$1, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700))),
+                        Container(
+                          width: 36,
+                          height: 30,
+                          margin: const EdgeInsetsDirectional.only(end: 6),
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(12)),
+                          child: Icon(i.$2, size: 18, color: Colors.white),
+                        ),
                       ]),
                     ),
                   ),

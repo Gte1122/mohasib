@@ -3,6 +3,7 @@ import 'package:printing/printing.dart';
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../lock.dart';
+import '../open_file.dart';
 import '../pdf_service.dart';
 import '../services.dart';
 import '../ui.dart';
@@ -246,12 +247,16 @@ class InvoiceDetail extends StatelessWidget {
         for (final l in items) ['${l['brandname']}', '${l['quantity']}', '${l['unitName'] ?? ''}', if (!dispatch) '${l['price']}', if (!dispatch) '${l['total']}'],
         if (!dispatch) ['الإجمالي', '${invoice['total']}'],
       ]);
-      await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')], fileNameOverrides: ['$name.xlsx']));
+      if (action == 'open') {
+        await openWithApp(bytes, '$name.xlsx', xlsxMime);
+      } else {
+        await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: xlsxMime)], fileNameOverrides: ['$name.xlsx']));
+      }
       return;
     }
     final bytes = await PdfService.invoice(kind, id, roll: roll, dispatch: dispatch);
     if (action == 'open') {
-      await Printing.layoutPdf(onLayout: (_) async => bytes);
+      await openWithApp(bytes, '$name.pdf', pdfMime);
     } else if (action == 'share') {
       await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
     } else {

@@ -7,6 +7,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'db.dart';
+import 'open_file.dart';
 import 'prefs.dart';
 import 'services.dart';
 import 'thermal.dart';
@@ -302,7 +303,7 @@ class PdfService {
         break;
       }
     } else if (preview) {
-      await Printing.layoutPdf(onLayout: (_) async => bytes);
+      await openWithApp(bytes, 'report.pdf', pdfMime);
     } else {
       await Printing.sharePdf(bytes: bytes, filename: 'report.pdf');
     }
