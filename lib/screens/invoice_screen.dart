@@ -131,6 +131,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       if (Prefs.b('blockOutOfStock')) return toast(context, 'نفدت كمية الصنف ${p['name']}');
       if (!Prefs.b('noLowStockAlert')) toast(context, 'تنبيه: نفدت كمية الصنف ${p['name']}');
     }
+    // a purchase return that is not tied to an invoice can only take what the store holds
+    final stock = (!sale && widget.isReturn && widget.origInvoice == null && (p['isServProd'] ?? 0) != 1) ? ((p['quantity'] as num?) ?? 0).toDouble() : null;
+    if (stock != null && stock <= 0) return toast(context, 'لا توجد كمية من ${p['name']} في المخزون لإرجاعها');
     final unit = defaultUnit(p);
     final i = lines.indexWhere((l) => l.productId == p['_id'] && l.unit == unit.$1 && !Prefs.b('repeatItems'));
     setState(() {
@@ -146,7 +149,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           unit: unit.$1,
           factor: unit.$2,
           barcode: p['barcode'] as String?,
-        )..taxRate = InvoiceTotals.rateFor(p, sale, taxPct));
+        )
+          ..taxRate = InvoiceTotals.rateFor(p, sale, taxPct)
+          ..maxBase = stock);
       }
       search.clear();
     });
