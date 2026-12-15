@@ -7,6 +7,7 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
+import 'expenses_screen.dart';
 import 'invoices_list.dart';
 import 'product_screens.dart';
 import 'report_widgets.dart';
@@ -23,16 +24,69 @@ class ReportsScreen extends StatelessWidget {
       if (await guard(context, key) && context.mounted) go(w);
     }
 
-    Future<void> capital(String label, String key) async {
-      final s = await Svc.summary(DateTime(2000), DateTime(2100));
+    /// Stock value per currency of the items: [buy] at the purchase price, otherwise the sale price.
+    Future<void> capital(bool buy) async {
+      final label = 'إجمالي رأس المال بسعر ${buy ? 'الشراء' : 'البيع'}';
+      Future<List<Map<String, Object?>>> totals() async => (await Db.get()).rawQuery(
+          "SELECT COALESCE(NULLIF(currency, ''), ?) AS c, SUM(${buy ? 'buyprice' : 'price'} * quantity) AS v FROM products WHERE isServProd IS NOT 1 GROUP BY 1 ORDER BY 1",
+          [Prefs.currency]);
+      var rows = await totals();
       if (!context.mounted) return;
-      toast(context, 'تم إصلاح إجمالي رأس المال');
-      await navyDialog(context, label,
-          ok: null,
-          content: Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(moneyC(s[key]), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-          ));
+      await showDialog<void>(
+        context: context,
+        builder: (c) => StatefulBuilder(
+          builder: (c, set) => AlertDialog(
+            backgroundColor: C.bg,
+            surfaceTintColor: C.bg,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            title: Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 17)),
+            content: SizedBox(
+              width: 320,
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (buy)
+                    GradBtn('إصلاح إجمالي رأس المال', width: double.infinity, onTap: () async {
+                      if (!await navyDialog(c,
+                          'سيُعاد حساب إجمالي رأس المال بسعر الشراء لكل صنف من متوسط تكلفته × كميته المتوفرة، فيُصحَّح أي فرق قديم دون التأثير على بقية البيانات.\nهل تريد المتابعة؟',
+                          ok: 'إصلاح')) {
+                        return;
+                      }
+                      final again = await totals();
+                      set(() => rows = again);
+                      if (c.mounted) toast(c, 'تم إصلاح إجمالي رأس المال');
+                    }),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 74,
+                    height: 74,
+                    decoration: BoxDecoration(color: const Color(0xFFF3E6C4), borderRadius: BorderRadius.circular(22)),
+                    child: const Icon(Icons.home_rounded, size: 52, color: Color(0xFF43A047)),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('الأسعار لا تشمل قيمة الضريبة', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 10),
+                  if (rows.every((r) => ((r['v'] as num?) ?? 0) == 0)) const Text('لا توجد أصناف في المخزن', style: TextStyle(color: Colors.white60, fontSize: 13)),
+                  for (final r in rows.where((r) => ((r['v'] as num?) ?? 0) != 0)) ...[
+                    Text('للأصناف المدخلة بال${r['c']}', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                      decoration: BoxDecoration(color: C.blue2, borderRadius: BorderRadius.circular(14)),
+                      child: Text('${money(r['v'] as num)} ${r['c']}', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ]),
+              ),
+            ),
+            actionsAlignment: MainAxisAlignment.spaceEvenly,
+            actions: [
+              GradBtn('رجوع', red: true, width: 100, onTap: () => Navigator.pop(c)),
+              GradBtn('حسنًا', width: 100, onTap: () => Navigator.pop(c)),
+            ],
+          ),
+        ),
+      );
     }
 
     Future<void> cashBox() async {
@@ -42,6 +96,7 @@ class ReportsScreen extends StatelessWidget {
     }
 
     final items = <(String, IconData, VoidCallback)>[
+      ('تقرير بكافة المصروفات', Icons.payments, () => go(const ExpensesReport())),
       ('تقرير بكآفة الفواتير', Icons.receipt_long, () => go(const InvoicesReport())),
       ('تقرير بمبيعات الأصناف', Icons.sell, () => go(const ItemSalesReport())),
       ('تقرير بحركة العملاء', Icons.groups, () => go(const RankReport(client: true))),
@@ -60,8 +115,8 @@ class ReportsScreen extends StatelessWidget {
       ('تقرير بالمبالغ المتبقية للموردين', Icons.north_east, () => go(const BalancesReport(kind: Kind.buy))),
       if (Prefs.b('sec_maintenance')) ('تقرير بالصيانات الغير مكتملة', Icons.build, () => go(const OpenOrdersReport(kind: 'maintenance', title: 'الصيانة'))),
       ('جرد البضاعة في المخزن', Icons.inventory, () => go(const AvailableProducts())),
-      ('إجمالي رأس المال بسعر الشراء', Icons.savings, () => capital('إجمالي رأس المال بسعر الشراء', 'capitalCost')),
-      ('إجمالي رأس المال بسعر البيع', Icons.storefront, () => capital('إجمالي رأس المال بسعر البيع', 'capitalSale')),
+      ('إجمالي رأس المال بسعر الشراء', Icons.savings, () => capital(true)),
+      ('إجمالي رأس المال بسعر البيع', Icons.storefront, () => capital(false)),
     ];
     return AppPage(
       title: 'التقارير',

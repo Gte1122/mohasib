@@ -22,7 +22,9 @@ class InvoiceScreen extends StatefulWidget {
   final Line? initial;
   /// The saved invoice being edited.
   final Map<String, Object?>? editing;
-  const InvoiceScreen({super.key, required this.kind, this.isReturn = false, this.initial, this.editing});
+  /// The invoice a return is taken from.
+  final int? origInvoice;
+  const InvoiceScreen({super.key, required this.kind, this.isReturn = false, this.initial, this.editing, this.origInvoice});
   @override
   State<InvoiceScreen> createState() => _InvoiceScreenState();
 }
@@ -231,6 +233,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         date: date,
         cashier: widget.editing == null ? Prefs.cashier : '${widget.editing!['cashier'] ?? ''}',
         replaces: widget.editing?['_id'] as int?,
+        origInvoice: widget.origInvoice ?? widget.editing?['origInv'] as int?,
         payMeth: res.method,
         installments: res.installments,
       );

@@ -181,6 +181,10 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
           GradBtn('حذف الصنف من القائمة', red: true, onTap: () => Navigator.pop(c, true)),
           GradBtn('حفظ', onTap: () {
             if (num0(qty.text) <= 0) return;
+            if (l.maxBase != null && num0(qty.text) * factor > l.maxBase! + 1e-6) {
+              fail(c, 'لا يمكن إرجاع أكثر من الكمية المتبقية في الفاتورة (${money(l.maxBase! / factor)} $unit)');
+              return;
+            }
             final unitCost = l.cost / l.factor;
             l
               ..unit = unit

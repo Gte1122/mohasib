@@ -32,6 +32,8 @@ class Line {
   int rev = 0;
   /// This product's tax percent; null means the general one.
   double? taxRate;
+  /// A return taken from an invoice: the most that may still go back, in base units.
+  double? maxBase;
   Line({this.productId, required this.name, this.qty = 1, required this.price, this.cost = 0, this.unit = '', this.barcode, this.factor = 1});
   double get total => qty * price;
   double get baseQty => qty * factor;
@@ -208,6 +210,24 @@ class Svc {
   }
 
   // ---------- invoices ----------
+  /// What of [productId] on invoice [invId] can still be returned, in base units:
+  /// bought or sold there, less what earlier returns took back.
+  static Future<double> returnable(Kind kind, int invId, int productId, {int? except}) async {
+    final d = await Db.get();
+    Future<double> sum(String ids, List<Object?> args) async {
+      final r = await d.rawQuery(
+          'SELECT SUM((t.quantity + COALESCE(t.bonus, 0)) * COALESCE(t.unitQty, 1)) s FROM ${kind.transTable} t WHERE t.product_id = ? AND t.invoice_id IN ($ids)',
+          [productId, ...args]);
+      return (r.first['s'] as num?)?.toDouble() ?? 0;
+    }
+
+    final bought = await sum('?', [invId]);
+    final back = await sum(
+        "SELECT _id FROM ${kind.invTable} WHERE origInv = ? AND returnedinvoice = 1 AND (isArchived IS NULL OR isArchived = 0)${except == null ? '' : ' AND _id != ?'}",
+        [invId, if (except != null) except]);
+    return (bought - back).clamp(0, double.infinity).toDouble();
+  }
+
   static Future<int> saveInvoice({
     required Kind kind,
     required bool isReturn,
@@ -227,6 +247,8 @@ class Svc {
     DateTime? date,
     /// Editing: this invoice is cancelled and re-saved under its number, all or nothing.
     int? replaces,
+    /// The invoice this return is taken from; its quantities cap the return.
+    int? origInvoice,
   }) async {
     if (lines.isEmpty) throw 'أضف صنفًا واحدًا على الأقل';
     final d = await Db.get();
@@ -238,6 +260,19 @@ class Svc {
     if (paid > tot.total + 0.0001) paid = tot.total;
     if (partyId == null && paid < tot.total - 0.0001) {
       throw 'اختر ${kind.partyLabel} للعمليات الآجلة';
+    }
+    if (isReturn && origInvoice != null) {
+      final need = <int, double>{};
+      for (final l in lines.where((l) => l.productId != null)) {
+        need[l.productId!] = (need[l.productId!] ?? 0) + l.qty * l.factor;
+      }
+      for (final e in need.entries) {
+        final left = await returnable(kind, origInvoice, e.key, except: replaces);
+        if (e.value > left + 1e-6) {
+          final name = lines.firstWhere((l) => l.productId == e.key).name;
+          throw 'كمية $name المرتجعة أكبر من الكمية المتبقية في الفاتورة الأصلية (المتبقي ${_n(left)})';
+        }
+      }
     }
     return d.transaction((t) async {
       final sale = kind == Kind.sale;
@@ -288,7 +323,7 @@ class Svc {
         'boxId': boxId, 'tax': tot.tax, 'cashier': cashier, 'notes': notes, 'isArchived': 0,
         'isIncTax': taxIncluded ? 1 : 0, 'invoiceNum': invNum, 'client_id': partyId,
         'type': paid >= tot.total - 0.0001 ? 1 : 0,
-        'returnedinvoice': isReturn ? 1 : 0, 'prepayment': paid, 'total': tot.total,
+        'returnedinvoice': isReturn ? 1 : 0, 'origInv': origInvoice, 'prepayment': paid, 'total': tot.total,
         'profit': profit, 'time': time, 'name': partyName, 'payMeth': payMeth,
         'discounttype': 0, 'discount': discount,
       });

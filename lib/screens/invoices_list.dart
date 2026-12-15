@@ -273,6 +273,9 @@ class InvoiceDetail extends StatelessWidget {
         content: const Text('سيتم فتح فاتورة مردود جديدة بهذا الصنف، ولن يتم تعديل هذه الفاتورة. أدخل الكمية المرتجعة في شاشة المردود ثم أكمل الحفظ.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 13)),
         ok: 'متابعة');
     if (!ok || !context.mounted) return;
+    final left = l['product_id'] == null ? null : await Svc.returnable(kind, invoice['_id'] as int, l['product_id'] as int);
+    if (!context.mounted) return;
+    if (left != null && left <= 1e-6) return fail(context, 'تم إرجاع كامل كمية هذا الصنف من الفاتورة');
     final line = Line(
       productId: l['product_id'] as int?,
       name: '${l['brandname']}',
@@ -280,13 +283,13 @@ class InvoiceDetail extends StatelessWidget {
       unit: '${l['unitName'] ?? ''}',
       factor: ((l['unitQty'] as num?) ?? 1).toDouble(),
       barcode: l['prodBarcode'] as String?,
-    );
+    )..maxBase = left;
     if (line.productId != null) {
       final p = await (await Db.get()).query('products', where: '_id = ?', whereArgs: [line.productId]);
       if (p.isNotEmpty) line.cost = (p.first['buyprice'] as num).toDouble() * line.factor;
     }
     if (!context.mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(kind: kind, isReturn: true, initial: line)));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(kind: kind, isReturn: true, initial: line, origInvoice: invoice['_id'] as int)));
   }
 
   @override
