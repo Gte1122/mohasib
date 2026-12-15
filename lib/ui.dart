@@ -225,7 +225,7 @@ class _PeriodBarState extends State<PeriodBar> {
                   alignment: Alignment.center,
                   margin: const EdgeInsets.symmetric(horizontal: 2),
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(color: tab == i ? C.blue : Colors.transparent, borderRadius: BorderRadius.circular(8)),
+                  decoration: BoxDecoration(color: tab == i ? C.thead : Colors.transparent, borderRadius: BorderRadius.circular(18)),
                   child: Text(labels[i], style: TextStyle(color: tab == i ? Colors.white : Colors.white70, fontSize: 13)),
                 ),
               ),
