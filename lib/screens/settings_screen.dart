@@ -10,6 +10,7 @@ import '../screen_on.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'barcode_settings.dart';
 import 'boxes_screen.dart';
 import 'service_screens.dart';
 
@@ -332,49 +333,6 @@ class _PrintSettingsState extends State<PrintSettings> {
         ('printDebt', 'طباعة المديونية في الفواتير', 'لطباعة مديونية العميل/المورد في الفاتورة', false),
         ('printTwo', 'طباعة فاتورتين مبيعيتين', 'عند التفعيل سيتم طباعة فاتورتين مبيعيتين عند تفعيل خيار الطباعة المبكرة', false),
       ]);
-}
-
-class BarcodeSettings extends StatefulWidget {
-  const BarcodeSettings({super.key});
-  @override
-  State<BarcodeSettings> createState() => _BarcodeSettingsState();
-}
-
-class _BarcodeSettingsState extends State<BarcodeSettings> {
-  late final Map<String, TextEditingController> n = {
-    for (final k in ['gapTop', 'gapBottom', 'gapBetween', 'height', 'width']) k: TextEditingController(text: '${Prefs.i('bc_$k', k == 'height' ? 30 : (k == 'width' ? 50 : 0))}')
-  };
-
-  Widget num(String k, String title) => NumSetting(title, null, n[k]!, (v) => Prefs.setI('bc_$k', int.tryParse(v) ?? 0));
-
-  @override
-  Widget build(BuildContext context) => AppPage(
-        title: 'إعدادات توليد الباركود',
-        bottom: saveBar(context, () async {
-          for (final e in n.entries) {
-            await Prefs.setI('bc_${e.key}', int.tryParse(e.value.text) ?? 0);
-          }
-        }),
-        body: ListView(children: [
-          SettingToggle('طباعة ملصقات الأصناف PDF', 'لطباعة الملصقات ب ملف PDF', Prefs.b('bc_pdf'), (v) async {
-            await Prefs.setB('bc_pdf', v);
-            setState(() {});
-          }),
-          SettingToggle('إظهار اسم الصنف والسعر', 'لإظهار بيانات الصنف أسفل الباركود', Prefs.b('bc_name'), (v) async {
-            await Prefs.setB('bc_name', v);
-            setState(() {});
-          }),
-          SettingToggle('إظهار رقم باركود الصنف', 'لإظهار رقم باركود الصنف أسفل ملصق الباركود', Prefs.b('bc_num'), (v) async {
-            await Prefs.setB('bc_num', v);
-            setState(() {});
-          }),
-          num('gapBetween', 'ادخل مسافة الفراغ بين الملصقات'),
-          num('gapTop', 'ادخل مسافة الفراغ أعلى الباركود'),
-          num('gapBottom', 'ادخل مسافة الفراغ أسفل الباركود'),
-          num('height', 'ادخل ارتفاع الباركود'),
-          num('width', 'ادخل عرض الباركود'),
-        ]),
-      );
 }
 
 class SystemSettings extends StatefulWidget {

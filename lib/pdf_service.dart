@@ -7,6 +7,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'db.dart';
+import 'label_settings.dart';
 import 'open_file.dart';
 import 'prefs.dart';
 import 'services.dart';
@@ -313,21 +314,31 @@ class PdfService {
   static Future<void> barcodeLabels(Map<String, Object?> p, int copies) async {
     final font = await PdfGoogleFonts.cairoRegular();
     final doc = pw.Document(theme: pw.ThemeData.withFont(base: font));
-    final w = Prefs.i('bc_width', 50).toDouble(), h = Prefs.i('bc_height', 30).toDouble();
-    final top = Prefs.i('bc_gapTop', 0).toDouble(), bottom = Prefs.i('bc_gapBottom', 0).toDouble(), between = Prefs.i('bc_gapBetween', 0).toDouble();
+    final (h, w) = LabelSettings.size;
     final code = '${p['barcode'] ?? ''}';
     // "PDF" off: the stickers go to the receipt printer, one under the other
-    final thermal = !Prefs.b('bc_pdf') && Thermal.ready;
+    final thermal = !LabelSettings.pdf && Thermal.ready;
     final paper = Thermal.widthMm;
-    pw.Widget label() => pw.Container(
-          margin: pw.EdgeInsets.only(bottom: between),
-          child: pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
-            pw.SizedBox(height: top),
-            pw.BarcodeWidget(barcode: pw.Barcode.code128(), data: code, width: (thermal && w > paper - 2 ? paper - 2 : w) * PdfPageFormat.mm, height: h * PdfPageFormat.mm, drawText: false),
-            if (Prefs.b('bc_num')) pw.Text(code, style: const pw.TextStyle(fontSize: 8)),
-            if (Prefs.b('bc_name')) pw.Text('${p['name']}  ${money(p['price'] as num?)}', textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: 9)),
-            pw.SizedBox(height: bottom),
-          ]),
+    final mm = PdfPageFormat.mm;
+    final lw = thermal && !LabelSettings.grid && w > paper - 2 ? paper - 2 : w;
+    final price = '${money(p['price'] as num?)}${LabelSettings.showCurrency ? ' ${Prefs.currency}' : ''}';
+    pw.Widget label() => pw.SizedBox(
+          width: (lw - (LabelSettings.grid ? 0.05 : 0)) * mm,
+          height: (h - (LabelSettings.grid ? 0.05 : 0)) * mm,
+          child: pw.Transform.translate(
+            offset: PdfPoint(LabelSettings.offsetX * mm, -LabelSettings.offsetY * mm),
+            child: pw.Column(mainAxisAlignment: pw.MainAxisAlignment.center, children: [
+              if (LabelSettings.showName) pw.Text('${p['name']}', textDirection: pw.TextDirection.rtl, maxLines: 1, style: pw.TextStyle(fontSize: (h * 0.2).clamp(5, 12).toDouble())),
+              pw.Expanded(
+                child: pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 1),
+                  child: pw.BarcodeWidget(barcode: LabelSettings.qr ? pw.Barcode.qrCode() : pw.Barcode.code128(), data: code, drawText: false),
+                ),
+              ),
+              if (LabelSettings.showNumber && !LabelSettings.qr) pw.Text(code, style: pw.TextStyle(fontSize: (h * 0.16).clamp(5, 10).toDouble())),
+              if (LabelSettings.showPrice) pw.Text(price, textDirection: pw.TextDirection.rtl, style: pw.TextStyle(fontSize: (h * 0.26).clamp(6, 14).toDouble(), fontWeight: pw.FontWeight.bold)),
+            ]),
+          ),
         );
     if (thermal) {
       doc.addPage(pw.Page(
@@ -343,11 +354,21 @@ class PdfService {
         return;
       }
     }
-    doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(20),
-      build: (_) => [pw.Wrap(spacing: 6, runSpacing: 6, children: [for (var i = 0; i < copies; i++) label()])],
-    ));
+    if (LabelSettings.grid) {
+      final per = LabelSettings.columns * LabelSettings.rows;
+      for (var start = 0; start < copies; start += per) {
+        final n = (copies - start).clamp(0, per);
+        doc.addPage(pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: pw.EdgeInsets.zero,
+          build: (_) => pw.Wrap(children: [for (var i = 0; i < n; i++) label()]),
+        ));
+      }
+    } else {
+      for (var i = 0; i < copies; i++) {
+        doc.addPage(pw.Page(pageFormat: PdfPageFormat(w * mm, h * mm, marginAll: 0), build: (_) => label()));
+      }
+    }
     await Printing.layoutPdf(onLayout: (_) async => doc.save());
   }
 }
