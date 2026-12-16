@@ -486,16 +486,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('${lines.length}'),
-              if (multi) ...[
-                const SizedBox(width: 6),
-                InkWell(onTap: screensDialog, child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white54), borderRadius: BorderRadius.circular(10)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.view_list, size: 14), Text(' شاشة ${cur + 1}', style: const TextStyle(fontSize: 11))]))),
-              ],
-            ]),
-            if (Prefs.b('showTotalTop')) Container(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: Text('الإجمالي : ${money(t.total)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 15))),
             Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.arrow_drop_down, size: 16), Text(Prefs.currency, style: const TextStyle(fontSize: 12))])),
+            if (Prefs.b('showTotalTop')) Container(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: Text('الإجمالي : ${money(t.total)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 15))),
             InkWell(onTap: pickDate, child: Padding(padding: const EdgeInsets.all(4), child: Text('${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}  ${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'ص' : 'م'}', style: const TextStyle(fontSize: 13)))),
+            Text('${lines.length}'),
           ]),
         ),
         Padding(
@@ -524,18 +518,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 onSubmitted: submitSearch,
               ),
             ),
-            IconButton(tooltip: 'عرض الأصناف بالصور', icon: const Icon(Icons.photo_library), onPressed: () => productPicker(
-              context, visible,
-              buy: !sale,
-              onPick: addProduct,
-              qtyOf: (p) => lines.where((l) => l.productId == p['_id']).fold<double>(0, (a, l) => a + l.qty),
-              unitOf: (p) => lines.where((l) => l.productId == p['_id']).firstOrNull?.unit ?? '',
-              onStep: (p, d) {
-                final l = lines.where((l) => l.productId == p['_id']).firstOrNull;
-                if (l != null) stepQty(l, d);
-              },
-              totals: () => (count: lines.length, total: lines.fold<double>(0, (a, l) => a + l.total)),
-            )),
+            IconButton(tooltip: 'عرض الأصناف بالصور', icon: const Icon(Icons.photo_library), onPressed: openPicker),
             IconButton(tooltip: 'إضافة صنف جديد', icon: const Icon(Icons.add_business_outlined), onPressed: addNewProduct),
           ]),
         ),
@@ -612,47 +595,54 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           child: DefaultTextStyle(
             style: const TextStyle(color: Colors.white, fontSize: 12),
             child: mini ? miniPanel(t, buttonLabel) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                _filter(store, ['جميع المخازن', ...stores], (v) => setState(() => store = v)),
-                _filter(currency, ['الكل', ...currencies], (v) => setState(() => currency = v)),
+              Row(children: [
+                _dropPill(store, ['جميع المخازن', ...stores], (v) => setState(() => store = v)),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'عرض الأصناف بالصور',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.grid_view, color: Colors.white),
+                  onPressed: openPicker,
+                ),
+                if (multi)
+                  IconButton(
+                    tooltip: 'شاشات الفواتير',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.format_list_numbered, color: Colors.white),
+                    onPressed: screensDialog,
+                  ),
+                const Spacer(),
+                _dropPill(currency, ['الكل', ...currencies], (v) => setState(() => currency = v)),
               ]),
-              if (taxPct > 0) Text('إجمالي الضريبة : ${money(t.tax)} ${Prefs.currency}', style: const TextStyle(color: C.blue)),
-              Text('الإجمالي بالـ${Prefs.currency} :'),
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-                alignment: Alignment.center,
-                child: Text('${money(sale ? lines.fold<double>(0, (a, l) => a + l.total) : t.total)} ${Prefs.currency}', style: const TextStyle(fontSize: 15, color: Colors.black87)),
-              ),
-              if (sale && !widget.isReturn && !Prefs.b('blockDiscount')) ...[
-                const SizedBox(height: 6),
-                Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('بعد الخصم :'), const SizedBox(height: 3), _box(money(t.total))])),
-                  const SizedBox(width: 6),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      _pill('خصم مبلغ', !discountPct, () => setState(() => discountPct = false)),
+              if (taxPct > 0) Text('إجمالي الضريبة : ${money(t.tax)} ${Prefs.currency}', style: const TextStyle(color: Colors.lightBlueAccent)),
+              const SizedBox(height: 8),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('الإجمالي :', style: TextStyle(fontSize: 14)), const SizedBox(height: 4), _box(money(lines.fold<double>(0, (a, l) => a + l.total)), cur: true)])),
+                if (sale && !widget.isReturn && !Prefs.b('blockDiscount')) ...[
+                  const SizedBox(width: 8),
+                  Expanded(child: Column(children: [
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      _pill('خ مبلغ', !discountPct, () => setState(() => discountPct = false)),
                       const SizedBox(width: 4),
-                      _pill('% خصم', discountPct, () => setState(() => discountPct = true)),
+                      _pill('خصم %', discountPct, () => setState(() => discountPct = true)),
                     ]),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     SizedBox(
-                      height: 34,
+                      height: 44,
                       child: TextField(
                         controller: discount,
                         onChanged: (_) => setState(() {}),
                         textAlign: TextAlign.center,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(color: Colors.black87),
-                        decoration: InputDecoration(isDense: true, hintText: discountPct ? 'خصم %' : 'خصم مبلغ', border: OutlineInputBorder(borderRadius: BorderRadius.circular(4))),
+                        decoration: InputDecoration(isDense: true, filled: true, fillColor: Colors.white, hintText: discountPct ? 'خصم %' : 'خصم مبلغ', hintStyle: const TextStyle(color: Colors.black38), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF1E9BC9), width: 1.5)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF1E9BC9), width: 2.5))),
                       ),
                     ),
                   ])),
-                  const SizedBox(width: 6),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('الإجمالي :'), const SizedBox(height: 3), _box(money(lines.fold<double>(0, (a, l) => a + l.total)))])),
-                ]),
-              ],
+                  const SizedBox(width: 8),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('بعد الخصم :', style: TextStyle(fontSize: 14)), const SizedBox(height: 4), _box(money(t.total))])),
+                ],
+              ]),
               const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: GradBtn(buttonLabel, height: 42, red: widget.isReturn, onTap: checkout)),
             ]),
@@ -679,6 +669,19 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         onTap: tap,
         child: Container(margin: const EdgeInsets.symmetric(horizontal: 2), width: 22, height: 22, decoration: BoxDecoration(color: c, shape: BoxShape.circle), child: Icon(i, size: 16, color: Colors.white)),
       );
+
+  Future<void> openPicker() => productPicker(
+              context, visible,
+              buy: !sale,
+              onPick: addProduct,
+              qtyOf: (p) => lines.where((l) => l.productId == p['_id']).fold<double>(0, (a, l) => a + l.qty),
+              unitOf: (p) => lines.where((l) => l.productId == p['_id']).firstOrNull?.unit ?? '',
+              onStep: (p, d) {
+                final l = lines.where((l) => l.productId == p['_id']).firstOrNull;
+                if (l != null) stepQty(l, d);
+              },
+              totals: () => (count: lines.length, total: lines.fold<double>(0, (a, l) => a + l.total)),
+            );
 
   Future<void> showLastPrice(Map<String, Object?> p) async {
     final r = await (await Db.get()).query('saleinvoicestrans',
@@ -723,11 +726,28 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         onChanged: (v) => on(v!),
       );
 
-  Widget _box(String v) => Container(
-        height: 34,
+  Widget _dropPill(String value, List<String> items, ValueChanged<String> on) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: C.blue2, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white24)),
+        child: DropdownButton<String>(
+          value: items.contains(value) ? value : items.first,
+          isDense: true,
+          dropdownColor: C.card,
+          iconEnabledColor: Colors.white,
+          underline: const SizedBox(),
+          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold, fontFamily: 'Almarai'),
+          items: [for (final s in items) DropdownMenuItem(value: s, child: Text(s == 'جميع المخازن' ? 'كل المخازن' : (s == 'الكل' ? 'كل العملات' : s)))],
+          onChanged: (v) => on(v!),
+        ),
+      );
+
+  Widget _box(String v, {bool cur = false}) => Container(
+        height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-        child: Text(v, style: const TextStyle(color: Colors.black87)),
+        child: cur
+            ? Text.rich(TextSpan(children: [TextSpan(text: '$v ', style: const TextStyle(color: Colors.black87)), TextSpan(text: Prefs.currency.length > 3 ? Prefs.currency.substring(0, 2) : Prefs.currency, style: const TextStyle(color: C.blue2))]))
+            : Text(v, style: const TextStyle(color: Colors.black87)),
       );
 
   Widget _pill(String t, bool on, VoidCallback tap) => GestureDetector(
