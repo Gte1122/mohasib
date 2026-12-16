@@ -221,6 +221,87 @@ class _BoxSettingsState extends State<BoxSettings> {
   }
 }
 
+/// Every pair of box currencies with its saved rate: (first, second, bigger, value).
+Future<List<((String, String), String, double?)>> loadRates() async {
+  final used = {for (final b in await listBoxes(all: true)) boxCurrency(b)}.toList();
+  final main = {for (final r in await (await Db.get()).query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
+  // the main currency goes last, so «1 دولار = … ريال» reads naturally
+  used.sort((a, b) => a == Prefs.currency ? 1 : b == Prefs.currency ? -1 : 0);
+  return [
+    for (var i = 0; i < used.length; i++)
+      for (var j = i + 1; j < used.length; j++)
+        () {
+          final p = (used[i], used[j]);
+          final r = savedRate(p.$1, p.$2, main);
+          return r == null || r >= 1 ? (p, p.$1, r) : (p, p.$2, 1 / r);
+        }(),
+  ];
+}
+
+Future<void> storeRate((String, String) p, String big, double v) async {
+  await Prefs.setS(pairKey(p.$1, p.$2), v > 0 ? '$big;$v' : '');
+  if (p.$2 == Prefs.currency) {
+    // empty is stored as 1, the «never entered» value
+    await (await Db.get()).update('currencies', {'rate': v <= 0 ? 1 : big == p.$1 ? v : 1 / v}, where: 'name = ?', whereArgs: [p.$1]);
+  }
+  await Prefs.setS('ratesSaved', DateTime.now().toIso8601String());
+}
+
+/// The quick rate fields at the top of the side menu.
+class DrawerRates extends StatefulWidget {
+  const DrawerRates({super.key});
+  @override
+  State<DrawerRates> createState() => _DrawerRatesState();
+}
+
+class _DrawerRatesState extends State<DrawerRates> {
+  List<((String, String), String, double?)> rows = [];
+  final fields = <(String, String), TextEditingController>{};
+  final changed = <(String, String)>{};
+
+  @override
+  void initState() {
+    super.initState();
+    loadRates().then((r) {
+      if (!mounted) return;
+      setState(() {
+        rows = [for (final x in r) if (x.$3 != null) x];
+        for (final x in rows) {
+          fields[x.$1] = TextEditingController(text: money(x.$3).replaceAll(',', ''));
+        }
+      });
+    });
+  }
+
+  Future<void> save((String, String) p, String big) async {
+    final v = num0(fields[p]!.text).toDouble();
+    if (v <= 0) return;
+    await storeRate(p, big, v);
+    if (!mounted) return;
+    setState(() => changed.remove(p));
+    toast(context, 'تم حفظ أسعار الصرف');
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (rows.isNotEmpty) const Text('أسعار الصرف', style: TextStyle(color: Colors.black54, fontSize: 11)),
+          for (final (p, big, _) in rows)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(children: [
+                Text('1 $big = ', style: const TextStyle(color: Colors.black87, fontSize: 12)),
+                Expanded(child: WField(c: fields[p], number: true, center: true, onChanged: (_) => setState(() => changed.add(p)), onSubmitted: (_) => save(p, big))),
+                const SizedBox(width: 4),
+                Text(currencySymbol(big == p.$1 ? p.$2 : p.$1), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)),
+                if (changed.contains(p)) IconButton(icon: const Icon(Icons.check, color: Colors.green), onPressed: () => save(p, big)),
+              ]),
+            ),
+        ]),
+      );
+}
+
 /// «أسعار الصرف» between the main currency and the other box currencies.
 /// currencies.rate keeps the value of one unit in the main currency.
 class RatesScreen extends StatefulWidget {
@@ -240,37 +321,28 @@ class _RatesScreenState extends State<RatesScreen> {
     load();
   }
 
+  bool dirty = false; // edited and not saved yet
+
   Future<void> load() async {
-    final used = {for (final b in await listBoxes(all: true)) boxCurrency(b)}.toList();
-    final main = {for (final r in await (await Db.get()).query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
+    final r = await loadRates();
     if (!mounted) return;
-    // the main currency goes last, so «1 دولار = … ريال» reads naturally
-    used.sort((a, b) => a == Prefs.currency ? 1 : b == Prefs.currency ? -1 : 0);
     setState(() {
-      pairs = [for (var i = 0; i < used.length; i++) for (var j = i + 1; j < used.length; j++) (used[i], used[j])];
-      for (final p in pairs) {
-        final r = savedRate(p.$1, p.$2, main);
-        bigger[p] = r == null || r >= 1 ? p.$1 : p.$2;
-        fields[p] = TextEditingController(text: r == null ? '' : money(r >= 1 ? r : 1 / r).replaceAll(',', ''));
+      dirty = false;
+      pairs = [for (final x in r) x.$1];
+      for (final (p, big, v) in r) {
+        bigger[p] = big;
+        fields[p] = TextEditingController(text: v == null ? '' : money(v).replaceAll(',', ''));
       }
     });
   }
 
   Future<void> save() async {
-    final d = await Db.get();
     for (final p in pairs) {
-      final v = num0(fields[p]!.text).toDouble();
-      final big = bigger[p]!;
-      await Prefs.setS(pairKey(p.$1, p.$2), v > 0 ? '$big;$v' : '');
-      if (p.$2 == Prefs.currency) {
-        // empty is stored as 1, the «never entered» value
-        await d.update('currencies', {'rate': v <= 0 ? 1 : big == p.$1 ? v : 1 / v}, where: 'name = ?', whereArgs: [p.$1]);
-      }
+      await storeRate(p, bigger[p]!, num0(fields[p]!.text).toDouble());
     }
-    await Prefs.setS('ratesSaved', DateTime.now().toIso8601String());
     if (!mounted) return;
     FocusScope.of(context).unfocus();
-    setState(() {});
+    setState(() => dirty = false);
     toast(context, 'تم حفظ أسعار الصرف');
   }
 
@@ -287,7 +359,7 @@ class _RatesScreenState extends State<RatesScreen> {
     return _panel(Column(children: [
       Row(children: [
         Text('1 $big = '),
-        Expanded(child: WField(c: fields[p], hint: 'السعر', number: true, center: true, fill: Colors.white)),
+        Expanded(child: WField(c: fields[p], hint: 'السعر', number: true, center: true, fill: Colors.white, onChanged: (_) => dirty = true)),
         const SizedBox(width: 6),
         Text(big == p.$1 ? p.$2 : p.$1),
       ]),
@@ -298,7 +370,10 @@ class _RatesScreenState extends State<RatesScreen> {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: GradBtn(c, height: 34, outlined: true, on: big == c, onTap: () => setState(() => bigger[p] = c)),
+              child: GradBtn(c, height: 34, outlined: true, on: big == c, onTap: () => setState(() {
+                bigger[p] = c;
+                dirty = true;
+              })),
             ),
           ),
       ]),
@@ -310,11 +385,15 @@ class _RatesScreenState extends State<RatesScreen> {
   Widget build(BuildContext context) => AppPage(
         title: 'أسعار الصرف',
         actions: [
-          IconButton(tooltip: 'الصندوق', icon: const Icon(Icons.account_balance_wallet_outlined), onPressed: () async {
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => const BoxesScreen()));
+          IconButton(tooltip: 'الصناديق', icon: const Icon(Icons.account_balance_wallet_outlined), onPressed: () async {
+            if (dirty) return toast(context, 'احفظ أسعار الصرف أولاً');
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => const BoxSettings()));
             load();
           }),
-          IconButton(tooltip: 'شرح', icon: const Icon(Icons.help_outline), onPressed: () => _help(context, 'أسعار الصرف', 'تُستخدم هذه الأسعار لتعبئة سعر التحويل تلقائياً عند التحويل بين صندوقين بعملتين مختلفتين.')),
+          IconButton(tooltip: 'شرح', icon: const Icon(Icons.help_outline), onPressed: () => _help(context, 'أسعار الصرف', '• اكتب سعر الصرف بين كل عملتين ثم اختر العملة الأكبر. مثال: إذا كان الدولار يساوي 1571 ريالاً يمنياً فاكتب 1571 واختر الدولار.\n'
+              '• يُستخدم السعر نفسه للتحويل في الاتجاهين، فلا تحتاج إلى كتابته مرتين.\n'
+              '• تظهر هنا عملات الصناديق والبنوك المضافة فقط. لإضافة عملة أضف صندوقاً أو بنكاً بعملتها من زر الصناديق أعلى الشاشة.\n'
+              '• تغيير السعر لا يغيّر الفواتير السابقة.')),
         ],
         body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
           _panel(Text(
@@ -325,7 +404,7 @@ class _RatesScreenState extends State<RatesScreen> {
             _panel(const Text('قم بإضافة صناديق بعملات مختلفة من الإعدادات، إعدادات الصناديق، لتظهر العملات هنا', textAlign: TextAlign.center))
           else ...[
             _panel(SwitchListTile(
-              title: _titled(context, 'إظهار أسعار الصرف في القائمة الجانبية', 'يضيف «سعر الصرف» إلى القائمة الجانبية في الشاشة الرئيسية.'),
+              title: _titled(context, 'إظهار أسعار الصرف في القائمة الجانبية', 'يُظهر أسعار الصرف المحفوظة أعلى القائمة الجانبية لتعديلها بسرعة أثناء العمل. من القائمة يُعدَّل الرقم فقط، ثم اضغط ✓ أو «تم» في لوحة المفاتيح للحفظ. إضافة سعر جديد أو حذفه أو تغيير العملة الأكبر تكون من هذه الشاشة.'),
               subtitle: const Text('لتعديل الأسعار بسرعة دون فتح هذه الشاشة'),
               value: Prefs.b('ratesInDrawer'),
               onChanged: (v) async {

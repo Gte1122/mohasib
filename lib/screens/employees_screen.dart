@@ -14,6 +14,7 @@ Future<bool> _employeeSheet(BuildContext context, [Map<String, Object?>? emp]) a
   final name = TextEditingController(text: '${emp?['name'] ?? ''}');
   final phone = TextEditingController(text: '${emp?['phone'] ?? ''}');
   final salary = TextEditingController(text: emp?['salary'] == null ? '' : '${emp!['salary']}');
+  final code = TextEditingController(text: '${emp?['empCode'] ?? ''}');
   final ok = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -45,6 +46,8 @@ Future<bool> _employeeSheet(BuildContext context, [Map<String, Object?>? emp]) a
               WField(c: phone, hint: 'رقم الجوال', number: true),
               const SizedBox(height: 6),
               WField(c: salary, hint: 'راتب الموظف', number: true),
+              const SizedBox(height: 6),
+              WField(c: code, hint: 'رمز الموظف (للحضور والانصراف)', number: true),
               const SizedBox(height: 8),
               const Text('إرسال الإشعارات عبر', style: TextStyle(fontSize: 12)),
               Row(children: [
@@ -65,6 +68,7 @@ Future<bool> _employeeSheet(BuildContext context, [Map<String, Object?>? emp]) a
     'phone': phone.text.trim(),
     'salary': isEmp ? num0(salary.text) : 0.0,
     'notifyVia': via,
+    'empCode': code.text.trim(),
   };
   emp == null ? await d.insert('employee', row) : await d.update('employee', row, where: '_id = ?', whereArgs: [emp['_id']]);
   return true;

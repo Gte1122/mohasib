@@ -9,6 +9,8 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'alerts_screen.dart';
 import 'backup_screen.dart';
+import 'attendance_screen.dart';
+import 'box_settings.dart';
 import 'boxes_screen.dart';
 import 'company_screen.dart';
 import 'employees_screen.dart';
@@ -55,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => w));
       bell.currentState?.load();
       scheduleExpiryNotices();
+      if (mounted) setState(() {}); // settings may have changed the menu
     }
     Future<void> locked(String key, Widget w) async {
       if (await guard(context, key) && mounted) await go(w);
@@ -78,6 +81,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final drawerItems = <(String, IconData, VoidCallback)>[
       ('عرض فواتير المبيعات', Icons.receipt_long, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale))),
       ('عرض فواتير المشتريات', Icons.receipt, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy))),
+      if (Prefs.b('sec_attendance')) ('الحضور والانصراف', Icons.how_to_reg, () => go(const AttendanceScreen())),
+      ('أسعار الصرف', Icons.currency_exchange, () => go(const RatesScreen())),
       ('طلبات الشراء', Icons.shopping_cart_checkout, () => go(const PurchaseOrdersScreen())),
       ('اضافة مردود مبيعات', Icons.assignment_return, () => go(const InvoiceScreen(kind: Kind.sale, isReturn: true))),
       ('اضافة مردود مشتريات', Icons.undo, () => go(const InvoiceScreen(kind: Kind.buy, isReturn: true))),
@@ -107,15 +112,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Center(child: Text('حساب تجريبي', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold))),
             ),
             const Divider(height: 1, color: Colors.black26),
-            Builder(builder: (_) => !Prefs.b('ratesInDrawer') ? const SizedBox.shrink() : ListTile(
-              dense: true,
-              leading: const Icon(Icons.currency_exchange, color: Colors.black87, size: 20),
-              title: const Text('سعر الصرف', style: TextStyle(color: Colors.black87, fontSize: 13)),
-              onTap: () {
-                Navigator.pop(context);
-                exchangeRates(context);
-              },
-            )),
+            Builder(builder: (_) => Prefs.b('ratesInDrawer') ? const DrawerRates() : const SizedBox.shrink()),
             for (final d in drawerItems)
               ListTile(
                 dense: true,
@@ -145,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Ink(
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(t.$2, size: 46, color: t.$3),
+                      t.$1 == 'الصندوق' ? const SafeIcon() : Icon(t.$2, size: 46, color: t.$3),
                       const SizedBox(height: 10),
                       Text(t.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 12)),
                     ]),
@@ -161,24 +158,29 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Rates of the other currencies against the main one; vouchers start from these.
-Future<void> exchangeRates(BuildContext context) async {
-  final d = await Db.get();
-  final rows = [for (final r in await d.query('currencies', orderBy: '_id')) if (r['name'] != Prefs.currency) r];
-  if (!context.mounted) return;
-  final fields = [for (final r in rows) TextEditingController(text: money(r['rate'] as num).replaceAll(',', ''))];
-  final ok = await appDialog(context, 'سعر الصرف مقابل ${Prefs.currency}',
-      ok: 'حفظ',
-      content: SizedBox(
-        width: 300,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < rows.length; i++)
-            Padding(padding: const EdgeInsets.only(top: 8), child: WField(c: fields[i], label: '${rows[i]['name']}', number: true, center: true)),
-        ]),
-      ));
-  if (!ok) return;
-  for (var i = 0; i < rows.length; i++) {
-    final v = num0(fields[i].text).toDouble();
-    if (v > 0) await d.update('currencies', {'rate': v}, where: '_id = ?', whereArgs: [rows[i]['_id']]);
+/// The home tile of «الصندوق»: a small safe.
+class SafeIcon extends StatelessWidget {
+  const SafeIcon({super.key});
+  @override
+  Widget build(BuildContext context) => const CustomPaint(size: Size(46, 46), painter: _SafePainter());
+}
+
+class _SafePainter extends CustomPainter {
+  const _SafePainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 46);
+    Paint fill(int c) => Paint()..color = Color(c);
+    RRect box(double l, double t, double w, double h) => RRect.fromRectAndRadius(Rect.fromLTWH(l, t, w, h), const Radius.circular(3));
+    canvas.drawRect(const Rect.fromLTWH(8, 39, 6, 5), fill(0xFF4A5560));
+    canvas.drawRect(const Rect.fromLTWH(32, 39, 6, 5), fill(0xFF4A5560));
+    canvas.drawRRect(box(3, 4, 40, 36), fill(0xFF78848F));
+    canvas.drawRRect(box(8, 9, 30, 26), fill(0xFFAEB8C2));
+    canvas.drawCircle(const Offset(21, 22), 7, fill(0xFF4A5560));
+    canvas.drawCircle(const Offset(21, 22), 3, fill(0xFFE5E9ED));
+    canvas.drawRRect(box(31, 17, 3, 10), fill(0xFF4A5560));
   }
+
+  @override
+  bool shouldRepaint(_SafePainter old) => false;
 }

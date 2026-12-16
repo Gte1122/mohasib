@@ -122,8 +122,8 @@ class _DateAndMethodState extends State<DateAndMethod> {
 
 BoxDecoration get _card => BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18));
 
-Widget _balance(num v, String currency) => Center(
-      child: Container(
+Widget _balance(num v, String currency, VoidCallback onTap) => Center(
+      child: GestureDetector(onTap: onTap, child: Container(
         margin: const EdgeInsets.all(6),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
@@ -131,8 +131,12 @@ Widget _balance(num v, String currency) => Center(
           TextSpan(text: money(v), style: TextStyle(color: v < 0 ? C.red : Colors.black87)),
           TextSpan(text: ' ${currencySymbol(currency)}', style: const TextStyle(color: C.blue2)),
         ]), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-      ),
+      )),
     );
+
+/// Tapping a balance moves on to the next box.
+Map<String, Object?> _nextBox(List<Map<String, Object?>> boxes, Map<String, Object?> current) =>
+    boxes.isEmpty ? current : boxes[(boxes.indexWhere((b) => b['_id'] == current['_id']) + 1) % boxes.length];
 
 Widget _boxSwitch(List<Map<String, Object?>> boxes, int? current, void Function(Map<String, Object?>) on) => PopupMenuButton<int>(
       tooltip: 'تغيير الصندوق',
@@ -215,7 +219,7 @@ class _BoxesScreenState extends State<BoxesScreen> {
       title: '${b['name']}',
       actions: [if (boxes.length > 1) _boxSwitch(boxes, b['_id'] as int, (x) => setState(() => box = x))],
       body: ListView(padding: const EdgeInsets.all(10), children: [
-        _balance((b['total'] as num?) ?? 0, boxCurrency(b)),
+        _balance((b['total'] as num?) ?? 0, boxCurrency(b), () => setState(() => box = _nextBox(boxes, b))),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: _card,
@@ -370,7 +374,10 @@ class _BoxMovementsState extends State<BoxMovements> {
           IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: printDialog),
         ],
         body: Column(children: [
-          _balance((box['total'] as num?) ?? 0, boxCurrency(box)),
+          _balance((box['total'] as num?) ?? 0, boxCurrency(box), () {
+            box = _nextBox(boxes, box);
+            load();
+          }),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: WField(hint: 'البحث بواسطة البيان', center: true, onChanged: (v) {

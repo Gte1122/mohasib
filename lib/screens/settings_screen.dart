@@ -342,7 +342,7 @@ class _SystemSettingsState extends State<SystemSettings> {
             setState(() {});
           }),
           NumSetting('عدد الأرقام العشرية بعد الفاصلة', 'اضبط عدد الأرقام العشرية التي تظهر بعد الفاصلة في المبالغ', dec, (v) => Prefs.setI('decimals', int.tryParse(v) ?? 2)),
-          for (final s in const [('maintenance', 'قسم الصيانة', 'لتفعيل خاصية الصيانة وتقريرها'), ('programming', 'قسم البرمجة', 'لتفعيل خاصية البرمجة في شاشة الصيانة'), ('rental', 'قسم التأجير', 'لتفعيل خاصية التأجير وتقريره'), ('tailoring', 'قسم الخياطة', 'لتفعيل خاصية الخياطة وتقريرها')])
+          for (final s in const [('attendance', 'الحضور والانصراف', 'لتسجيل دوام الموظفين برمز لكل موظف'), ('maintenance', 'قسم الصيانة', 'لتفعيل خاصية الصيانة وتقريرها'), ('programming', 'قسم البرمجة', 'لتفعيل خاصية البرمجة في شاشة الصيانة'), ('rental', 'قسم التأجير', 'لتفعيل خاصية التأجير وتقريره'), ('tailoring', 'قسم الخياطة', 'لتفعيل خاصية الخياطة وتقريرها')])
             SettingToggle(s.$2, s.$3, Prefs.b('sec_${s.$1}'), (v) async {
               await Prefs.setB('sec_${s.$1}', v);
               setState(() {});

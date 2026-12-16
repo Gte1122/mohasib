@@ -22,6 +22,7 @@ class Db {
         },
         onOpen: (d) async {
           await d.execute('CREATE TABLE IF NOT EXISTS product_serials (_id INTEGER PRIMARY KEY AUTOINCREMENT, prodId INTEGER, serial TEXT, sold INTEGER DEFAULT 0)');
+          await d.execute('CREATE TABLE IF NOT EXISTS attendance (_id INTEGER PRIMARY KEY AUTOINCREMENT, employeeId INTEGER, day TEXT, inTime TEXT, outTime TEXT, shift INTEGER)');
           final cols = await d.rawQuery('PRAGMA table_info(products)');
           if (!cols.any((c) => c['name'] == 'image')) await d.execute('ALTER TABLE products ADD COLUMN image TEXT');
           for (final (table, col) in const [
@@ -30,6 +31,7 @@ class Db {
             ('suppliers', 'commercialNo TEXT'),
             ('suppliers', 'notifyVia TEXT'),
             ('employee', 'notifyVia TEXT'),
+            ('employee', 'empCode TEXT'),
             ('saleinvoicestrans', 'bonus REAL'),
             ('buyinvoicestrans', 'bonus REAL'),
             ('suppliers', 'cur2 TEXT'),
