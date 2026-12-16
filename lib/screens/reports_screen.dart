@@ -31,6 +31,19 @@ class ReportsScreen extends StatelessWidget {
           "SELECT COALESCE(NULLIF(currency, ''), ?) AS c, SUM(${buy ? 'buyprice' : 'price'} * quantity) AS v FROM products WHERE isServProd IS NOT 1 GROUP BY 1 ORDER BY 1",
           [Prefs.currency]);
       var rows = await totals();
+      // value of one unit in the main currency; 1 means no rate was entered
+      final rates = {for (final r in await (await Db.get()).query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
+      double? rateOf(Object? c) => c == Prefs.currency ? 1.0 : (rates['$c'] == 1 ? null : rates['$c']);
+      Widget converted() {
+        final used = [for (final r in rows) if (((r['v'] as num?) ?? 0) != 0) r];
+        if (used.every((r) => r['c'] == Prefs.currency)) return const SizedBox.shrink();
+        final missing = [for (final r in used) if (rateOf(r['c']) == null) '${r['c']}'];
+        if (missing.isNotEmpty) {
+          return Text('أدخل سعر صرف ${missing.join('، ')} لعرض الإجمالي الموحد', textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12));
+        }
+        final sum = used.fold<double>(0, (t, r) => t + (r['v'] as num) * rateOf(r['c'])!);
+        return Text('الإجمالي بما يعادل ${Prefs.currency}: ${money(sum)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold));
+      }
       if (!context.mounted) return;
       await showDialog<void>(
         context: context,
@@ -76,6 +89,7 @@ class ReportsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                   ],
+                  converted(),
                 ]),
               ),
             ),

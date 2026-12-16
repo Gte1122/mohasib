@@ -57,7 +57,7 @@ class _PrinterPanelState extends State<PrinterPanel> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Prefs.i('paper', 58) == mm ? Icons.radio_button_checked : Icons.radio_button_off, color: C.blue2, size: 18),
             const SizedBox(width: 6),
-            Text('$mm مم', style: const TextStyle(color: Colors.black87)),
+            Text('$mm مم', style: const TextStyle(color: Colors.white)),
           ]),
         ),
       );
@@ -67,13 +67,13 @@ class _PrinterPanelState extends State<PrinterPanel> {
     final name = Prefs.s('btName');
     return Container(
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
+      decoration: BoxDecoration(color: C.card, border: Border.all(color: const Color(0xFF2B6F99)), borderRadius: BorderRadius.circular(12)),
       child: Column(children: [
         ListTile(
           dense: true,
           leading: const Icon(Icons.bluetooth, color: Colors.red),
-          title: const Text('إعدادات الطابعة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87)),
-          trailing: Icon(open ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: Colors.black54),
+          title: const Text('إعدادات الطابعة', textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+          trailing: Icon(open ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: Colors.white70),
           onTap: () async {
             if (!open && !await widget.allow()) return;
             if (mounted) setState(() => open = !open);
@@ -85,8 +85,8 @@ class _PrinterPanelState extends State<PrinterPanel> {
             child: Column(children: [
               DropdownButton<String>(
                 value: Prefs.s('printerType', 'bt'),
-                dropdownColor: Colors.white,
-                style: const TextStyle(color: Colors.black87, fontSize: 13),
+                dropdownColor: C.blue2,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
                 items: const [DropdownMenuItem(value: 'bt', child: Text('بلوتوث')), DropdownMenuItem(value: 'usb', child: Text('USB'))],
                 onChanged: (v) async {
                   await Prefs.setS('printerType', v!);
@@ -96,7 +96,7 @@ class _PrinterPanelState extends State<PrinterPanel> {
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [paper(58), paper(80)]),
               if (!Thermal.usb)
                 Row(children: [
-                  Expanded(child: Text(name.isEmpty ? 'اسم الطابعة' : name, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54))),
+                  Expanded(child: Text(name.isEmpty ? 'اسم الطابعة' : name, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70))),
                   Expanded(child: GradBtn('اختر طابعة بلوتوث', onTap: choose)),
                 ]),
               const SizedBox(height: 6),

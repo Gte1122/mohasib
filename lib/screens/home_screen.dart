@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../alerts.dart';
 import 'import_screen.dart';
 import '../db.dart';
@@ -12,6 +13,7 @@ import 'backup_screen.dart';
 import 'attendance_screen.dart';
 import 'box_settings.dart';
 import 'boxes_screen.dart';
+import 'home_icons.dart';
 import 'company_screen.dart';
 import 'employees_screen.dart';
 import 'expenses_screen.dart';
@@ -62,39 +64,35 @@ class _HomeScreenState extends State<HomeScreen> {
     Future<void> locked(String key, Widget w) async {
       if (await guard(context, key) && mounted) await go(w);
     }
-    const tileLocks = {'الإعدادات': 'lockSettings', 'الاستعلامات والتقارير': 'lockReports'};
-    final tiles = <(String, IconData, Color, Widget)>[
-      ('فاتورة مبيعات', Icons.receipt_long, const Color(0xFF3F7CD8), const InvoiceScreen(kind: Kind.sale)),
-      ('فاتورة مشتريات', Icons.shopping_basket, const Color(0xFFE08A2E), const InvoiceScreen(kind: Kind.buy)),
-      ('المخزن', Icons.storefront, const Color(0xFFC0563B), const WarehouseScreen()),
-      ('العملاء', Icons.groups, const Color(0xFF333F50), const PartiesScreen(kind: Kind.sale)),
-      ('الموردين', Icons.local_shipping, const Color(0xFFD9534F), const PartiesScreen(kind: Kind.buy)),
-      ('حركة الشركة', Icons.trending_up, const Color(0xFFF0A020), const CompanyScreen()),
-      ('الصندوق', Icons.lock, const Color(0xFF6B6B7B), const BoxesScreen()),
-      ('المصروفات', Icons.request_quote, const Color(0xFF5BA55B), const ExpensesScreen()),
-      ('الموظفين', Icons.badge, const Color(0xFF2F5D8C), const EmployeesScreen()),
-      ('الاستعلامات والتقارير', Icons.bar_chart, const Color(0xFF2E9D6B), const ReportsScreen()),
-      ('الإعدادات', Icons.tune, Colors.black87, const SettingsScreen()),
-      ('تخزين واستعادة البيانات', Icons.cloud_sync, const Color(0xFF3FA0E8), const BackupScreen()),
+    const tileLocks = {'الإعدادات': 'lockSettings', 'التقارير': 'lockReports'};
+    // right to left, row by row
+    const tiles = <(String, Widget)>[
+      ('فاتورة مبيعات', InvoiceScreen(kind: Kind.sale)),
+      ('فاتورة مشتريات', InvoiceScreen(kind: Kind.buy)),
+      ('المخزن', WarehouseScreen()),
+      ('العملاء', PartiesScreen(kind: Kind.sale)),
+      ('الموردين', PartiesScreen(kind: Kind.buy)),
+      ('حركة الشركة', CompanyScreen()),
+      ('الصندوق', BoxesScreen()),
+      ('المصروفات', ExpensesScreen()),
+      ('الموظفين', EmployeesScreen()),
+      ('التقارير', ReportsScreen()),
+      ('الإعدادات', SettingsScreen()),
+      ('تخزين البيانات', BackupScreen()),
     ];
 
     final drawerItems = <(String, IconData, VoidCallback)>[
-      ('عرض فواتير المبيعات', Icons.receipt_long, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale))),
-      ('عرض فواتير المشتريات', Icons.receipt, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy))),
+      ('فواتير المبيعات', Icons.point_of_sale, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale))),
+      ('فواتير المشتريات', Icons.shopping_cart, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy))),
       if (Prefs.b('sec_attendance')) ('الحضور والانصراف', Icons.how_to_reg, () => go(const AttendanceScreen())),
+      ('طلبات الشراء', Icons.assignment, () => go(const PurchaseOrdersScreen())),
+      ('اضافة مردود مبيعات', Icons.redo, () => go(const InvoiceScreen(kind: Kind.sale, isReturn: true))),
+      ('اضافة مردود مشتريات', Icons.reply, () => go(const InvoiceScreen(kind: Kind.buy, isReturn: true))),
+      ('مردود فواتير البيع', Icons.receipt_long, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale, returnsOnly: true))),
+      ('مردود فواتير الشراء', Icons.receipt, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy, returnsOnly: true))),
       ('أسعار الصرف', Icons.currency_exchange, () => go(const RatesScreen())),
-      ('طلبات الشراء', Icons.shopping_cart_checkout, () => go(const PurchaseOrdersScreen())),
-      ('اضافة مردود مبيعات', Icons.assignment_return, () => go(const InvoiceScreen(kind: Kind.sale, isReturn: true))),
-      ('اضافة مردود مشتريات', Icons.undo, () => go(const InvoiceScreen(kind: Kind.buy, isReturn: true))),
-      ('تقرير بتعاملات الصندوق', Icons.attach_money, () => go(const BoxesScreen())),
-      ('عرض مردود فواتير البيع', Icons.inventory, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale, returnsOnly: true))),
-      ('عرض مردود فواتير الشراء', Icons.inventory_outlined, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy, returnsOnly: true))),
-      ('استيراد الأصناف من اكسل', Icons.import_export, () => go(const ImportProductsScreen())),
-      ('تواصل معنا', Icons.phone, () => info(context, 'للتواصل مع مطوّر التطبيق الأصلي استخدم قنواته الرسمية.')),
-      ('تفعيل التطبيق', Icons.vpn_key, () => info(context, 'هذه النسخة المعاد بناؤها لا تحتاج إلى تفعيل.')),
-      ('شرح التطبيق', Icons.play_circle_outline, () => info(context, 'سيُضاف شرح مصوّر لاحقًا.')),
-      ('سياسة الخصوصية', Icons.policy, () => info(context, 'جميع البيانات تُحفظ على جهازك فقط ولا تُرسل إلى أي خادم.')),
-      ('تسجيل الخروج', Icons.logout, () => info(context, 'لا يوجد تسجيل دخول في هذه النسخة.')),
+      ('استيراد الأصناف من اكسل', Icons.upload_file, () => go(const ImportProductsScreen())),
+      ('خروج', Icons.logout, () => SystemNavigator.pop()),
     ];
 
     return Scaffold(
@@ -104,20 +102,21 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [AlertBell(key: bell)],
       ),
       drawer: Drawer(
-        backgroundColor: Colors.white,
+        backgroundColor: C.card,
         child: SafeArea(
           child: ListView(children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: Text('حساب تجريبي', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold))),
+            const ListTile(
+              leading: CircleAvatar(backgroundColor: Colors.white12, child: Icon(Icons.person, color: Colors.white)),
+              title: Text('المحاسب', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              subtitle: Text('المُستخدم: ضيف', style: TextStyle(color: Colors.white70, fontSize: 12)),
             ),
-            const Divider(height: 1, color: Colors.black26),
+            const Divider(height: 1, color: Colors.white24),
             Builder(builder: (_) => Prefs.b('ratesInDrawer') ? const DrawerRates() : const SizedBox.shrink()),
             for (final d in drawerItems)
               ListTile(
                 dense: true,
-                leading: Icon(d.$2, color: Colors.black87, size: 20),
-                title: Text(d.$1, style: const TextStyle(color: Colors.black87, fontSize: 13)),
+                leading: Icon(d.$2, color: const Color(0xFF29B6F6), size: 20),
+                title: Text(d.$1, style: const TextStyle(color: Colors.white, fontSize: 13)),
                 onTap: () {
                   Navigator.pop(context);
                   d.$3();
@@ -136,16 +135,23 @@ class _HomeScreenState extends State<HomeScreen> {
             childAspectRatio: .95,
             children: [
               for (final t in tiles)
-                InkWell(
-                  onTap: () => locked(tileLocks[t.$1] ?? '', t.$4),
-                  borderRadius: BorderRadius.circular(6),
+                Material(
+                  color: Colors.transparent,
                   child: Ink(
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      t.$1 == 'الصندوق' ? const SafeIcon() : Icon(t.$2, size: 46, color: t.$3),
-                      const SizedBox(height: 10),
-                      Text(t.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 12)),
-                    ]),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF1D4868), Color(0xFF0F2B45)]),
+                      border: Border.all(color: const Color(0xFF2B6F99)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => locked(tileLocks[t.$1] ?? '', t.$2),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        TileIcon(t.$1),
+                        const SizedBox(height: 8),
+                        Text(t.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                      ]),
+                    ),
                   ),
                 ),
             ],
@@ -156,31 +162,4 @@ class _HomeScreenState extends State<HomeScreen> {
       floatingActionButton: const VoucherFab(),
     );
   }
-}
-
-/// The home tile of «الصندوق»: a small safe.
-class SafeIcon extends StatelessWidget {
-  const SafeIcon({super.key});
-  @override
-  Widget build(BuildContext context) => const CustomPaint(size: Size(46, 46), painter: _SafePainter());
-}
-
-class _SafePainter extends CustomPainter {
-  const _SafePainter();
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 46);
-    Paint fill(int c) => Paint()..color = Color(c);
-    RRect box(double l, double t, double w, double h) => RRect.fromRectAndRadius(Rect.fromLTWH(l, t, w, h), const Radius.circular(3));
-    canvas.drawRect(const Rect.fromLTWH(8, 39, 6, 5), fill(0xFF4A5560));
-    canvas.drawRect(const Rect.fromLTWH(32, 39, 6, 5), fill(0xFF4A5560));
-    canvas.drawRRect(box(3, 4, 40, 36), fill(0xFF78848F));
-    canvas.drawRRect(box(8, 9, 30, 26), fill(0xFFAEB8C2));
-    canvas.drawCircle(const Offset(21, 22), 7, fill(0xFF4A5560));
-    canvas.drawCircle(const Offset(21, 22), 3, fill(0xFFE5E9ED));
-    canvas.drawRRect(box(31, 17, 3, 10), fill(0xFF4A5560));
-  }
-
-  @override
-  bool shouldRepaint(_SafePainter old) => false;
 }

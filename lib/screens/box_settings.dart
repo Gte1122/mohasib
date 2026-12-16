@@ -286,12 +286,12 @@ class _DrawerRatesState extends State<DrawerRates> {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (rows.isNotEmpty) const Text('أسعار الصرف', style: TextStyle(color: Colors.black54, fontSize: 11)),
+          if (rows.isNotEmpty) const Text('أسعار الصرف', style: TextStyle(color: Colors.white70, fontSize: 11)),
           for (final (p, big, _) in rows)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Row(children: [
-                Text('1 $big = ', style: const TextStyle(color: Colors.black87, fontSize: 12)),
+                Text('1 $big = ', style: const TextStyle(color: Colors.white, fontSize: 12)),
                 Expanded(child: WField(c: fields[p], number: true, center: true, onChanged: (_) => setState(() => changed.add(p)), onSubmitted: (_) => save(p, big))),
                 const SizedBox(width: 4),
                 Text(currencySymbol(big == p.$1 ? p.$2 : p.$1), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)),
