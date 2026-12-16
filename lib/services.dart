@@ -121,14 +121,14 @@ class Svc {
 
   // ---------- cash boxes ----------
   /// Adds a signed [amount] to a box and writes a ledger row.
-  static Future<void> _box(DatabaseExecutor t, int boxId, double amount, String process, String? notes, {String? time}) async {
+  static Future<void> _box(DatabaseExecutor t, int boxId, double amount, String process, String? notes, {String? time, int? method}) async {
     final r = await t.query('moneyboxes', where: '_id = ?', whereArgs: [boxId]);
     final cur = r.isEmpty ? 0.0 : (r.first['total'] as num?)?.toDouble() ?? 0;
     final after = cur + amount;
     await t.update('moneyboxes', {'total': after}, where: '_id = ?', whereArgs: [boxId]);
     await t.insert('moneybox', {
       'process': process, 'money': amount, 'moneyafter': after,
-      'time': time ?? nowIso(), 'isArchived': 0, 'notes': notes, 'boxId': boxId,
+      'time': time ?? nowIso(), 'payMethod': method, 'isArchived': 0, 'notes': notes, 'boxId': boxId,
     });
   }
 
@@ -139,12 +139,19 @@ class Svc {
     return DateTime(day.year, day.month, day.day, now.hour, now.minute, now.second).toIso8601String();
   }
 
-  static Future<void> transferBetweenBoxes(int from, int to, double amount, {double rate = 1, String? notes, DateTime? date}) async {
+  /// Manual add (positive) or deduct (negative) from the box screen.
+  static Future<void> boxEntry(int boxId, double amount, String process, {int? method, DateTime? date}) async {
+    final d = await Db.get();
+    final time = _onDay(date);
+    await d.transaction((t) => _box(t, boxId, amount, process, null, time: time, method: method));
+  }
+
+  static Future<void> transferBetweenBoxes(int from, int to, double amount, {double rate = 1, String? notes, DateTime? date, int? method}) async {
     final d = await Db.get();
     final time = _onDay(date);
     await d.transaction((t) async {
-      await _box(t, from, -amount, 'تحويل إلى صندوق آخر', notes, time: time);
-      await _box(t, to, amount * rate, 'تحويل من صندوق آخر', notes, time: time);
+      await _box(t, from, -amount, 'تحويل إلى صندوق آخر', notes, time: time, method: method);
+      await _box(t, to, amount * rate, 'تحويل من صندوق آخر', notes, time: time, method: method);
     });
   }
 
@@ -406,7 +413,7 @@ class Svc {
       }
       if (paid > 0) {
         final cashIn = sale != isReturn;
-        await _box(t, boxId, cashIn ? paid : -paid, '$label رقم $invNum', notes);
+        await _box(t, boxId, cashIn ? paid : -paid, '$label رقم $invNum', notes, method: payMeth);
       }
       return invId;
     });

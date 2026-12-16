@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Center(child: Text('حساب تجريبي', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold))),
             ),
             const Divider(height: 1, color: Colors.black26),
-            ListTile(
+            Builder(builder: (_) => !Prefs.b('ratesInDrawer', true) ? const SizedBox.shrink() : ListTile(
               dense: true,
               leading: const Icon(Icons.currency_exchange, color: Colors.black87, size: 20),
               title: const Text('سعر الصرف', style: TextStyle(color: Colors.black87, fontSize: 13)),
@@ -115,7 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Navigator.pop(context);
                 exchangeRates(context);
               },
-            ),
+            )),
             for (final d in drawerItems)
               ListTile(
                 dense: true,

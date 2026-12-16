@@ -34,7 +34,7 @@ class ReportDoc {
 }
 
 /// "طباعة التقرير": PDF or Excel, open / share / share as image.
-Future<void> printReport(BuildContext context, ReportDoc Function() build) async {
+Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widget? header}) async {
   var excel = false;
   final action = await showDialog<String>(
     context: context,
@@ -46,7 +46,12 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build) async
         title: const Text('طباعة التقرير', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 16)),
         content: SizedBox(
           width: 320,
-          child: ExportChoices(excel: excel, onExcel: (v) => set(() => excel = v), label: excel ? 'تقرير إكسل' : 'تقرير PDF', onAction: (a) => Navigator.pop(c, a)),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (header != null) header,
+              ExportChoices(excel: excel, onExcel: (v) => set(() => excel = v), label: excel ? 'تقرير إكسل' : 'تقرير PDF', onAction: (a) => Navigator.pop(c, a)),
+            ]),
+          ),
         ),
       ),
     ),

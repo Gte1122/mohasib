@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main, purchases-screen, parties-screen, employees-screen]
+    branches: [main, purchases-screen, parties-screen, employees-screen, 'screen-*']
   workflow_dispatch:
 
 # a newer push replaces a build that is still running on the same branch

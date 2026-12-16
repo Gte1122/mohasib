@@ -12,7 +12,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'barcode_settings.dart';
 import 'sale_buy_settings.dart';
-import 'boxes_screen.dart';
+import 'box_settings.dart';
 import 'service_screens.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -21,7 +21,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
-    final items = <(String, Widget)>[
+    final items = <(String, Widget?)>[
       ('إعدادات الفواتير', const InvoiceSettings()),
       ('إعدادات الأصناف', const ProductSettings()),
       ('إعدادات البيع والشراء', const SaleBuySettings()),
@@ -30,18 +30,20 @@ class SettingsScreen extends StatelessWidget {
       ('إعدادات النظام', const SystemSettings()),
       ('إعدادات الضريبة', const TaxSettings()),
       ('ترقيم السندات والفواتير', const NumberingSettings()),
-      ('تنسيق تقارير PDF', const PdfFormatSettings()),
-      ('إرسال الإشعارات', const NotifySettings()),
-      ('إعدادات العملة', const CurrencySettings()),
-      ('قفل الشاشات', const LockSettings()),
-      ('تفضيلات الطابعة الحرارية', const ThermalSettings()),
+      ('تنسيق التقارير', const PdfFormatSettings()),
+      ('إرسال الإشعارات النصية', const NotifySettings()),
+      ('إعدادات الصناديق', const BoxSettings()),
+      ('تعديل مسميات النظام', null),
+      ('إدارة الأمان والصلاحيات', const LockSettings()),
+      ('تغيير عملات الأصناف', null),
+      ('تفضيلات الطباعة', const ThermalSettings()),
       ('الإقفال السنوي', const YearCloseScreen()),
+      ('إعدادات العملة', const CurrencySettings()),
     ];
     return AppPage(
       title: 'الإعدادات',
       body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
-        for (final i in items) SettingNav(i.$1, () => go(i.$2)),
-        SettingNav('إعدادات الصناديق والبنوك', () => go(const BoxSettings())),
+        for (final i in items) SettingNav(i.$1, () => i.$2 == null ? toast(context, 'هذه الشاشة لم تُنفّذ بعد، أرسل فيديو لها') : go(i.$2!)),
       ]),
     );
   }
@@ -659,145 +661,6 @@ class CurrencySettings extends StatelessWidget {
           }),
         ]),
       );
-}
-
-class BoxSettings extends StatefulWidget {
-  /// [addNow] opens the new box dialog straight away (the + of the payment dialog).
-  final bool addNow;
-  const BoxSettings({super.key, this.addNow = false});
-  @override
-  State<BoxSettings> createState() => _BoxSettingsState();
-}
-
-class _BoxSettingsState extends State<BoxSettings> {
-  List<Map<String, Object?>> boxes = [];
-  Future<void> load() async {
-    final b = await listBoxes(all: true);
-    if (mounted) setState(() => boxes = b);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    load().then((_) {
-      if (mounted && widget.addNow && Prefs.b('multiBox', true)) edit();
-    });
-  }
-
-  Future<void> edit([Map<String, Object?>? b]) async {
-    final d = await Db.get();
-    final currencies = {Prefs.currency, for (final r in await d.query('currencies')) '${r['name']}', if (b != null) boxCurrency(b)};
-    if (!mounted) return;
-    final n = TextEditingController(text: '${b?['name'] ?? ''}');
-    var currency = b == null ? Prefs.currency : boxCurrency(b);
-    final wasDefault = b != null && b['_id'] == boxes.first['_id'];
-    var isDefault = wasDefault;
-    var delete = false;
-    final ok = await appDialog(
-      context,
-      b == null ? 'إضافة صندوق/بنك' : 'تعديل بيانات الصندوق',
-      ok: 'حفظ',
-      content: StatefulBuilder(
-        builder: (c, set) => SizedBox(
-          width: 300,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            WField(c: n, hint: 'اسم الصندوق'),
-            DropdownButton<String>(
-              value: currency,
-              isExpanded: true,
-              dropdownColor: Colors.white,
-              style: const TextStyle(color: Colors.black87, fontSize: 13),
-              items: [for (final x in currencies) DropdownMenuItem(value: x, child: Text('عملة الصندوق: $x'))],
-              onChanged: (v) => set(() => currency = v!),
-            ),
-            if (b != null) ...[
-              SwitchListTile(
-                dense: true,
-                title: const Text('تعيين كصندوق افتراضي', style: TextStyle(color: Colors.black87)),
-                value: isDefault,
-                onChanged: wasDefault ? null : (v) => set(() => isDefault = v),
-              ),
-              IconButton(
-                tooltip: 'حذف الصندوق',
-                icon: const Icon(Icons.delete, color: Colors.red),
-                onPressed: () {
-                  delete = true;
-                  Navigator.pop(c, true);
-                },
-              ),
-            ],
-          ]),
-        ),
-      ),
-    );
-    if (!ok) return;
-    if (delete) {
-      // only an empty, never used box can go: its history would be orphaned otherwise
-      final used = await d.query('moneybox', where: 'boxId = ?', whereArgs: [b!['_id']], limit: 1);
-      if (wasDefault || used.isNotEmpty || ((b['total'] as num?) ?? 0) != 0) {
-        if (mounted) toast(context, 'لا يمكن حذف الصندوق الافتراضي أو صندوق له حركات');
-        return;
-      }
-      await d.delete('moneyboxes', where: '_id = ?', whereArgs: [b['_id']]);
-    } else {
-      if (n.text.trim().isEmpty) return;
-      // the main currency is stored empty, so renaming it later keeps the box on it
-      final row = {'name': n.text.trim(), 'currency': currency == Prefs.currency ? '' : currency};
-      if (b == null) {
-        await d.insert('moneyboxes', {...row, 'total': 0});
-      } else {
-        await d.update('moneyboxes', row, where: '_id = ?', whereArgs: [b['_id']]);
-        if (isDefault) await Prefs.setI('defaultBox', b['_id'] as int);
-      }
-    }
-    load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final multi = Prefs.b('multiBox', true);
-    return AppPage(
-      title: 'إعدادات الصناديق والبنوك',
-      actions: [if (multi) IconButton(icon: const Icon(Icons.add), onPressed: edit)],
-      body: ListView(children: [
-        SettingToggle('تفعيل تعدد الصناديق والبنوك', 'لإضافة أكثر من صندوق أو بنك', multi, (v) async {
-          await Prefs.setB('multiBox', v);
-          setState(() {});
-        }),
-        if (multi && boxes.isNotEmpty && Prefs.b('sec_maintenance'))
-          Container(
-            margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-            child: Row(children: [
-              const Expanded(child: Text('الصندوق الافتراضي للصيانة', style: TextStyle(color: Colors.black87, fontSize: 13))),
-              DropdownButton<int>(
-                value: boxes.any((b) => b['_id'] == Prefs.i('maintBox')) ? Prefs.i('maintBox') : boxes.first['_id'] as int,
-                dropdownColor: Colors.white,
-                style: const TextStyle(color: Colors.black87, fontSize: 12),
-                items: [for (final b in boxes) DropdownMenuItem(value: b['_id'] as int, child: Text('${b['name']}'))],
-                onChanged: (v) async {
-                  await Prefs.setI('maintBox', v!);
-                  setState(() {});
-                },
-              ),
-            ]),
-          ),
-        for (final b in multi ? boxes : boxes.take(1))
-          Container(
-            margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-            decoration: BoxDecoration(color: C.hl, borderRadius: BorderRadius.circular(8)),
-            child: ListTile(
-              title: Text('${b['name']}${b['_id'] == boxes.first['_id'] ? '  (افتراضي)' : ''}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-              subtitle: Text('العملة: ${boxCurrency(b)}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
-              trailing: Text(money(b['total'] as num?), style: const TextStyle(color: Colors.black87)),
-              leading: const Icon(Icons.edit, color: Colors.black87),
-              onTap: () => edit(b),
-            ),
-          ),
-      ]),
-    );
-  }
 }
 
 class YearCloseScreen extends StatelessWidget {

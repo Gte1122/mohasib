@@ -14,7 +14,7 @@ import 'boxes_screen.dart';
 import 'invoice_dialogs.dart';
 import 'product_screens.dart';
 import 'party_form.dart';
-import 'settings_screen.dart';
+import 'box_settings.dart';
 
 /// Sale / purchase / return invoice, laid out like the original app.
 class InvoiceScreen extends StatefulWidget {

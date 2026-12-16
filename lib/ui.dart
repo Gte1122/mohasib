@@ -322,13 +322,16 @@ class SettingNav extends StatelessWidget {
   const SettingNav(this.title, this.onTap, {super.key});
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-        child: ListTile(
-          dense: true,
-          onTap: onTap,
-          title: Text(title, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600)),
-          trailing: const Icon(Icons.chevron_left, color: Colors.black54),
+        margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+        child: Material(
+          color: C.card,
+          shape: const StadiumBorder(side: BorderSide(color: Colors.white12)),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            onTap: onTap,
+            title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+            trailing: const Icon(Icons.chevron_left, color: Colors.white54),
+          ),
         ),
       );
 }
