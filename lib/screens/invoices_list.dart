@@ -104,26 +104,34 @@ class _InvoicesListState extends State<InvoicesList> {
       context: context,
       builder: (_) => StatefulBuilder(builder: (c, set) {
         final list = rows.where((r) => type == null || r['type'] == type).toList();
-        Widget radio(String label, int? v) => InkWell(
-              onTap: () => set(() => type = v),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(type == v ? Icons.radio_button_checked : Icons.radio_button_off, color: type == v ? C.blue2 : Colors.black45, size: 20),
-                const SizedBox(width: 4),
-                Text(label),
-              ]),
+        Widget chip(String label, int? v) => Expanded(
+              child: GestureDetector(
+                onTap: () => set(() => type = v),
+                child: Container(
+                  alignment: Alignment.center,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(color: type == v ? C.blue2 : Colors.transparent, border: Border.all(color: type == v ? Colors.white : C.blue2, width: type == v ? 2 : 1), borderRadius: BorderRadius.circular(22)),
+                  child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                ),
+              ),
             );
+        final what = type == null ? 'جميع الفواتير' : (type == 1 ? 'الفواتير النقدية' : 'الفواتير الآجلة');
         return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text('احصائيات فواتير ${widget.kind.title}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 15)),
+          backgroundColor: C.bg,
+          surfaceTintColor: C.bg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: Text('احصائيات فواتير ${widget.kind.title}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18)),
           content: DefaultTextStyle(
-            style: const TextStyle(color: Colors.black87, fontSize: 13),
+            style: const TextStyle(color: Colors.white, fontSize: 14),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [radio('الكل', null), radio('نقدًا', 1), radio('آجل', 0)]),
+              Text(what, style: const TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 14),
+              Row(children: [chip('الكل', null), chip('نقدا', 1), chip('آجل', 0)]),
+              const SizedBox(height: 18),
               Text('عدد الفواتير : ${list.length}'),
-              const SizedBox(height: 8),
-              Text('الإجمالي: ${moneyC(net(list))}'),
+              const SizedBox(height: 10),
+              Text('الإجمالي : ${moneyC(net(list))}'),
             ]),
           ),
         );
@@ -140,6 +148,7 @@ class _InvoicesListState extends State<InvoicesList> {
   Widget card(Map<String, Object?> r) {
     final ret = r['returnedinvoice'] == 1;
     final today = day(r['time']) == day(DateTime.now().toIso8601String());
+    final yesterday = day(r['time']) == day(DateTime.now().subtract(const Duration(days: 1)).toIso8601String());
     Widget cell(String t) => Expanded(child: Text(t, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 12)));
     return InkWell(
       onTap: () async {
@@ -151,7 +160,7 @@ class _InvoicesListState extends State<InvoicesList> {
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(color: C.hl, borderRadius: BorderRadius.circular(8)),
         child: Column(children: [
-          if (today) Align(alignment: AlignmentDirectional.centerStart, child: badge('اليوم')),
+          if (today || yesterday) Align(alignment: AlignmentDirectional.centerStart, child: badge(today ? 'اليوم' : 'أمس')),
           Row(children: [cell(money(r['total'] as num)), cell(day(r['time'])), cell('${r['invoiceNum']}'), cell('${r['name'] ?? ''}')]),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             badge('${ret ? 'مردود ' : ''}${r['type'] == 1 ? 'نقدا' : 'آجل'}', color: ret ? Colors.deepOrange : Colors.black87),
