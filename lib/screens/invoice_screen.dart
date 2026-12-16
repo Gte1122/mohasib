@@ -4,6 +4,7 @@ import '../lock.dart';
 import '../notify.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
+import '../screen_on.dart';
 import '../scanner.dart';
 import '../services.dart';
 import '../thermal.dart';
@@ -134,6 +135,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     // a purchase return that is not tied to an invoice can only take what the store holds
     final stock = (!sale && widget.isReturn && widget.origInvoice == null && (p['isServProd'] ?? 0) != 1) ? ((p['quantity'] as num?) ?? 0).toDouble() : null;
     if (stock != null && stock <= 0) return toast(context, 'لا توجد كمية من ${p['name']} في المخزون لإرجاعها');
+    beep();
     final unit = defaultUnit(p);
     final i = lines.indexWhere((l) => l.productId == p['_id'] && l.unit == unit.$1 && !Prefs.b('repeatItems'));
     setState(() {
@@ -253,6 +255,18 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       if (!widget.isReturn && res.partyId != null) {
         await (sale ? notifyClientInvoice : notifySupplierInvoice)(res.partyId!, id);
         if (!mounted) return;
+      }
+      if (sale && !widget.isReturn && Prefs.b('lowStockAlert')) {
+        final min = Prefs.i('lowStockMin', 5);
+        for (final l in lines) {
+          final p = products.where((x) => x['_id'] == l.productId).firstOrNull;
+          if (p == null || (p['isServProd'] ?? 0) == 1) continue;
+          final left = ((p['quantity'] as num?) ?? 0) - (l.qty + l.bonus) * l.factor;
+          if (left <= min) {
+            toast(context, 'تنبيه: وصلت كمية ${l.name} إلى ${money(left)} (الحد الأدنى $min)');
+            break;
+          }
+        }
       }
       if (sale && !widget.isReturn && Prefs.b('showProfit')) toast(context, 'ربح الفاتورة: ${money(profit)}');
       final auto = Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy');
@@ -380,11 +394,16 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               final l = lines[i];
               return Dismissible(
                 key: ObjectKey(l),
+                direction: Prefs.b('noSwipeDelete') ? DismissDirection.none : DismissDirection.horizontal,
                 background: Container(color: Colors.red),
-                onDismissed: (_) => setState(() => lines.removeAt(i)),
+                onDismissed: (_) => removeLine(i),
                 child: TRow([
                   Text(money(l.total)),
-                  GestureDetector(onTap: () => editLine(l), child: Text('${money(l.qty)}${l.bonus > 0 ? ' +${money(l.bonus)}' : ''} ${l.unit}', style: const TextStyle(decoration: TextDecoration.underline))),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    _step(Icons.remove, Colors.red, () => stepQty(l, -1)),
+                    Flexible(child: GestureDetector(onTap: () => editLine(l), child: Text('${money(l.qty)}${l.bonus > 0 ? ' +${money(l.bonus)}' : ''} ${l.unit}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, decoration: TextDecoration.underline)))),
+                    _step(Icons.add, Colors.green, () => stepQty(l, 1)),
+                  ]),
                   SizedBox(
                     width: 64,
                     child: TextFormField(
@@ -464,6 +483,29 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         )),
     ),
     );
+  }
+
+  Widget _step(IconData i, Color c, VoidCallback tap) => GestureDetector(
+        onTap: tap,
+        child: Container(margin: const EdgeInsets.symmetric(horizontal: 2), width: 22, height: 22, decoration: BoxDecoration(color: c, shape: BoxShape.circle), child: Icon(i, size: 16, color: Colors.white)),
+      );
+
+  void stepQty(Line l, int d) {
+    final i = lines.indexOf(l);
+    if (d < 0 && l.qty <= 1) return removeLine(i);
+    if (d > 0) beep();
+    setState(() => l.qty += d);
+  }
+
+  void removeLine(int i) {
+    final l = lines[i];
+    setState(() => lines.removeAt(i));
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: const Text('تم حذف الصنف من القائمة'),
+        action: SnackBarAction(label: 'تراجع', onPressed: () => setState(() => lines.insert(i.clamp(0, lines.length), l))),
+      ));
   }
 
   Widget _layout(bool wide, List<Widget> top, Widget panel) => wide

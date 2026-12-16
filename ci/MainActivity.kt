@@ -36,6 +36,14 @@ class MainActivity : FlutterFragmentActivity() {
                 if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 result.success(null)
+            } else if (call.method == "beep") {
+                try {
+                    val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 100)
+                    tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120)
+                    android.os.Handler(mainLooper).postDelayed({ tg.release() }, 300)
+                } catch (e: Exception) {
+                }
+                result.success(null)
             } else {
                 result.notImplemented()
             }

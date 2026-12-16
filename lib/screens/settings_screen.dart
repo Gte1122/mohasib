@@ -11,6 +11,7 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'barcode_settings.dart';
+import 'sale_buy_settings.dart';
 import 'boxes_screen.dart';
 import 'service_screens.dart';
 
@@ -175,23 +176,6 @@ class _InvoiceSettingsState extends State<InvoiceSettings> {
       ]),
     );
   }
-}
-
-class SaleBuySettings extends StatelessWidget {
-  const SaleBuySettings({super.key});
-  @override
-  Widget build(BuildContext context) => const _Toggles('إعدادات البيع والشراء', [
-        ('avgCost', 'حساب متوسط سعر الشراء للصنف', 'لحساب متوسط سعر الشراء عند تعديل سعر صنف في فاتورة المشتريات', true),
-        ('repeatItems', 'تكرار الصنف في الفاتورة', 'تكرار الصنف في الفاتورة في حال وجوده مسبقًا', false),
-        ('blockOutOfStock', 'منع بيع الصنف عند نفاد الكمية', 'منع إضافة الصنف إلى فاتورة المبيعات إذا نفدت الكمية', false),
-        ('bonus', 'الكميات المجانية (البونص)', 'السماح ببيع وشراء الكميات المجانية للأصناف', true),
-        ('quickSale', 'تفعيل البيع السريع', 'لإضافة خيار البيع النقدي السريع عند إضافة فاتورة البيع', true),
-        ('splitScreen', 'تقسيم شاشة البيع', 'لتقسيم شاشة البيع عند الوضع الأفقي للجهاز', true),
-        ('extScanner', 'استخدام قارئ باركود خارجي', 'للعمل بواسطة قارئ باركود لفحص الأصناف', false),
-        ('showTotalTop', 'إظهار إجمالي الفاتورة أعلى الشاشة', 'عرض إجمالي الفاتورة في شاشة المبيعات فوق رقم الفاتورة', false),
-        ('showTotalTopKeys', 'إظهار مربع الإجمالي أعلى لوحة المفاتيح', 'عرض مربع الإجمالي عند البحث عن صنف', false),
-        ('noLowStockAlert', 'منع التنبيه بنفاد كمية الصنف', 'منع ظهور التنبيه عند نفاد الصنف في فواتير المبيعات', false),
-      ]);
 }
 
 class ProductSettings extends StatefulWidget {
