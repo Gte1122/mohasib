@@ -35,10 +35,9 @@ class SettingsScreen extends StatelessWidget {
       ('إعدادات الصناديق', const BoxSettings()),
       ('تعديل مسميات النظام', null),
       ('إدارة الأمان والصلاحيات', const LockSettings()),
-      ('تغيير عملات الأصناف', null),
+      ('تغيير عملات الأصناف', const CurrencySettings()),
       ('تفضيلات الطباعة', const ThermalSettings()),
       ('الإقفال السنوي', const YearCloseScreen()),
-      ('إعدادات العملة', const CurrencySettings()),
     ];
     return AppPage(
       title: 'الإعدادات',

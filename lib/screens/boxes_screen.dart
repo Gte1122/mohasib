@@ -33,13 +33,45 @@ Future<int?> maintenanceBoxId() async {
   return b.any((x) => x['_id'] == chosen) ? chosen : b.first['_id'] as int;
 }
 
+const _symbols = {'ريال يمني': 'ر.ي', 'ريال يمني جديد': 'ر.ي.ج', 'سعودي': 'ر.س', 'ريال سعودي': 'ر.س', 'محلي': 'م', 'دولار': r'$', 'درهم': 'د', 'دينار': 'د.ك'};
+String currencySymbol(String name) => _symbols[name] ?? name;
+
+/// Offered when choosing a box currency, beside the ones already saved.
+const knownCurrencies = ['ريال يمني', 'ريال يمني جديد', 'ريال سعودي', 'محلي', 'دولار', 'درهم', 'دينار'];
+
+Widget symbolBadge(String currency) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: C.thead, borderRadius: BorderRadius.circular(6)),
+      child: Text(currencySymbol(currency), style: const TextStyle(fontSize: 11, color: Colors.white)),
+    );
+
+Widget _boxLine(Map<String, Object?> b) => Row(mainAxisSize: MainAxisSize.min, children: [
+      Text('${b['name']}', style: const TextStyle(color: Colors.white)),
+      const SizedBox(width: 10),
+      symbolBadge(boxCurrency(b)),
+    ]);
+
 const payMethods = ['دفع نقدي', 'بطاقة/شبكة', 'تحويل بنكي'];
+
+/// Key and stored form of a pair without the main currency: «bigger;value».
+String pairKey(String a, String b) => 'fx_${([a, b]..sort()).join('|')}';
+
+/// How much of [to] one [from] is worth, or null when no rate was saved.
+/// [main] holds each currency's value in the main currency (1: never entered).
+double? savedRate(String from, String to, Map<String, double> main) {
+  final p = Prefs.s(pairKey(from, to)).split(';');
+  final v = p.length == 2 ? double.tryParse(p[1]) : null;
+  if (v != null && v > 0) return p[0] == from ? v : 1 / v;
+  double? value(String c) => c == Prefs.currency ? 1.0 : (main[c] == 1 ? null : main[c]);
+  final a = value(from), b = value(to);
+  return a == null || b == null || b == 0 ? null : a / b;
+}
 
 /// Dropdown-like pill with a check mark on nothing but the chosen box.
 Widget boxPill(List<Map<String, Object?>> boxes, int? v, void Function(int) on) => PopupMenuButton<int>(
       color: C.blue2,
       onSelected: on,
-      itemBuilder: (_) => [for (final b in boxes) PopupMenuItem(value: b['_id'] as int, child: Text('${b['name']}', style: const TextStyle(color: Colors.white)))],
+      itemBuilder: (_) => [for (final b in boxes) PopupMenuItem(value: b['_id'] as int, child: _boxLine(b))],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(color: C.blue2, borderRadius: BorderRadius.circular(18)),
@@ -95,7 +127,10 @@ Widget _balance(num v, String currency) => Center(
         margin: const EdgeInsets.all(6),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-        child: Text('${money(v)} $currency', style: TextStyle(color: v < 0 ? C.red : Colors.black87, fontWeight: FontWeight.bold, fontSize: 16)),
+        child: Text.rich(TextSpan(children: [
+          TextSpan(text: money(v), style: TextStyle(color: v < 0 ? C.red : Colors.black87)),
+          TextSpan(text: ' ${currencySymbol(currency)}', style: const TextStyle(color: C.blue2)),
+        ]), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       ),
     );
 
@@ -104,7 +139,7 @@ Widget _boxSwitch(List<Map<String, Object?>> boxes, int? current, void Function(
       icon: const Icon(Icons.currency_exchange),
       color: C.blue2,
       onSelected: (id) => on(boxes.firstWhere((b) => b['_id'] == id)),
-      itemBuilder: (_) => [for (final b in boxes) CheckedPopupMenuItem(value: b['_id'] as int, checked: b['_id'] == current, child: Text('${b['name']}  ${boxCurrency(b)}'))],
+      itemBuilder: (_) => [for (final b in boxes) CheckedPopupMenuItem(value: b['_id'] as int, checked: b['_id'] == current, child: _boxLine(b))],
     );
 
 /// «الصندوق»: add to / take from one box, then its report and transfers.
@@ -119,6 +154,8 @@ class _BoxesScreenState extends State<BoxesScreen> {
   Map<String, Object?>? box;
   final note = TextEditingController();
   final amount = TextEditingController();
+  final noteFocus = FocusNode();
+  final amountFocus = FocusNode();
   bool add = true, tried = false, busy = false;
   DateTime date = DateTime.now();
   int method = 0;
@@ -146,7 +183,15 @@ class _BoxesScreenState extends State<BoxesScreen> {
   Future<void> submit() async {
     setState(() => tried = true);
     final v = num0(amount.text).toDouble();
-    if (busy || note.text.trim().isEmpty || v <= 0) return;
+    if (v <= 0) {
+      amountFocus.requestFocus();
+      return;
+    }
+    if (note.text.trim().isEmpty) {
+      noteFocus.requestFocus();
+      return;
+    }
+    if (busy) return;
     busy = true;
     try {
       await Svc.boxEntry(box!['_id'] as int, add ? v : -v, note.text.trim(), method: method, date: date);
@@ -182,8 +227,8 @@ class _BoxesScreenState extends State<BoxesScreen> {
               const SizedBox(width: 8),
               Expanded(child: GradBtn('خصم من الصندوق', height: 36, outlined: true, on: !add, onTap: () => setState(() => add = false))),
             ]),
-            WField(c: note, label: 'البيان', hint: 'مثل: فاتورة كهرباء', fill: Colors.white, error: tried && note.text.trim().isEmpty, onChanged: (_) => setState(() {})),
-            WField(c: amount, label: 'المبلغ', hint: 'المبلغ بـ${boxCurrency(b)}', number: true, center: true, fill: Colors.white, error: tried && num0(amount.text) <= 0, onChanged: (_) => setState(() {})),
+            WField(c: note, focus: noteFocus, label: 'البيان', hint: 'مثل: فاتورة كهرباء', fill: Colors.white, error: tried && note.text.trim().isEmpty, onChanged: (_) => setState(() {})),
+            WField(c: amount, focus: amountFocus, label: 'المبلغ', hint: 'المبلغ بال${boxCurrency(b)}', suffix: Padding(padding: const EdgeInsets.all(12), child: Text(currencySymbol(boxCurrency(b)), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold))), number: true, center: true, fill: Colors.white, error: tried && num0(amount.text) <= 0, onChanged: (_) => setState(() {})),
             const SizedBox(height: 10),
             DateAndMethod(date: date, method: method, onDate: (v) => setState(() => date = v), onMethod: (v) => setState(() => method = v)),
             const SizedBox(height: 10),
@@ -261,8 +306,8 @@ class _BoxMovementsState extends State<BoxMovements> {
   }
 
   Future<void> printDialog() async {
-    var chosen = method;
-    var sort = false;
+    int? chosen = method;
+    var picked = false, order = false;
     await printReport(
       context,
       () => ReportDoc('تقرير بحركة ${box['name']}', sections: [
@@ -271,27 +316,47 @@ class _BoxMovementsState extends State<BoxMovements> {
             [fmtDate('${r['time']}'), (r['money'] as num) >= 0 ? 'إضافة' : 'خصم', line(r), money((r['money'] as num).abs()), money(r['moneyafter'] as num)]
         ])
       ]),
-      header: StatefulBuilder(
-        builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('فرز حسب طريقة الدفع', style: TextStyle(color: Colors.white)),
+      label: 'تقرير بحركة الصندوق',
+      header: Builder(
+        builder: (c) => Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('فرز حسب طريقة الدفع', style: TextStyle(color: Colors.white, fontSize: 16)),
+          const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final m in <int?>[null, 0, 1, 2])
-              GradBtn(m == null ? 'الكل' : payMethods[m], width: 120, height: 32, outlined: true, on: chosen == m, onTap: () => set(() => chosen = m)),
+              GradBtn(m == null ? 'الكل' : payMethods[m], width: 120, height: 32, outlined: true, on: chosen == m, onTap: () {
+                chosen = m;
+                picked = true;
+                Navigator.pop(c);
+              }),
           ]),
           const SizedBox(height: 8),
-          GradBtn('فرز العمليات حسب', height: 36, width: double.infinity, onTap: () {
-            sort = true;
-            Navigator.pop(c);
-          }),
-          const SizedBox(height: 10),
         ]),
       ),
+      footer: Builder(
+        builder: (c) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: GradBtn('فرز العمليات حسب', height: 40, width: double.infinity, onTap: () {
+            order = true;
+            Navigator.pop(c);
+          }),
+        ),
+      ),
     );
-    if (!sort || !mounted) return;
-    method = chosen;
-    await load();
-    if (mounted) toast(context, 'تم الفرز حسب طريقة الدفع');
+    if (!mounted) return;
+    if (picked) {
+      method = chosen;
+      await load();
+      if (mounted) toast(context, 'تم الفرز حسب طريقة الدفع - ${chosen == null ? 'الكل' : payMethods[chosen!]}');
+    } else if (order) {
+      menuDialog(context, 'فرز العمليات حسب', [
+        ('الأحدث أولاً', () => sortBy((a, b) => '${b['time']}'.compareTo('${a['time']}'))),
+        ('الأقدم أولاً', () => sortBy((a, b) => '${a['time']}'.compareTo('${b['time']}'))),
+        ('المبلغ الأكبر أولاً', () => sortBy((a, b) => (b['money'] as num).abs().compareTo((a['money'] as num).abs()))),
+      ]);
+    }
   }
+
+  void sortBy(int Function(Map<String, Object?>, Map<String, Object?>) compare) => setState(() => rows = [...rows]..sort(compare));
 
   @override
   Widget build(BuildContext context) => AppPage(
@@ -386,8 +451,8 @@ class _BoxTransferScreenState extends State<BoxTransferScreen> {
   void choose(void Function() set) => setState(() {
         set();
         if (exchange) {
-          final a = rates[currencyOf(from)], b = rates[currencyOf(to)];
-          rate.text = a == null || b == null || b == 0 ? '' : (a / b).toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
+          final r = savedRate(currencyOf(from)!, currencyOf(to)!, rates);
+          rate.text = r == null ? '' : r.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
         }
       });
 

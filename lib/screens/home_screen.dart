@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Center(child: Text('حساب تجريبي', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold))),
             ),
             const Divider(height: 1, color: Colors.black26),
-            Builder(builder: (_) => !Prefs.b('ratesInDrawer', true) ? const SizedBox.shrink() : ListTile(
+            Builder(builder: (_) => !Prefs.b('ratesInDrawer') ? const SizedBox.shrink() : ListTile(
               dense: true,
               leading: const Icon(Icons.currency_exchange, color: Colors.black87, size: 20),
               title: const Text('سعر الصرف', style: TextStyle(color: Colors.black87, fontSize: 13)),

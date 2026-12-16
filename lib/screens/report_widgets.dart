@@ -34,7 +34,7 @@ class ReportDoc {
 }
 
 /// "طباعة التقرير": PDF or Excel, open / share / share as image.
-Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widget? header}) async {
+Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widget? header, Widget? footer, String? label}) async {
   var excel = false;
   final action = await showDialog<String>(
     context: context,
@@ -43,13 +43,14 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widg
         backgroundColor: C.bg,
         insetPadding: const EdgeInsets.all(14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('طباعة التقرير', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 16)),
+        title: header != null ? null : const Text('طباعة التقرير', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 16)),
         content: SizedBox(
           width: 320,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (header != null) header,
-              ExportChoices(excel: excel, onExcel: (v) => set(() => excel = v), label: excel ? 'تقرير إكسل' : 'تقرير PDF', onAction: (a) => Navigator.pop(c, a)),
+              ExportChoices(excel: excel, onExcel: (v) => set(() => excel = v), label: label ?? (excel ? 'تقرير إكسل' : 'تقرير PDF'), onAction: (a) => Navigator.pop(c, a)),
+              if (footer != null) footer,
             ]),
           ),
         ),
