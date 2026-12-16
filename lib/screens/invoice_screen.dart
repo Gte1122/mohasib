@@ -57,7 +57,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   Kind get kind => widget.kind;
   bool get sale => kind == Kind.sale;
-  double get taxPct => Prefs.taxEnabled ? Prefs.taxPercent : 0;
+  // «عادية» sales invoices carry no tax, «ضريبية» ones use the tax settings
+  late bool taxInvoice = Prefs.taxEnabled;
+  double get taxPct => Prefs.taxEnabled && (!sale || taxInvoice) ? Prefs.taxPercent : 0;
 
   double get discountValue {
     final v = num0(discount.text);
@@ -443,6 +445,23 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       appBar: AppBar(
         title: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(title),
+          if (sale && !widget.isReturn && widget.editing == null && Prefs.taxEnabled) ...[
+            const SizedBox(width: 8),
+            PopupMenuButton<bool>(
+              color: C.card,
+              onSelected: (v) => setState(() {
+                taxInvoice = v;
+                for (final l in lines) {
+                  final p = products.where((x) => x['_id'] == l.productId).firstOrNull;
+                  if (p != null) l.taxRate = InvoiceTotals.rateFor(p, sale, taxPct);
+                }
+              }),
+              itemBuilder: (_) => [
+                for (final v in [false, true]) PopupMenuItem(value: v, child: Row(children: [Icon(Icons.check, size: 16, color: taxInvoice == v ? Colors.white : Colors.transparent), const SizedBox(width: 6), Text(v ? 'ضريبية' : 'عادية', style: const TextStyle(color: Colors.white))])),
+              ],
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), decoration: BoxDecoration(color: C.blue2, borderRadius: BorderRadius.circular(14)), child: Text(taxInvoice ? 'ضريبية' : 'عادية', style: const TextStyle(fontSize: 13))),
+            ),
+          ],
           const SizedBox(width: 10),
           Container(
             width: 70,
@@ -474,8 +493,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 InkWell(onTap: screensDialog, child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white54), borderRadius: BorderRadius.circular(10)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.view_list, size: 14), Text(' شاشة ${cur + 1}', style: const TextStyle(fontSize: 11))]))),
               ],
             ]),
-            if (Prefs.b('showTotalTop')) Text('الإجمالي: ${money(t.total)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            InkWell(onTap: pickDate, child: Padding(padding: const EdgeInsets.all(4), child: Text('${date.day}-${date.month}-${date.year}  ${date.hour}:${date.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 12)))),
+            if (Prefs.b('showTotalTop')) Container(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: Text('الإجمالي : ${money(t.total)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 15))),
+            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.arrow_drop_down, size: 16), Text(Prefs.currency, style: const TextStyle(fontSize: 12))])),
+            InkWell(onTap: pickDate, child: Padding(padding: const EdgeInsets.all(4), child: Text('${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}  ${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'ص' : 'م'}', style: const TextStyle(fontSize: 13)))),
           ]),
         ),
         Padding(
@@ -486,6 +506,11 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               submitSearch(v);
               setState(() {});
             }),
+            IconButton(
+              tooltip: sale ? 'إضافة عميل للفاتورة' : 'إضافة مورد للفاتورة',
+              icon: Icon(Icons.contact_page, color: invPartyId == null ? Colors.white : Colors.lightGreenAccent),
+              onPressed: pickParty,
+            ),
             Expanded(
               child: WField(
                 c: search,
@@ -499,12 +524,18 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 onSubmitted: submitSearch,
               ),
             ),
-            IconButton(
-              tooltip: sale ? 'إضافة عميل للفاتورة' : 'إضافة مورد للفاتورة',
-              icon: Icon(Icons.contact_page, color: invPartyId == null ? Colors.white : Colors.lightGreenAccent),
-              onPressed: pickParty,
-            ),
-            IconButton(tooltip: 'عرض الأصناف بالصور', icon: const Icon(Icons.photo_library), onPressed: () => productPicker(context, visible, buy: !sale, onPick: addProduct)),
+            IconButton(tooltip: 'عرض الأصناف بالصور', icon: const Icon(Icons.photo_library), onPressed: () => productPicker(
+              context, visible,
+              buy: !sale,
+              onPick: addProduct,
+              qtyOf: (p) => lines.where((l) => l.productId == p['_id']).fold<double>(0, (a, l) => a + l.qty),
+              unitOf: (p) => lines.where((l) => l.productId == p['_id']).firstOrNull?.unit ?? '',
+              onStep: (p, d) {
+                final l = lines.where((l) => l.productId == p['_id']).firstOrNull;
+                if (l != null) stepQty(l, d);
+              },
+              totals: () => (count: lines.length, total: lines.fold<double>(0, (a, l) => a + l.total)),
+            )),
             IconButton(tooltip: 'إضافة صنف جديد', icon: const Icon(Icons.add_business_outlined), onPressed: addNewProduct),
           ]),
         ),

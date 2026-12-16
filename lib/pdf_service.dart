@@ -168,6 +168,79 @@ class PdfService {
           ],
         ];
 
+    // The small (thermal) sales/purchase receipt: boxed rows exactly like the original app.
+    List<pw.Widget> rollBody() {
+      pw.Widget box(String t, {bool bold = false}) => pw.Container(
+            width: double.infinity,
+            alignment: pw.Alignment.center,
+            padding: const pw.EdgeInsets.symmetric(vertical: 3),
+            decoration: pw.BoxDecoration(border: pw.Border.all(width: .8), borderRadius: pw.BorderRadius.circular(8)),
+            child: pw.Text(t, style: pw.TextStyle(fontSize: 9, fontWeight: bold ? pw.FontWeight.bold : null)),
+          );
+      pw.Widget labeled(String label, String value) => pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 3),
+            child: pw.Row(children: [
+              pw.SizedBox(width: 46, child: pw.Text(label, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold))),
+              pw.SizedBox(width: 3),
+              pw.Expanded(child: box(value)),
+            ]),
+          );
+      pw.Widget tc(String t, {bool head = false}) => pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 1),
+            child: pw.Text(t, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: head ? 7.5 : 7, fontWeight: head ? pw.FontWeight.bold : null)),
+          );
+      final qtySum = lines.fold<double>(0, (a, l) => a + ((l['quantity'] as num?) ?? 0).toDouble());
+      final tax = ((inv['tax'] as num?) ?? 0).toDouble();
+      final disc = ((inv['discount'] as num?) ?? 0).toDouble();
+      final sub = total - tax + disc;
+      final taxPct = sub > 0 ? tax * 100 / sub : 0;
+      final cash = inv['type'] == 1;
+      final meth = ['دفع نقدي', 'بطاقة/شبكة', 'تحويل بنكي'][((inv['payMeth'] as num?)?.toInt() ?? 0).clamp(0, 2)];
+      return [
+        pw.Container(
+          alignment: pw.Alignment.center,
+          padding: const pw.EdgeInsets.symmetric(vertical: 3),
+          decoration: pw.BoxDecoration(border: pw.Border.all(width: .8), borderRadius: pw.BorderRadius.circular(10)),
+          child: pw.Text('التاريخ: ${fmtDate('${inv['time']}')}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+        ),
+        pw.SizedBox(height: 5),
+        _letterhead(roll: true),
+        pw.SizedBox(height: 3),
+        pw.Center(child: pw.Text('${ret ? 'مردود ' : 'فاتورة '}${kind.title}', style: const pw.TextStyle(fontSize: 9))),
+        labeled('رقم الفاتورة', '${inv['invoiceNum']}'),
+        if ((inv['name'] ?? '').toString().isNotEmpty) labeled(kind.partyLabel, '${inv['name']}'),
+        pw.SizedBox(height: 5),
+        pw.Table(
+          border: pw.TableBorder.all(width: .6),
+          columnWidths: {0: const pw.FlexColumnWidth(2.6), 1: const pw.FlexColumnWidth(1.3), 2: const pw.FlexColumnWidth(1.2), 3: const pw.FlexColumnWidth(1.4), 4: const pw.FlexColumnWidth(1.2)},
+          children: [
+            pw.TableRow(children: [tc('الصنف', head: true), tc('مستهلك', head: true), tc('السعر', head: true), tc('الكمية', head: true), tc('الإجمالي', head: true)]),
+            for (final l in lines)
+              pw.TableRow(children: [tc('${l['brandname']}'), tc('-'), tc(money(l['price'] as num)), tc(qty(l)), tc(money(l['total'] as num))]),
+          ],
+        ),
+        pw.Divider(thickness: 1, height: 8),
+        pw.Center(child: pw.Text('إجمالي الكمية : ${money(qtySum)}', style: const pw.TextStyle(fontSize: 8.5))),
+        pw.SizedBox(height: 2),
+        labeled('المجموع الفرعي', moneyC(sub)),
+        if (disc > 0) labeled('الخصم', moneyC(disc)),
+        labeled('الضريبة ${money(taxPct)}%', moneyC(tax)),
+        labeled('الإجمالي', moneyC(total)),
+        labeled(cash ? 'مدفوع نقداً' : 'مدفوع', moneyC(paid)),
+        if (total - paid > 0.001) labeled('المتبقي', moneyC(total - paid)),
+        labeled('طريقة الدفع', meth),
+        labeled('شروط الدفع', cash ? 'نقداً' : 'آجل'),
+        if (sale) pw.Padding(padding: const pw.EdgeInsets.only(top: 5), child: pw.Center(child: pw.Text('نسبة الربح من المستهلك 0%', style: const pw.TextStyle(fontSize: 8.5)))),
+        if (sale && Prefs.b('taxQr') && tax > 0)
+          pw.Padding(padding: const pw.EdgeInsets.only(top: 6), child: pw.Center(child: pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: taxQr(Prefs.shopName, Prefs.taxNumber, '${inv['time']}', total, tax), width: 80, height: 80))),
+        if ((inv['notes'] ?? '').toString().isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: pw.Text('ملاحظات: ${inv['notes']}')),
+        if (Prefs.s('footerNote').isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 6), child: pw.Center(child: pw.Text(Prefs.s('footerNote'), textAlign: pw.TextAlign.center))),
+        pw.SizedBox(height: 6),
+        pw.Center(child: pw.Text('طُبع بواسطة : ${(inv['cashier'] ?? '').toString().isEmpty ? 'المدير' : inv['cashier']}', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))),
+        pw.SizedBox(height: 8),
+      ];
+    }
+
     final copies = sale && Prefs.b('printTwo') ? 2 : 1;
     for (var i = 0; i < copies; i++) {
       if (roll) {
@@ -175,7 +248,7 @@ class PdfService {
           pageFormat: PdfPageFormat((rollMm ?? 58) * PdfPageFormat.mm, double.infinity, marginAll: (rollMm == null ? 2 : 1) * PdfPageFormat.mm),
           textDirection: pw.TextDirection.rtl,
           theme: pw.ThemeData.withFont(base: font, bold: bold).copyWith(defaultTextStyle: pw.TextStyle(font: font, fontBold: bold, fontSize: 8)),
-          build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body()),
+          build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: dispatch ? body() : rollBody()),
         ));
       } else {
         doc.addPage(pw.MultiPage(

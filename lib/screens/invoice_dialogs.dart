@@ -14,70 +14,150 @@ Widget priceChip(num price) => Container(
       child: Text('${money(price)} ${Prefs.currency}', style: const TextStyle(color: Colors.white, fontSize: 11)),
     );
 
-/// Picture grid with category chips; tapping a product adds it to the invoice.
-Future<void> productPicker(BuildContext context, List<Map<String, Object?>> products, {required bool buy, required void Function(Map<String, Object?>) onPick}) async {
+/// «اختر الصنف»: white bottom sheet with a 4-column card grid; chosen cards get a +/− bar.
+Future<void> productPicker(
+  BuildContext context,
+  List<Map<String, Object?>> products, {
+  required bool buy,
+  required void Function(Map<String, Object?>) onPick,
+  required double Function(Map<String, Object?>) qtyOf,
+  required String Function(Map<String, Object?>) unitOf,
+  required void Function(Map<String, Object?>, int) onStep,
+  required ({int count, double total}) Function() totals,
+}) async {
   final d = await Db.get();
   final cats = [for (final r in await d.query('product_category', orderBy: '_id')) '${r['name']}'];
   if (!context.mounted) return;
   String? cat; // null = all, '' = without a category
   var q = '';
-  final picked = <int, int>{};
-  await showDialog(
+  const ink = Color(0xFF0B4A6F);
+  await showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     builder: (_) => StatefulBuilder(builder: (c, set) {
-      final shown = products
-          .where((p) => (cat == null || '${p['category'] ?? ''}' == cat) && '${p['name']}'.toLowerCase().contains(q.toLowerCase()))
-          .toList();
+      final shown = products.where((p) => (cat == null || '${p['category'] ?? ''}' == cat) && '${p['name']}'.toLowerCase().contains(q.toLowerCase())).toList();
+      final t = totals();
       Widget chip(String label, String value) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: ChoiceChip(
-              label: Text(label, style: const TextStyle(color: Colors.black87, fontSize: 12)),
-              selected: cat == value,
-              backgroundColor: Colors.white,
-              selectedColor: C.hl,
-              showCheckmark: false,
-              onSelected: (on) => set(() => cat = on ? value : null),
-            ),
-          );
-      return Dialog(
-        backgroundColor: Colors.white,
-        insetPadding: const EdgeInsets.all(10),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(children: [
-            SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [chip('بدون تصنيف', ''), for (final x in cats) chip(x, x)])),
-            const SizedBox(height: 6),
-            WField(hint: 'ابحث عن صنف', center: true, onChanged: (v) => set(() => q = v)),
-            const SizedBox(height: 6),
-            Expanded(
-              child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, childAspectRatio: .72),
-                itemCount: shown.length,
-                itemBuilder: (_, i) {
-                  final p = shown[i];
-                  final id = p['_id'] as int;
-                  final img = '${p['image'] ?? ''}';
-                  return InkWell(
-                    onTap: () {
-                      onPick(p);
-                      set(() => picked[id] = (picked[id] ?? 0) + 1);
-                    },
-                    child: Column(children: [
-                      priceChip((buy ? p['buyprice'] : p['price']) as num),
-                      Expanded(
-                        child: img.isNotEmpty && File(img).existsSync()
-                            ? Image.file(File(img), fit: BoxFit.contain)
-                            : const Icon(Icons.image, size: 56, color: C.blue2),
-                      ),
-                      Text('${p['name']}${picked[id] == null ? '' : '  ×${picked[id]}'}', maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: C.red, fontSize: 12)),
-                    ]),
-                  );
-                },
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: GestureDetector(
+              onTap: () => set(() => cat = cat == value ? null : value),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(color: cat == value ? C.hl : Colors.white, border: Border.all(color: Colors.black26), borderRadius: BorderRadius.circular(18)),
+                child: Text(label, style: const TextStyle(color: ink, fontSize: 13)),
               ),
             ),
-            GradBtn('تم', width: double.infinity, height: 42, onTap: () => Navigator.pop(c)),
+          );
+      Widget step(IconData i, Map<String, Object?> p, int dlt) => GestureDetector(
+            onTap: () {
+              onStep(p, dlt);
+              set(() {});
+            },
+            child: Icon(i, color: Colors.white, size: 20),
+          );
+      Widget card(Map<String, Object?> p) {
+        final qty = qtyOf(p);
+        final img = '${p['image'] ?? ''}';
+        final price = (buy ? p['buyprice'] : p['price']) as num;
+        final out = !buy && ((p['quantity'] as num?) ?? 0) <= 0 && (p['isServProd'] ?? 0) != 1;
+        return GestureDetector(
+          onTap: () {
+            onPick(p);
+            set(() {});
+          },
+          child: Stack(children: [
+            Container(
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: qty > 0 ? const Color(0xFF1E9BC9) : Colors.black12, width: qty > 0 ? 2 : 1)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(
+                  child: Container(
+                    color: const Color(0xFFE7EFF9),
+                    child: img.isNotEmpty && File(img).existsSync() ? Image.file(File(img), fit: BoxFit.cover) : const Icon(Icons.inventory_2_outlined, size: 34, color: Colors.black26),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(height: 32, child: Text('${p['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black87, fontSize: 12, height: 1.2))),
+                    Text('${money(price)} ${Prefs.currency}', style: const TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.bold)),
+                  ]),
+                ),
+              ]),
+            ),
+            if (out) Positioned(top: 4, right: 4, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(8)), child: const Text('نفد', style: TextStyle(color: Colors.white, fontSize: 10)))),
+            if (qty > 0)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 40,
+                child: Container(
+                  height: 34,
+                  color: ink.withValues(alpha: .9),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    step(Icons.add, p, 1),
+                    Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Text(money(qty), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                      Text(unitOf(p), style: const TextStyle(color: Colors.white70, fontSize: 9)),
+                    ]),
+                    step(qty <= 1 ? Icons.delete_outline : Icons.remove, p, -1),
+                  ]),
+                ),
+              ),
           ]),
-        ),
+        );
+      }
+      return SizedBox(
+        height: MediaQuery.of(c).size.height * .93,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Row(children: [
+              Container(width: 46, height: 46, decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.inventory_2_outlined, color: Colors.white)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('اختر الصنف', style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.bold)),
+                Text('كل المخازن · ${products.length} أصناف', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+              ])),
+              Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5), decoration: BoxDecoration(color: C.hl, borderRadius: BorderRadius.circular(16)), child: Text(buy ? 'مشتريات' : 'مبيعات', style: const TextStyle(color: ink, fontSize: 12))),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: TextField(
+              onChanged: (v) => set(() => q = v),
+              style: const TextStyle(color: Colors.black87),
+              decoration: InputDecoration(hintText: 'ابحث عن صنف...', hintStyle: const TextStyle(color: Colors.black38), suffixIcon: const Icon(Icons.search, color: Colors.black45), filled: true, fillColor: Colors.white, isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Colors.black12))),
+            ),
+          ),
+          SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [chip('بدون تصنيف', ''), for (final x in cats) chip(x, x)])),
+          const SizedBox(height: 6),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, crossAxisSpacing: 8, mainAxisSpacing: 8, childAspectRatio: .66),
+              itemCount: shown.length,
+              itemBuilder: (_, i) => card(shown[i]),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+            decoration: const BoxDecoration(color: Color(0xFF0B4A6F), borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+            child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('إجمالي الفاتورة · ${t.count} أصناف', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Text('${money(t.total)} ${Prefs.currency}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+              ])),
+              GestureDetector(
+                onTap: () => Navigator.pop(c),
+                child: Container(width: 120, height: 46, alignment: Alignment.center, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)), child: Text(t.count == 0 ? 'رجوع' : 'تم', style: const TextStyle(color: ink, fontSize: 17, fontWeight: FontWeight.bold))),
+              ),
+            ]),
+          ),
+        ]),
       );
     }),
   );
