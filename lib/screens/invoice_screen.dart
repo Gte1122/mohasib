@@ -45,6 +45,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   List<String> currencies = [];
   String notes = '';
   bool leaveArmed = false;
+  final listPrice = <Line, double>{};
+  late bool mini = Prefs.b('miniTotal');
   final searchFocus = FocusNode();
 
   Kind get kind => widget.kind;
@@ -136,6 +138,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final stock = (!sale && widget.isReturn && widget.origInvoice == null && (p['isServProd'] ?? 0) != 1) ? ((p['quantity'] as num?) ?? 0).toDouble() : null;
     if (stock != null && stock <= 0) return toast(context, 'لا توجد كمية من ${p['name']} في المخزون لإرجاعها');
     beep();
+    if (sale && !widget.isReturn && Prefs.b('showLastPrice')) showLastPrice(p);
     final unit = defaultUnit(p);
     final i = lines.indexWhere((l) => l.productId == p['_id'] && l.unit == unit.$1 && !Prefs.b('repeatItems'));
     setState(() {
@@ -154,6 +157,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         )
           ..taxRate = InvoiceTotals.rateFor(p, sale, taxPct)
           ..maxBase = stock);
+        listPrice[lines.last] = price.toDouble() * unit.$2;
       }
       search.clear();
     });
@@ -414,7 +418,15 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       style: const TextStyle(color: Colors.black87, fontSize: 12),
                       decoration: const InputDecoration(isDense: true, filled: true, fillColor: C.field, border: InputBorder.none, contentPadding: EdgeInsets.symmetric(vertical: 6)),
-                      onChanged: (v) => setState(() => l.price = num0(v)),
+                      onChanged: (v) => setState(() {
+                        final base = listPrice[l] ?? 0;
+                        // «السعر حسب الكمية»: the typed amount sets the quantity instead of the price
+                        if (sale && !widget.isReturn && Prefs.b('priceByQty') && base > 0) {
+                          l.qty = num0(v) / base;
+                        } else {
+                          l.price = num0(v);
+                        }
+                      }),
                     ),
                   ),
                   Text(l.name, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -430,11 +442,11 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               child: Text('الإجمالي: ${money(t.total)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
             )
           : Container(
-          color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+          decoration: BoxDecoration(color: C.card, borderRadius: const BorderRadius.vertical(top: Radius.circular(22)), border: Border.all(color: Colors.white12)),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           child: DefaultTextStyle(
-            style: const TextStyle(color: Colors.black87, fontSize: 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            style: const TextStyle(color: Colors.white, fontSize: 12),
+            child: mini ? miniPanel(t) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 _filter(store, ['جميع المخازن', ...stores], (v) => setState(() => store = v)),
                 _filter(currency, ['الكل', ...currencies], (v) => setState(() => currency = v)),
@@ -444,9 +456,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               const SizedBox(height: 4),
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(border: Border.all(color: Colors.black54), borderRadius: BorderRadius.circular(4)),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
                 alignment: Alignment.center,
-                child: Text(money(sale ? lines.fold<double>(0, (a, l) => a + l.total) : t.total), style: const TextStyle(fontSize: 15)),
+                child: Text('${money(sale ? lines.fold<double>(0, (a, l) => a + l.total) : t.total)} ${Prefs.currency}', style: const TextStyle(fontSize: 15, color: Colors.black87)),
               ),
               if (sale && !widget.isReturn && !Prefs.b('blockDiscount')) ...[
                 const SizedBox(height: 6),
@@ -485,10 +497,30 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     );
   }
 
+  Widget miniPanel(InvoiceTotals t) => Column(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white), onPressed: () => setState(() => mini = false)),
+        Text('الإجمالي : ${money(t.total)} ${Prefs.currency}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(child: GradBtn(buttonLabel, height: 42, onTap: checkout)),
+          if (sale && !widget.isReturn && widget.editing == null && Prefs.b('quickSale', true)) ...[
+            const SizedBox(width: 8),
+            Expanded(child: GradBtn('بيع سريع', height: 42, onTap: quickSale)),
+          ],
+        ]),
+      ]);
+
   Widget _step(IconData i, Color c, VoidCallback tap) => GestureDetector(
         onTap: tap,
         child: Container(margin: const EdgeInsets.symmetric(horizontal: 2), width: 22, height: 22, decoration: BoxDecoration(color: c, shape: BoxShape.circle), child: Icon(i, size: 16, color: Colors.white)),
       );
+
+  Future<void> showLastPrice(Map<String, Object?> p) async {
+    final r = await (await Db.get()).query('saleinvoicestrans',
+        columns: ['price'], where: 'product_id = ? AND returnedinvoice = 0', whereArgs: [p['_id']], orderBy: '_id DESC', limit: 1);
+    if (!mounted || r.isEmpty) return;
+    toast(context, 'آخر سعر بيع لـ ${p['name']}: ${money(r.first['price'] as num)}');
+  }
 
   void stepQty(Line l, int d) {
     final i = lines.indexOf(l);
@@ -518,8 +550,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Widget _filter(String value, List<String> items, ValueChanged<String> on) => DropdownButton<String>(
         value: items.contains(value) ? value : items.first,
         isDense: true,
-        dropdownColor: Colors.white,
-        style: const TextStyle(color: Colors.black87, fontSize: 12),
+        dropdownColor: C.card,
+        iconEnabledColor: Colors.white,
+        underline: const SizedBox(),
+        style: const TextStyle(color: Colors.white, fontSize: 13),
         items: [for (final s in items) DropdownMenuItem(value: s, child: Text(s))],
         onChanged: (v) => on(v!),
       );
@@ -527,16 +561,16 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Widget _box(String v) => Container(
         height: 34,
         alignment: Alignment.center,
-        decoration: BoxDecoration(border: Border.all(color: Colors.black54), borderRadius: BorderRadius.circular(4)),
-        child: Text(v),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+        child: Text(v, style: const TextStyle(color: Colors.black87)),
       );
 
   Widget _pill(String t, bool on, VoidCallback tap) => GestureDetector(
         onTap: tap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(color: on ? const Color(0xFFCFE6FA) : Colors.white, border: Border.all(color: Colors.black26), borderRadius: BorderRadius.circular(12)),
-          child: Text(t, style: const TextStyle(fontSize: 10)),
+          decoration: BoxDecoration(color: on ? Colors.transparent : C.blue, border: Border.all(color: on ? Colors.white : Colors.transparent), borderRadius: BorderRadius.circular(12)),
+          child: Text(t, style: const TextStyle(fontSize: 10, color: Colors.white)),
         ),
       );
 }
@@ -592,6 +626,11 @@ class _PaymentDialogState extends State<PaymentDialog> {
         mode = 1;
         paid.text = '${old['prepayment']}';
       }
+    }
+    if (old == null && sale && !widget.isReturn) {
+      final pref = Prefs.s('saleMode');
+      mode = pref == 'نقدا' ? 0 : pref == 'آجل' ? 1 : pref == 'تقسيط' ? 2 : Prefs.i('lastSaleMode');
+      if (mode == 1) paid.text = '0';
     }
     loadParties();
   }
@@ -661,6 +700,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
         insts.add((due, instAmount));
       }
     }
+    if (sale && !widget.isReturn) Prefs.setI('lastSaleMode', mode);
     Navigator.pop(context, _PayResult(boxId!, paidV, method, ref.text.trim().isEmpty ? null : ref.text.trim(), party?['_id'] as int?, party?['name'] as String?, insts));
   }
 
