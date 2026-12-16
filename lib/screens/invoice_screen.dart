@@ -446,7 +446,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           child: DefaultTextStyle(
             style: const TextStyle(color: Colors.white, fontSize: 12),
-            child: mini ? miniPanel(t) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            child: mini ? miniPanel(t, buttonLabel) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 _filter(store, ['جميع المخازن', ...stores], (v) => setState(() => store = v)),
                 _filter(currency, ['الكل', ...currencies], (v) => setState(() => currency = v)),
@@ -497,7 +497,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     );
   }
 
-  Widget miniPanel(InvoiceTotals t) => Column(mainAxisSize: MainAxisSize.min, children: [
+  Widget miniPanel(InvoiceTotals t, String buttonLabel) => Column(mainAxisSize: MainAxisSize.min, children: [
         IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white), onPressed: () => setState(() => mini = false)),
         Text('الإجمالي : ${money(t.total)} ${Prefs.currency}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
