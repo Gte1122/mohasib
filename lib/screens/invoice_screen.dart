@@ -14,6 +14,7 @@ import 'boxes_screen.dart';
 import 'invoice_dialogs.dart';
 import 'product_screens.dart';
 import 'party_form.dart';
+import 'settings_screen.dart';
 
 /// Sale / purchase / return invoice, laid out like the original app.
 class InvoiceScreen extends StatefulWidget {
@@ -45,6 +46,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   List<String> currencies = [];
   String notes = '';
   bool leaveArmed = false;
+  double? hiddenTotal; // the top total the user tapped away
   // «تقسيم شاشة الفاتورة»: other open invoices, swapped into [lines]
   final others = <List<Line>>[];
   int cur = 0;
@@ -332,6 +334,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   Future<void> checkout() async {
     if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+    boxes = await listBoxes(); // may have changed from the dialog's + last time
+    if (!mounted) return;
     final res = await showDialog<_PayResult>(
       context: context,
       barrierDismissible: false,
@@ -415,6 +419,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       setState(() {
         lines.clear();
         discount.clear();
+        hiddenTotal = null;
         notes = '';
         date = DateTime.now();
       });
@@ -443,7 +448,16 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       },
       child: Scaffold(
       appBar: AppBar(
-        title: Row(mainAxisSize: MainAxisSize.min, children: [
+        title: Prefs.b('showTotalTop') && t.total > 0 && hiddenTotal != t.total
+            ? GestureDetector(
+                onTap: () => setState(() => hiddenTotal = t.total),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('الإجمالي : ${money(t.total)}', style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold, fontSize: 24))),
+                ),
+              )
+            : Row(mainAxisSize: MainAxisSize.min, children: [
           Text(title),
           if (sale && !widget.isReturn && widget.editing == null && Prefs.taxEnabled) ...[
             const SizedBox(width: 8),
@@ -487,9 +501,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.arrow_drop_down, size: 16), Text(Prefs.currency, style: const TextStyle(fontSize: 12))])),
-            if (Prefs.b('showTotalTop')) Container(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: Text('الإجمالي : ${money(t.total)}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 15))),
             InkWell(onTap: pickDate, child: Padding(padding: const EdgeInsets.all(4), child: Text('${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}  ${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'ص' : 'م'}', style: const TextStyle(fontSize: 13)))),
             Text('${lines.length}'),
+            if (multi) Text('شاشة ${cur + 1}', style: const TextStyle(fontSize: 13)),
           ]),
         ),
         Padding(
@@ -788,6 +802,9 @@ class _PaymentDialogState extends State<PaymentDialog> {
   int mode = 0; // 0 cash, 1 credit, 2 installments (sales only)
   int method = 0; // 0 cash, 1 card, 2 bank transfer
   int? boxId;
+  late List<Map<String, Object?>> boxes = widget.boxes;
+  bool tried = false; // submit was pressed: mark the empty required fields
+  final countFocus = FocusNode();
   final paid = TextEditingController();
   final ref = TextEditingController();
   final first = TextEditingController();
@@ -843,16 +860,20 @@ class _PaymentDialogState extends State<PaymentDialog> {
         child: Row(children: [SizedBox(width: 70, child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))), Expanded(child: field)]),
       );
 
-  Widget numField(TextEditingController c, {bool ro = false, void Function(String)? on, String? hint}) => SizedBox(
+  OutlineInputBorder _redBorder(double r) => OutlineInputBorder(borderRadius: BorderRadius.circular(r), borderSide: const BorderSide(color: C.red, width: 1.5));
+
+  Widget numField(TextEditingController c, {bool ro = false, void Function(String)? on, String? hint, bool error = false, FocusNode? focus}) => SizedBox(
         height: 36,
         child: TextField(
           controller: c,
+          focusNode: focus,
           readOnly: ro,
           onChanged: on ?? (_) => setState(() {}),
           textAlign: TextAlign.center,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: const TextStyle(color: Colors.black87),
-          decoration: InputDecoration(isDense: true, hintText: hint, hintStyle: const TextStyle(color: Colors.black38), filled: true, fillColor: ro ? C.field : Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(4))),
+          decoration: InputDecoration(isDense: true, hintText: hint, hintStyle: const TextStyle(color: Colors.black38), filled: true, fillColor: ro ? C.field : Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(4)),
+              enabledBorder: error ? _redBorder(4) : null, focusedBorder: error ? _redBorder(4) : null),
         ),
       );
 
@@ -864,6 +885,23 @@ class _PaymentDialogState extends State<PaymentDialog> {
     if (mounted) setState(() => party = parties.firstWhere((p) => p['_id'] == id));
   }
 
+  Future<void> newBox() async {
+    if (!await guard(context, 'lockSettings') || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const BoxSettings(addNow: true)));
+    final b = await listBoxes();
+    if (!mounted) return;
+    setState(() {
+      boxes = b;
+      if (!b.any((x) => x['_id'] == boxId)) boxId = b.isEmpty ? null : b.first['_id'] as int;
+    });
+  }
+
+  @override
+  void dispose() {
+    countFocus.dispose();
+    super.dispose();
+  }
+
   String get submitLabel {
     if (widget.isReturn) return sale ? 'تسجيل كمردود مبيعات' : 'تسجيل كمردود مشتريات';
     return sale ? 'تسجيل عملية البيع' : 'تسجيل عملية الشراء';
@@ -871,7 +909,12 @@ class _PaymentDialogState extends State<PaymentDialog> {
 
   void submit() {
     final needParty = mode != 0 || remain > 0.0001;
-    if (needParty && party == null) return toast(context, 'اختر ${widget.kind.partyLabel} للعمليات الآجلة');
+    final noParty = needParty && party == null;
+    final noCount = mode == 2 && num0(count.text).toInt() <= 0;
+    setState(() => tried = true);
+    if (noCount) countFocus.requestFocus();
+    if (noParty) return toast(context, 'الرجاء اختيار ${widget.kind.partyLabel}');
+    if (noCount) return toast(context, monthly ? 'أدخل عدد الأشهر' : 'أدخل عدد الأسابيع');
     if (boxId == null) return toast(context, 'اختر الصندوق');
     final limit = (party?['money_limitOne'] as num?)?.toDouble() ?? 0;
     if (sale && !widget.isReturn && remain > 0.0001 && limit > 0 && ((party?['totalremainOne'] as num?) ?? 0) + remain > limit) {
@@ -880,7 +923,6 @@ class _PaymentDialogState extends State<PaymentDialog> {
     final insts = <(DateTime, double)>[];
     if (mode == 2) {
       final n = num0(count.text).toInt();
-      if (n <= 0) return toast(context, 'أدخل عدد الأقساط');
       for (var i = 0; i < n; i++) {
         final due = monthly ? DateTime(firstDate.year, firstDate.month + i, firstDate.day) : firstDate.add(Duration(days: 7 * i));
         insts.add((due, instAmount));
@@ -927,14 +969,17 @@ class _PaymentDialogState extends State<PaymentDialog> {
               value: boxId,
               isDense: true,
               dropdownColor: C.card,
-              items: [for (final b in widget.boxes) DropdownMenuItem(value: b['_id'] as int, child: Text('${b['name']}', style: const TextStyle(fontSize: 12)))],
+              items: [for (final b in boxes) DropdownMenuItem(value: b['_id'] as int, child: Text('${b['name']}', style: const TextStyle(fontSize: 12)))],
               onChanged: (v) => setState(() => boxId = v),
             ),
+            const Spacer(),
+            IconButton(tooltip: 'إضافة صندوق', icon: const Icon(Icons.add_circle_outline, color: Colors.white), onPressed: newBox),
           ]),
           Row(children: [
             for (var i = 0; i < names.length; i++)
               seg(names[i], mode == i, () => setState(() {
                     mode = i;
+                    tried = false;
                     // credit starts with nothing paid, cash with the full amount
                     paid.text = i == 0 ? money(widget.total).replaceAll(',', '') : '';
                   })),
@@ -952,7 +997,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
             row('الدفعة الأولى', numField(first)),
             row('المتبقي', numField(TextEditingController(text: money(remain).replaceAll(',', '')), ro: true)),
             Row(children: [seg('اسبوعي', !monthly, () => setState(() => monthly = false)), seg('شهري', monthly, () => setState(() => monthly = true))]),
-            row(monthly ? 'عدد الأشهر' : 'عدد الأسابيع', numField(count)),
+            row(monthly ? 'عدد الأشهر' : 'عدد الأسابيع', numField(count, focus: countFocus, error: tried && num0(count.text).toInt() <= 0)),
             row('قيمة القسط', numField(TextEditingController(text: money(instAmount).replaceAll(',', '')), ro: true)),
             row('تاريخ أول قسط', GestureDetector(
               onTap: () async {
@@ -986,7 +1031,9 @@ class _PaymentDialogState extends State<PaymentDialog> {
               onChanged: (v) {
                 if (party != null && v != party!['name']) setState(() => party = null);
               },
-              decoration: InputDecoration(hintText: 'ابحث أو اكتب اسم ${sale ? 'العميل' : 'المورد'}', hintStyle: const TextStyle(color: Colors.black38, fontSize: 13), filled: true, fillColor: C.field, isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none)),
+              decoration: InputDecoration(hintText: 'ابحث أو اكتب اسم ${sale ? 'العميل' : 'المورد'}', hintStyle: TextStyle(color: tried && party == null && (mode != 0 || remain > 0.0001) ? C.red : Colors.black38, fontSize: 13), filled: true, fillColor: C.field, isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                  enabledBorder: tried && party == null && (mode != 0 || remain > 0.0001) ? _redBorder(8) : null,
+                  focusedBorder: tried && party == null && (mode != 0 || remain > 0.0001) ? _redBorder(8) : null),
             ),
             optionsViewBuilder: (c, onSel, opts) => Align(
               alignment: Alignment.topRight,

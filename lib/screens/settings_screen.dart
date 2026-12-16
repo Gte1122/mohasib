@@ -662,7 +662,9 @@ class CurrencySettings extends StatelessWidget {
 }
 
 class BoxSettings extends StatefulWidget {
-  const BoxSettings({super.key});
+  /// [addNow] opens the new box dialog straight away (the + of the payment dialog).
+  final bool addNow;
+  const BoxSettings({super.key, this.addNow = false});
   @override
   State<BoxSettings> createState() => _BoxSettingsState();
 }
@@ -677,7 +679,9 @@ class _BoxSettingsState extends State<BoxSettings> {
   @override
   void initState() {
     super.initState();
-    load();
+    load().then((_) {
+      if (mounted && widget.addNow && Prefs.b('multiBox', true)) edit();
+    });
   }
 
   Future<void> edit([Map<String, Object?>? b]) async {
