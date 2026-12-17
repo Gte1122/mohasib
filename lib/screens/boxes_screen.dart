@@ -120,7 +120,7 @@ class _DateAndMethodState extends State<DateAndMethod> {
   }
 }
 
-BoxDecoration get _card => BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18));
+BoxDecoration get _card => BoxDecoration(color: C.card, border: Border.all(color: Colors.white10), borderRadius: BorderRadius.circular(24));
 
 Widget _balance(num v, String currency, VoidCallback onTap) => Center(
       child: GestureDetector(onTap: onTap, child: Container(

@@ -47,18 +47,13 @@ class _PrinterPanelState extends State<PrinterPanel> {
         if (mounted) setState(() {});
       });
 
-  Widget paper(int mm) => InkWell(
-        onTap: () async {
-          await Prefs.setI('paper', mm);
-          setState(() {});
-        },
+  Widget paper(int mm) => Expanded(
         child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Prefs.i('paper', 58) == mm ? Icons.radio_button_checked : Icons.radio_button_off, color: C.blue2, size: 18),
-            const SizedBox(width: 6),
-            Text('$mm مم', style: const TextStyle(color: Colors.white)),
-          ]),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: GradBtn('$mm مم', height: 40, outlined: true, on: Prefs.i('paper', 58) == mm, onTap: () async {
+            await Prefs.setI('paper', mm);
+            setState(() {});
+          }),
         ),
       );
 
@@ -67,12 +62,12 @@ class _PrinterPanelState extends State<PrinterPanel> {
     final name = Prefs.s('btName');
     return Container(
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      decoration: BoxDecoration(color: C.card, border: Border.all(color: const Color(0xFF2B6F99)), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: const Color(0xFF204267), border: Border.all(color: const Color(0xFF415F77)), borderRadius: BorderRadius.circular(18)),
       child: Column(children: [
         ListTile(
           dense: true,
           leading: const Icon(Icons.bluetooth, color: Colors.red),
-          title: const Text('إعدادات الطابعة', textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+          title: const Text('إعدادات الطباعة', textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
           trailing: Icon(open ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: Colors.white70),
           onTap: () async {
             if (!open && !await widget.allow()) return;
@@ -93,7 +88,7 @@ class _PrinterPanelState extends State<PrinterPanel> {
                   setState(() {});
                 },
               ),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [paper(58), paper(80)]),
+              Row(children: [paper(58), paper(80)]),
               if (!Thermal.usb)
                 Row(children: [
                   Expanded(child: Text(name.isEmpty ? 'اسم الطابعة' : name, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70))),

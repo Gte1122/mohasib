@@ -55,7 +55,7 @@ Future<String?> _pickCurrency(BuildContext context, List<String> all, String cur
 Widget _panel(Widget child) => Container(
       margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(color: C.card, border: Border.all(color: Colors.white10), borderRadius: BorderRadius.circular(24)),
       child: child,
     );
 

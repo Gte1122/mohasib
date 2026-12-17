@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 /// Design tokens sampled from frames of the original app.
 class C {
-  static const bg = Color(0xFF0F233D);
+  static const bg = Color(0xFF0C213A);
   static const bg2 = Color(0xFF06101A);
-  static const card = Color(0xFF18364E);
-  static const blue = Color(0xFF04578A);
-  static const blue2 = Color(0xFF0878AE);
+  static const card = Color(0xFF0E2E48);
+  static const blue = Color(0xFF04507E);
+  static const blue2 = Color(0xFF0573A4);
   static const hl = Color(0xFFBDD8F0);
   static const red = Color(0xFFE53935);
   static const red2 = Color(0xFFB71C1C);
@@ -22,6 +22,11 @@ ThemeData appTheme() => ThemeData(
       brightness: Brightness.dark,
       fontFamily: 'Almarai',
       scaffoldBackgroundColor: C.bg,
+      switchTheme: SwitchThemeData(
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Color(0xFF0393D4) : const Color(0xFF46586B)),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
       colorScheme: ColorScheme.fromSeed(seedColor: C.blue, brightness: Brightness.dark, surface: C.bg),
       appBarTheme: const AppBarTheme(
         backgroundColor: C.bg,
@@ -62,7 +67,7 @@ class GradBtn extends StatelessWidget {
   const GradBtn(this.label, {super.key, this.onTap, this.red = false, this.green = false, this.outlined = false, this.on = false, this.icon, this.width, this.height = 40});
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(height / 2.4);
+    final radius = BorderRadius.circular(height < 32 ? 10 : 12);
     return Opacity(
       opacity: onTap == null ? .5 : 1,
       child: Container(
@@ -70,6 +75,7 @@ class GradBtn extends StatelessWidget {
         height: height,
         decoration: BoxDecoration(
           borderRadius: radius,
+          boxShadow: outlined && !on ? null : const [BoxShadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 3))],
           border: outlined ? Border.all(color: on ? Colors.white : C.blue2, width: on ? 1.6 : 1) : null,
           gradient: outlined && !on
               ? null

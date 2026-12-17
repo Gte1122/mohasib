@@ -130,26 +130,27 @@ class _HomeScreenState extends State<HomeScreen> {
           child: GridView.count(
             crossAxisCount: 3,
             padding: const EdgeInsets.all(8),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: .95,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 13,
+            childAspectRatio: 1.09,
             children: [
               for (final t in tiles)
                 Material(
                   color: Colors.transparent,
                   child: Ink(
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF1D4868), Color(0xFF0F2B45)]),
-                      border: Border.all(color: const Color(0xFF2B6F99)),
-                      borderRadius: BorderRadius.circular(12),
+                      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF0267A9), Color(0xFF024C7C)]),
+                      border: Border.all(color: const Color(0xFF2B6FB1), width: 1.5),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 4))],
                     ),
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       onTap: () => locked(tileLocks[t.$1] ?? '', t.$2),
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         TileIcon(t.$1),
                         const SizedBox(height: 8),
-                        Text(t.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                        Text(t.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
                       ]),
                     ),
                   ),
