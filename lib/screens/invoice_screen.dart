@@ -37,6 +37,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   final discount = TextEditingController();
   bool discountPct = false;
   List<Map<String, Object?>> products = [];
+  Map<String, double> rates = {};
   List<Map<String, Object?>> boxes = [];
   List<String> stores = [];
   String store = 'جميع المخازن';
@@ -125,6 +126,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final b = await listBoxes();
     final st = [for (final r in await d.query('product_storage', orderBy: '_id')) '${r['name']}'];
     final cur = [for (final r in await d.query('currencies', orderBy: '_id')) '${r['name']}'];
+    final rt = {for (final r in await d.query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
     final n = await d.rawQuery('SELECT COALESCE(MAX(invoiceNum),0) AS m FROM ${kind.invTable}');
     final start = Prefs.i(sale ? 'saleStart' : 'buyStart', 10000);
     if (!mounted) return;
@@ -133,6 +135,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       boxes = b;
       stores = st;
       currencies = cur;
+      rates = rt;
       final m = (n.first['m'] as num).toInt();
       number = widget.editing == null ? (m == 0 ? start : m + 1) : widget.editing!['invoiceNum'] as int;
     });
@@ -188,6 +191,44 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     if (exact.length == 1) addProduct(exact.first);
     // a keyboard-wedge scanner types the next code straight away
     if (Prefs.b('extScanner')) searchFocus.requestFocus();
+  }
+
+  /// A row of the suggestions under the search field: letter, name and stock, price in its currency.
+  Widget suggestion(Map<String, Object?> p) {
+    final qty = ((p['quantity'] as num?) ?? 0).toDouble();
+    final service = (p['isServProd'] ?? 0) == 1;
+    final name = '${p['name']}';
+    final own = '${p['currency'] ?? ''}'.isEmpty ? Prefs.currency : '${p['currency']}';
+    final price = ((sale ? p['price'] : p['buyprice']) as num).toDouble();
+    // the same price in the main currency, when the item is kept in another one
+    final rate = own == Prefs.currency ? null : savedRate(own, Prefs.currency, rates);
+    final out = !service && qty <= 0;
+    return InkWell(
+      onTap: () => addProduct(p),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        child: Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: const Color(0xFFE3EEF8), borderRadius: BorderRadius.circular(10)),
+            child: Text(name.isEmpty ? '' : name.characters.first, style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 14)),
+              if (!service) Text(out ? 'نفد من المخزن' : '${money(qty)} حبة متوفر بالمخزن', style: TextStyle(color: out ? C.red : Colors.black45, fontSize: 11)),
+            ]),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text.rich(TextSpan(children: [TextSpan(text: money(price), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)), TextSpan(text: ' ${currencySymbol(own)}', style: const TextStyle(color: C.blue2, fontSize: 11))])),
+            if (rate != null) Text('${money(price * rate)} ${currencySymbol(Prefs.currency)}', style: const TextStyle(color: Colors.black45, fontSize: 11)),
+          ]),
+        ]),
+      ),
+    );
   }
 
   bool get priceLocked => sale ? !Prefs.b('allowEditPrice', true) || !can('تعديل سعر بيع الصنف في فواتير المبيعات') : Prefs.b('blockBuyPriceEdit') || !can('تعديل سعر شراء الصنف في فواتير المشتريات');
@@ -538,19 +579,11 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         ),
         if (found.isNotEmpty)
           Container(
-            constraints: const BoxConstraints(maxHeight: 220),
+            constraints: const BoxConstraints(maxHeight: 300),
             margin: const EdgeInsets.symmetric(horizontal: 12),
-            color: Colors.white,
-            child: ListView(shrinkWrap: true, children: [
-              for (final p in found)
-                ListTile(
-                  dense: true,
-                  title: Text('${p['name']}', style: const TextStyle(color: C.red, fontWeight: FontWeight.bold)),
-                  subtitle: Text('المتوفر: ${money(p['quantity'] as num)}', style: const TextStyle(color: Colors.black45, fontSize: 11)),
-                  trailing: priceChip((sale ? p['price'] : p['buyprice']) as num),
-                  onTap: () => addProduct(p),
-                ),
-            ]),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3))]),
+            clipBehavior: Clip.antiAlias,
+            child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [for (final p in found) suggestion(p)]),
           ),
         const THead(['الإجمالي', 'الكمية', 'السعر', 'الصنف'], flex: [2, 2, 2, 3]),
         Expanded(

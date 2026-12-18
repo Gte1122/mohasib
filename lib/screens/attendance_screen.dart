@@ -76,6 +76,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       final r = last[emp['_id'] as int];
       final out = present(r);
       final now = DateTime.now();
+      // a minute must pass after checking in before checking out
+      if (out && now.difference(DateTime.parse('${r!['inTime']}')) < const Duration(minutes: 1)) {
+        return toast(context, 'تم تسجيل حضور $name مسبقًا الساعة ${_clock(DateTime.parse('${r['inTime']}'))}');
+      }
       final minutes = out ? now.difference(DateTime.parse('${r!['inTime']}')).inMinutes : 0;
       final sure = await ask(out ? 'تسجيل الانصراف' : 'تسجيل الحضور', [
         if (out) ...[

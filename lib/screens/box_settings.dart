@@ -103,7 +103,23 @@ class _BoxSettingsState extends State<BoxSettings> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Text(b == null ? 'إضافة صندوق/بنك' : 'تعديل بيانات الصندوق', textAlign: TextAlign.center)),
-              if (b != null) IconButton(tooltip: 'حذف الصندوق', icon: const Icon(Icons.cleaning_services, color: Colors.white), onPressed: () => Navigator.pop(c, 'delete')),
+              // the default box cannot be deleted; every existing box can be reset
+              if (b != null && !wasDefault)
+                IconButton(
+                  tooltip: 'حذف الصندوق',
+                  icon: const Icon(Icons.delete, color: Colors.redAccent),
+                  onPressed: () async {
+                    if (await navyDialog(c, 'حذف ${b['name']} ؟', ok: 'حذف', cancel: 'رجوع', content: Text('سيتم حذف الصندوق وكافة بياناته\n\nرصيده الحالي: ${money(b['total'] as num?)} ${boxCurrency(b)}\nسيُحذف تقرير حركاته كاملاً ولا يمكن استرجاعه', textAlign: TextAlign.center)) && c.mounted) Navigator.pop(c, 'delete');
+                  },
+                ),
+              if (b != null)
+                IconButton(
+                  tooltip: 'تهيئة الصندوق',
+                  icon: const Icon(Icons.cleaning_services, color: Colors.white),
+                  onPressed: () async {
+                    if (await navyDialog(c, 'تهيئة ${b['name']} ؟', ok: 'تهيئة', cancel: 'رجوع', content: const Text('سيتم حذف تقرير الصندوق والإجمالي مع الاحتفاظ فقط باسم الصندوق والعملة.\nهل تريد المتابعة؟', textAlign: TextAlign.center)) && c.mounted) Navigator.pop(c, 'reset');
+                  },
+                ),
               GradBtn('حفظ', height: 34, width: 80, onTap: () {
                 if (name.text.trim().isEmpty) {
                   set(() => tried = true);
@@ -116,10 +132,14 @@ class _BoxSettingsState extends State<BoxSettings> {
             const SizedBox(height: 8),
             const Text('عملة الصندوق'),
             const SizedBox(height: 4),
-            GradBtn('$currency  ${currencySymbol(currency)}', icon: Icons.keyboard_arrow_down, height: 36, onTap: () async {
-              final v = await _pickCurrency(c, currencies, currency);
-              if (v != null) set(() => currency = v);
-            }),
+            // an existing box that is not the default keeps its currency, as in the original
+            if (b == null || wasDefault)
+              GradBtn('$currency  ${currencySymbol(currency)}', icon: Icons.keyboard_arrow_down, height: 36, onTap: () async {
+                final v = await _pickCurrency(c, currencies, currency);
+                if (v != null) set(() => currency = v);
+              })
+            else
+              Padding(padding: const EdgeInsets.all(6), child: Text(currency, style: const TextStyle(fontSize: 14))),
             SwitchListTile(title: _titled(c, 'تعيين كصندوق افتراضي', 'الصندوق الافتراضي يُختار تلقائياً في الفواتير والسندات.'), value: isDefault, onChanged: wasDefault ? null : (v) => set(() => isDefault = v)),
           ]),
         ),
@@ -127,14 +147,14 @@ class _BoxSettingsState extends State<BoxSettings> {
     );
     if (action == null) return;
     if (action == 'delete') {
-      if (!mounted || !await appDialog(context, 'حذف الصندوق ؟') || !mounted) return;
-      // only an empty, never used box can go: its history would be orphaned otherwise
-      final used = await d.query('moneybox', where: 'boxId = ?', whereArgs: [b!['_id']], limit: 1);
-      if (wasDefault || used.isNotEmpty || ((b['total'] as num?) ?? 0) != 0) {
-        if (mounted) toast(context, 'لا يمكن حذف الصندوق الافتراضي أو صندوق له حركات');
-        return;
-      }
+      await d.delete('moneybox', where: 'boxId = ?', whereArgs: [b!['_id']]);
       await d.delete('moneyboxes', where: '_id = ?', whereArgs: [b['_id']]);
+    } else if (action == 'reset') {
+      await d.delete('moneybox', where: 'boxId = ?', whereArgs: [b!['_id']]);
+      await d.update('moneyboxes', {'total': 0}, where: '_id = ?', whereArgs: [b['_id']]);
+      await load();
+      if (mounted) toast(context, 'تم إعادة تهيئة الصندوق');
+      return;
     } else {
       final old = b == null ? currency : boxCurrency(b);
       if (old != currency && (await d.query('moneybox', where: 'boxId = ?', whereArgs: [b!['_id']], limit: 1)).isNotEmpty) {

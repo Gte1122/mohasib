@@ -11,6 +11,13 @@ import 'report_widgets.dart';
 
 String currencyOfEmployee(Map<String, Object?> e) => '${e['currency'] ?? ''}'.isEmpty ? Prefs.currency : '${e['currency']}';
 
+/// An employee who checked in cannot be marked absent that day.
+Future<bool> attendedOn(int empId, DateTime day) async =>
+    (await (await Db.get()).query('attendance', where: 'employeeId = ? AND day = ?', whereArgs: [empId, day.toIso8601String().substring(0, 10)], limit: 1)).isNotEmpty;
+
+/// The check-in that is still open, and how long ago it was.
+const minStay = Duration(minutes: 1);
+
 String _clock(DateTime t) => '${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'ص' : 'م'}';
 String _day(DateTime t) => '${t.day}-${t.month}-${t.year}';
 
@@ -162,7 +169,11 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
         ),
       ),
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
+    if (await attendedOn(emp['_id'] as int, date)) {
+      if (mounted) toast(context, 'لا يمكن تغييب ${emp['name']} لأنه سجّل حضوره في هذا اليوم');
+      return;
+    }
     await Svc.employeeAbsent(emp['_id'] as int, notes: reason.text.trim(), deduction: num0(cut.text).toDouble(), date: date);
     load();
   }
@@ -306,9 +317,12 @@ class _ManualAttendanceState extends State<ManualAttendance> {
     final last = rows.isEmpty ? null : rows.last;
     final lastTime = last == null ? null : DateTime.parse('${last['outTime'] ?? last['inTime']}');
     if (lastTime != null && !time.isAfter(lastTime)) return toast(context, 'يجب أن يكون الوقت بعد آخر حركة محفوظة');
+    final out = last != null && last['outTime'] == null && time.difference(DateTime.parse('${last['inTime']}')).inHours < 24;
+    if (out && time.difference(DateTime.parse('${last!['inTime']}')) < minStay) {
+      return toast(context, 'تم تسجيل حضور ${widget.emp['name']} مسبقًا الساعة ${_clock(DateTime.parse('${last['inTime']}'))}');
+    }
     busy = true;
     final d = await Db.get();
-    final out = last != null && last['outTime'] == null && time.difference(DateTime.parse('${last['inTime']}')).inHours < 24;
     final day = time.toIso8601String().substring(0, 10);
     if (out) {
       await d.update('attendance', {'outTime': time.toIso8601String()}, where: '_id = ?', whereArgs: [last!['_id']]);
@@ -322,41 +336,82 @@ class _ManualAttendanceState extends State<ManualAttendance> {
 
   Widget card(List<Widget> children) => Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
+
+  static const _days = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+  static const _months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  String full(DateTime t) => '${_days[t.weekday - 1]}، ${t.day} ${_months[t.month - 1]}';
 
   @override
   Widget build(BuildContext context) {
     final time = picked ?? DateTime.now();
     final today = DateTime.now().toIso8601String().substring(0, 10);
+    final mine = rows.where((r) => r['day'] == today).toList();
+    final last = rows.isEmpty ? null : rows.last;
+    final here = last != null && last['outTime'] == null && DateTime.now().difference(DateTime.parse('${last['inTime']}')).inHours < 24;
+    final name = '${widget.emp['name']}';
     final moves = [
-      for (final r in rows.where((r) => r['day'] == today)) ...[
+      for (final r in mine) ...[
         ('حضور', DateTime.parse('${r['inTime']}')),
         if (r['outTime'] != null) ('انصراف', DateTime.parse('${r['outTime']}')),
       ]
     ];
+    const dark = TextStyle(color: Colors.black87);
     return AppPage(
-      title: 'دوام ${widget.emp['name']}',
+      title: 'دوام $name',
       body: ListView(padding: const EdgeInsets.all(10), children: [
-        card(const [
-          Text('تسجيل يدوي بسيط وآمن', style: TextStyle(fontWeight: FontWeight.bold)),
-          Text('اختر الوقت وسيحدد النظام حضورًا أو انصرافًا تلقائيًا', style: TextStyle(color: Colors.white70, fontSize: 12)),
-        ]),
+        Container(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            const CircleAvatar(backgroundColor: Colors.white12, child: Icon(Icons.edit_calendar, color: Colors.white)),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('تسجيل يدوي بسيط وآمن', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text('اختر الوقت، وسيحدد النظام حضورًا أو انصرافًا تلقائيًا', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ]),
+            ),
+            Text(_clock(DateTime.now()), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+          ]),
+        ),
         card([
-          const Text('تاريخ ووقت الحركة'),
+          const Text('تاريخ ووقت الحركة', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          GradBtn('${_day(time)}  ${_clock(time)}', height: 36, outlined: true, onTap: pick),
-          TextButton(onPressed: () => setState(() => picked = null), child: const Text('استخدام الوقت الحالي')),
-          GradBtn('تسجيل حركة الدوام', height: 42, onTap: record),
+          OutlinedButton.icon(
+            onPressed: pick,
+            icon: const Icon(Icons.event, size: 18, color: Colors.black87),
+            label: Text('${full(time)}، ${_clock(time)}', style: dark),
+            style: OutlinedButton.styleFrom(shape: const StadiumBorder(), side: const BorderSide(color: Colors.black87)),
+          ),
+          TextButton.icon(onPressed: () => setState(() => picked = null), icon: const Icon(Icons.refresh, size: 16, color: Colors.black54), label: const Text('استخدام الوقت الحالي', style: TextStyle(color: Colors.black54))),
+          FilledButton.icon(
+            onPressed: record,
+            icon: const Icon(Icons.how_to_reg, size: 18),
+            label: const Text('تسجيل حركة الدوام'),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0B2A4A), minimumSize: const Size.fromHeight(44), shape: const StadiumBorder()),
+          ),
           const SizedBox(height: 6),
-          const Text('حفاظًا على ترتيب السجل يجب أن يكون الوقت بعد آخر حركة محفوظة.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+          const Text('حفاظًا على ترتيب السجل، يجب أن يكون الوقت بعد آخر حركة محفوظة.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black45, fontSize: 11)),
         ]),
         card([
-          const Text('حركات اليوم', style: TextStyle(fontWeight: FontWeight.bold)),
-          if (moves.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('لا توجد حركات في هذا اليوم', textAlign: TextAlign.center)),
-          for (final (label, t) in moves) ListTile(dense: true, leading: Icon(label == 'حضور' ? Icons.login : Icons.logout), title: Text(label), trailing: Text(_clock(t))),
+          Row(children: [
+            CircleAvatar(backgroundColor: const Color(0xFFE6F4E8), child: Text(name.isEmpty ? '' : name.characters.first, style: const TextStyle(color: Color(0xFF2E9D46)))),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(name, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(here ? 'حاضر منذ ${_clock(DateTime.parse('${last!['inTime']}'))} · الفترة ${last['shift']}' : 'لم يسجل اليوم', style: TextStyle(color: here ? const Color(0xFF2E9D46) : Colors.black45, fontSize: 12)),
+              ]),
+            ),
+          ]),
+        ]),
+        card([
+          Text('حركات ${full(DateTime.now())}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+          if (moves.isEmpty) const Padding(padding: EdgeInsets.all(14), child: Text('لا توجد حركات في هذا اليوم', textAlign: TextAlign.center, style: TextStyle(color: Colors.black45))),
+          for (final (label, t) in moves) ListTile(dense: true, leading: Icon(label == 'حضور' ? Icons.login : Icons.logout, color: label == 'حضور' ? const Color(0xFF2E9D46) : Colors.orange), title: Text(label, style: dark), trailing: Text(_clock(t), style: const TextStyle(color: Colors.black45))),
         ]),
       ]),
     );
@@ -470,10 +525,16 @@ Future<void> absentMany(BuildContext context, List<Map<String, Object?>> staff) 
     ),
   );
   if (!ok || picked.isEmpty) return;
+  var done = 0, skipped = <String>[];
   for (final id in picked) {
-    await Svc.employeeAbsent(id as int);
+    if (await attendedOn(id as int, DateTime.now())) {
+      skipped.add('${staff.firstWhere((e) => e['_id'] == id)['name']}');
+    } else {
+      await Svc.employeeAbsent(id);
+      done++;
+    }
   }
-  if (context.mounted) toast(context, 'تم تسجيل غياب اليوم لعدد ${picked.length}');
+  if (context.mounted) toast(context, skipped.isEmpty ? 'تم تسجيل غياب اليوم لعدد $done' : 'تم تغييب $done، وتعذّر تغييب ${skipped.join('، ')} لأنهم سجّلوا حضورهم اليوم');
 }
 
 /// «تقرير الموظف»: what the employee sold and bought, found by the cashier name on the invoices.
@@ -558,8 +619,8 @@ class _EmployeeReportState extends State<EmployeeReport> {
       stat('عدد فواتير المبيعات النقدية', count(sales, true) == 0 ? 'لا يوجد' : '${count(sales, true)}', Icons.receipt_long, Colors.lightBlueAccent),
       stat('عدد فواتير المبيعات الآجلة', count(sales, false) == 0 ? 'لا يوجد' : '${count(sales, false)}', Icons.receipt, Colors.lightBlueAccent),
       stat('إجمالي المشتريات', v(net(buys, 'total')), Icons.shopping_cart, Colors.amber),
-      stat('إجمالي المشتريات النقدية', v(net(buys, 'total', paid: true)), Icons.payments, Colors.lightBlueAccent),
-      stat('إجمالي المشتريات الأجلة', v(net(buys, 'total', paid: false)), Icons.schedule, Colors.blueGrey),
+      stat('عدد فواتير المشتريات النقدية', count(buys, true) == 0 ? 'لا يوجد' : '${count(buys, true)}', Icons.receipt_long, Colors.lightBlueAccent),
+      stat('عدد فواتير المشتريات الآجلة', count(buys, false) == 0 ? 'لا يوجد' : '${count(buys, false)}', Icons.receipt, Colors.lightBlueAccent),
       if (p > 0) stat('نسبة الموظف من المبيعات', v(salesTotal * p / 100), Icons.percent, Colors.greenAccent),
     ];
   }
