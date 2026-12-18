@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../notify.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
@@ -40,6 +41,12 @@ class _ServiceScreenState extends State<ServiceScreen> {
   void initState() {
     super.initState();
     load();
+    // viewing the repair orders needs its own permission
+    if (widget.kind == 'maintenance') {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!await allowed(context, 'عرض الصيانة') && mounted) Navigator.pop(context);
+      });
+    }
   }
 
   Future<void> advance(Map<String, Object?> o) async {
@@ -223,6 +230,7 @@ class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
               const SizedBox(height: 8),
               GradBtn('حفظ بيانات العميل', height: 42, onTap: () async {
                 if (name.text.trim().isEmpty) return toast(context, 'أدخل اسم العميل');
+                if (widget.kind == 'maintenance' && !await allowed(context, 'إنشاء طلب صيانة')) return;
                 final d = await Db.get();
                 await d.insert('service_orders', {
                   'kind': widget.kind, 'name': name.text.trim(), 'phone': phone.text.trim(), 'address': addr.text.trim(),

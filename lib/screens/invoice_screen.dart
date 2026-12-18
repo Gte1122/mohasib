@@ -190,7 +190,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     if (Prefs.b('extScanner')) searchFocus.requestFocus();
   }
 
-  bool get priceLocked => sale ? !Prefs.b('allowEditPrice', true) : Prefs.b('blockBuyPriceEdit');
+  bool get priceLocked => sale ? !Prefs.b('allowEditPrice', true) || !can('تعديل سعر بيع الصنف في فواتير المبيعات') : Prefs.b('blockBuyPriceEdit') || !can('تعديل سعر شراء الصنف في فواتير المشتريات');
 
   void switchTo(int n) {
     // everything lives in [others]; slot [cur] holds a copy of the visible lines
@@ -401,7 +401,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           }
         }
       }
-      if (sale && !widget.isReturn && Prefs.b('showProfit')) toast(context, 'ربح الفاتورة: ${money(profit)}');
+      if (sale && !widget.isReturn && Prefs.b('showProfit') && can('عرض أرباح فواتير المبيعات')) toast(context, 'ربح الفاتورة: ${money(profit)}');
       final auto = Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy');
       if (auto && Thermal.ready) {
         await PdfService.print(kind, id, roll: true);
@@ -632,7 +632,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               const SizedBox(height: 8),
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('الإجمالي :', style: TextStyle(fontSize: 14)), const SizedBox(height: 4), _box(money(lines.fold<double>(0, (a, l) => a + l.total)), cur: true)])),
-                if (sale && !widget.isReturn && !Prefs.b('blockDiscount')) ...[
+                if (sale && !widget.isReturn && !Prefs.b('blockDiscount') && can('السماح بالخصومات عند عملية البيع')) ...[
                   const SizedBox(width: 8),
                   Expanded(child: Column(children: [
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [

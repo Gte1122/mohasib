@@ -691,6 +691,7 @@ class _ProductFormState extends State<ProductForm> {
   }
 
   Future<void> remove() async {
+    if (!await allowed(context, 'حذف الأصناف') || !mounted) return;
     if (!await appDialog(context, 'حذف الصنف ${c['name']!.text}؟', ok: 'حذف')) return;
     final d = await Db.get();
     final id = widget.product!['_id'];

@@ -275,7 +275,7 @@ class _ManualAttendanceState extends State<ManualAttendance> {
     final out = last != null && last['outTime'] == null && time.difference(DateTime.parse('${last['inTime']}')).inHours < 24;
     final day = time.toIso8601String().substring(0, 10);
     if (out) {
-      await d.update('attendance', {'outTime': time.toIso8601String()}, where: '_id = ?', whereArgs: [last['_id']]);
+      await d.update('attendance', {'outTime': time.toIso8601String()}, where: '_id = ?', whereArgs: [last!['_id']]);
     } else {
       await d.insert('attendance', {'employeeId': widget.emp['_id'], 'day': day, 'inTime': time.toIso8601String(), 'shift': last != null && last['day'] == day ? (last['shift'] as int) + 1 : 1});
     }

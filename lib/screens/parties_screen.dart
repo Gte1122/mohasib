@@ -234,7 +234,7 @@ class _PartyDirectoryState extends State<PartyDirectory> {
   }
 
   Future<void> remove(Map<String, Object?> p) async {
-    if (!await guard(context, lockKey) || !mounted) return;
+    if (!await guard(context, lockKey) || !mounted || !await allowed(context, client ? 'حذف العملاء' : 'حذف الموردين') || !mounted) return;
     final owes = [p['totalremainOne'], p['bal2'], p['bal3']].any((v) => ((v as num?) ?? 0).abs() > 0.001);
     if (owes) return toast(context, 'لا يمكن الحذف: على الحساب رصيد متبقٍ');
     if (!await confirm(context, 'حذف ${p['name']}؟')) return;
