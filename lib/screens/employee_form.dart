@@ -19,6 +19,32 @@ const employeePerms = [
   'السماح بالخصومات عند عملية البيع', 'استعادة البيانات من درايف', 'عرض الإعدادات', 'عرض الصيانة', 'إنشاء طلب صيانة',
 ];
 
+/// A whole number spelled out in Arabic.
+String arabicWords(int n) {
+  const ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+  const tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+  const hundreds = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
+  String below(int v) => [
+        hundreds[v ~/ 100],
+        v % 100 < 20 ? ones[v % 100] : [ones[v % 10], tens[v % 100 ~/ 10]].where((x) => x.isNotEmpty).join(' و'),
+      ].where((x) => x.isNotEmpty).join(' و');
+  String group(int count, String one, String two, String few) => count == 0
+      ? ''
+      : count == 1
+          ? one
+          : count == 2
+              ? two
+              : count % 100 >= 3 && count % 100 <= 10
+                  ? '${below(count)} $few'
+                  : '${below(count)} $one';
+  if (n <= 0 || n >= 1000000000) return n == 0 ? 'صفر' : '$n';
+  return [
+    group(n ~/ 1000000, 'مليون', 'مليونان', 'ملايين'),
+    group(n ~/ 1000 % 1000, 'ألف', 'ألفان', 'آلاف'),
+    below(n % 1000),
+  ].where((x) => x.isNotEmpty).join(' و');
+}
+
 /// «إضافة بيانات الموظف / الحساب». Pops true when saved.
 class EmployeeForm extends StatefulWidget {
   final Map<String, Object?>? emp;
@@ -55,7 +81,12 @@ class _EmployeeFormState extends State<EmployeeForm> {
       'empCode': code.text.trim(),
       'perms': perms.join('|'),
     };
-    emp == null ? await d.insert('employee', row) : await d.update('employee', row, where: '_id = ?', whereArgs: [emp!['_id']]);
+    if (emp == null) {
+      await d.insert('employee', {...row, 'created': DateTime.now().toIso8601String()});
+    } else {
+      await d.update('employee', row, where: '_id = ?', whereArgs: [emp!['_id']]);
+      if (Prefs.i('currentEmp', 0) == emp!['_id']) await Prefs.setS('currentEmpPerms', perms.join('|'));
+    }
     if (!mounted) return;
     toast(context, emp == null ? 'تمت الإضافة بنجاح' : 'تم حفظ التعديلات');
     Navigator.pop(context, true);
@@ -85,7 +116,8 @@ class _EmployeeFormState extends State<EmployeeForm> {
             WField(c: name, label: 'اسم $who', hint: isEmp ? 'اسم الموظف' : 'مثلًا: المصروفات للإيجار', center: true, error: tried && name.text.trim().isEmpty, onChanged: (_) => setState(() {})),
             if (isEmp) ...[
               WField(c: phone, label: 'هاتف الموظف', number: true, center: true),
-              WField(c: salary, label: 'الراتب للموظف', hint: 'بال$currency', number: true, center: true, suffix: Padding(padding: const EdgeInsets.all(12), child: Text(currencySymbol(currency), style: const TextStyle(color: C.blue2)))),
+              WField(c: salary, label: 'الراتب للموظف', hint: 'بال$currency', number: true, center: true, onChanged: (_) => setState(() {}), suffix: Padding(padding: const EdgeInsets.all(12), child: Text(currencySymbol(currency), style: const TextStyle(color: C.blue2)))),
+              if (num0(salary.text) >= 1) Text('${arabicWords(num0(salary.text).toInt())} $currency', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ],
             const SizedBox(height: 10),
             Row(children: [

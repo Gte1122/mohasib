@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
@@ -85,7 +86,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         const SizedBox(height: 12),
         GradBtn('تقرير بالمصروفات', height: 42, onTap: () => go(ExpensesReport(boxId: boxId))),
         const SizedBox(height: 8),
-        GradBtn('شؤون الموظفين', height: 42, onTap: () => go(const EmployeesScreen())),
+        GradBtn('شؤون الموظفين', height: 42, onTap: () async {
+          if (await allowed(context, 'عرض الموظفين')) go(const EmployeesScreen());
+        }),
       ]),
     );
   }

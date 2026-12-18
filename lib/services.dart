@@ -564,21 +564,30 @@ class Svc {
     });
   }
 
-  static Future<void> employeePay(int empId, double amount, int boxId, String? notes) async {
+  /// Positive [amount] pays the employee, negative receives money from them.
+  static Future<void> employeePay(int empId, double amount, int boxId, String? notes, {DateTime? date}) async {
     final d = await Db.get();
+    final time = _onDay(date);
     await d.transaction((t) async {
       await t.insert('employeeTrans', {
         'boxId': boxId, 'money': amount, 'notes': notes, 'isArchived': 0,
-        'time': nowIso(), 'isAbsent': 0, 'employeeId': empId,
+        'time': time, 'isAbsent': 0, 'employeeId': empId,
       });
-      await _box(t, boxId, -amount, 'سحبية موظف', notes);
+      await _box(t, boxId, -amount, amount > 0 ? 'سحبية موظف' : 'قبض من موظف', notes, time: time);
+      if (amount > 0) {
+        final e = await t.query('employee', where: '_id = ?', whereArgs: [empId]);
+        final name = e.isEmpty ? '' : '${e.first['name']}';
+        // salaries count as expenses, as in the expenses report of the original
+        await t.insert('expenses', {'money': amount, 'time': time, 'isArchived': 0, 'boxId': boxId, 'notes': 'مصروف : للموظف : $name${(notes ?? '').isEmpty ? '' : ' : $notes'}'});
+      }
     });
   }
 
-  static Future<void> employeeAbsent(int empId) async {
+  /// A day of absence; [deduction] is taken off the salary due and moves no cash.
+  static Future<void> employeeAbsent(int empId, {String notes = '', double deduction = 0, DateTime? date}) async {
     final d = await Db.get();
     await d.insert('employeeTrans', {
-      'money': 0, 'isArchived': 0, 'time': nowIso(), 'isAbsent': 1, 'employeeId': empId,
+      'money': deduction, 'notes': notes, 'isArchived': 0, 'time': _onDay(date), 'isAbsent': 1, 'employeeId': empId,
     });
   }
 

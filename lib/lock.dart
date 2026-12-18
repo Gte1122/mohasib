@@ -20,7 +20,31 @@ Future<bool> unlock(BuildContext context) async {
 }
 
 /// True when [key] is not locked, or the user passed the check.
-Future<bool> guard(BuildContext context, String key) async => !Prefs.b(key) || await unlock(context);
+const _lockPerms = {
+  'lockSaleView': 'عرض فواتير المبيعات',
+  'lockBuyView': 'عرض فواتير المشتريات',
+  'lockSaleDelete': 'حذف فاتورة مبيعات',
+  'lockBuyDelete': 'حذف فاتورة مشتريات',
+  'lockSettings': 'عرض الإعدادات',
+  'lockReports': 'عرض التقارير',
+  'lockEmployees': 'إضافة / تعديل الموظفين',
+  'lockProducts': 'إضافة / تعديل الأصناف',
+  'lockClients': 'إضافة / تعديل العملاء',
+  'lockSuppliers': 'إضافة / تعديل الموردين',
+};
+
+/// Whether the employee assigned as current user has [perm]; anyone else has all.
+Future<bool> allowed(BuildContext context, String perm) async {
+  if (Prefs.i('currentEmp', 0) == 0 || Prefs.s('currentEmpPerms').split('|').contains(perm)) return true;
+  toast(context, 'لا تملك صلاحية: $perm');
+  return false;
+}
+
+Future<bool> guard(BuildContext context, String key) async {
+  final perm = _lockPerms[key];
+  if (perm != null && !await allowed(context, perm)) return false;
+  return !Prefs.b(key) || (context.mounted && await unlock(context));
+}
 
 /// Start screen while "دخول النظام بالبصمة" is on.
 class LockGate extends StatefulWidget {

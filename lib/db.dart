@@ -33,6 +33,7 @@ class Db {
             ('employee', 'notifyVia TEXT'),
             ('employee', 'empCode TEXT'),
             ('employee', 'perms TEXT'),
+            ('employee', 'created TEXT'),
             ('saleinvoicestrans', 'bonus REAL'),
             ('buyinvoicestrans', 'bonus REAL'),
             ('suppliers', 'cur2 TEXT'),

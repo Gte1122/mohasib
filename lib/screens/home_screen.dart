@@ -65,6 +65,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (await guard(context, key) && mounted) await go(w);
     }
     const tileLocks = {'الإعدادات': 'lockSettings', 'التقارير': 'lockReports'};
+    const tilePerms = {
+      'فاتورة مبيعات': 'إنشاء فاتورة مبيعات', 'فاتورة مشتريات': 'إنشاء فاتورة مشتريات', 'المخزن': 'عرض الأصناف',
+      'العملاء': 'عرض العملاء', 'الموردين': 'عرض الموردين', 'حركة الشركة': 'عرض التقارير', 'الصندوق': 'عرض الصندوق',
+      'المصروفات': 'عرض المصروفات', 'الموظفين': 'عرض الموظفين', 'تخزين البيانات': 'استعادة البيانات من درايف',
+    };
     // right to left, row by row
     const tiles = <(String, Widget)>[
       ('فاتورة مبيعات', InvoiceScreen(kind: Kind.sale)),
@@ -86,12 +91,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ('فواتير المشتريات', Icons.shopping_cart, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy))),
       if (Prefs.b('sec_attendance')) ('الحضور والانصراف', Icons.how_to_reg, () => go(const AttendanceScreen())),
       ('طلبات الشراء', Icons.assignment, () => go(const PurchaseOrdersScreen())),
-      ('اضافة مردود مبيعات', Icons.redo, () => go(const InvoiceScreen(kind: Kind.sale, isReturn: true))),
-      ('اضافة مردود مشتريات', Icons.reply, () => go(const InvoiceScreen(kind: Kind.buy, isReturn: true))),
+      ('اضافة مردود مبيعات', Icons.redo, () async {
+        if (await allowed(context, 'إنشاء فاتورة مبيعات')) go(const InvoiceScreen(kind: Kind.sale, isReturn: true));
+      }),
+      ('اضافة مردود مشتريات', Icons.reply, () async {
+        if (await allowed(context, 'إنشاء فاتورة مشتريات')) go(const InvoiceScreen(kind: Kind.buy, isReturn: true));
+      }),
       ('مردود فواتير البيع', Icons.receipt_long, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale, returnsOnly: true))),
       ('مردود فواتير الشراء', Icons.receipt, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy, returnsOnly: true))),
       ('أسعار الصرف', Icons.currency_exchange, () => go(const RatesScreen())),
-      ('استيراد الأصناف من اكسل', Icons.upload_file, () => go(const ImportProductsScreen())),
+      ('استيراد الأصناف من اكسل', Icons.upload_file, () async {
+        if (await allowed(context, 'إضافة / تعديل الأصناف')) go(const ImportProductsScreen());
+      }),
       ('خروج', Icons.logout, () => SystemNavigator.pop()),
     ];
 
@@ -146,7 +157,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: () => locked(tileLocks[t.$1] ?? '', t.$2),
+                      onTap: () async {
+                        final perm = tilePerms[t.$1];
+                        if (perm != null && !await allowed(context, perm)) return;
+                        locked(tileLocks[t.$1] ?? '', t.$2);
+                      },
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         TileIcon(t.$1),
                         const SizedBox(height: 8),
@@ -165,11 +180,33 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class CurrentUser extends StatelessWidget {
+/// The current user in the side menu; a tap signs the employee out with their code.
+class CurrentUser extends StatefulWidget {
   const CurrentUser({super.key});
+  @override
+  State<CurrentUser> createState() => _CurrentUserState();
+}
+
+class _CurrentUserState extends State<CurrentUser> {
+  Future<void> signOut() async {
+    final id = Prefs.i('currentEmp', 0);
+    if (id == 0) return;
+    final r = await (await Db.get()).query('employee', where: '_id = ?', whereArgs: [id]);
+    if (!mounted) return;
+    final code = TextEditingController();
+    if (r.isNotEmpty) {
+      if (!await appDialog(context, 'إلغاء تعيين ${r.first['name']}', content: WField(c: code, hint: 'رمز الموظف', number: true, center: true))) return;
+      if (!mounted) return;
+      if (code.text.trim() != '${r.first['empCode']}') return toast(context, 'رمز الموظف غير صحيح');
+    }
+    await Prefs.setI('currentEmp', 0);
+    await Prefs.setS('currentEmpName', '');
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = Prefs.s('currentEmpName');
-    return Text('المُستخدم: ${name.isEmpty ? 'ضيف' : name}', style: const TextStyle(color: Colors.white70, fontSize: 12));
+    return InkWell(onTap: signOut, child: Text('المُستخدم: ${name.isEmpty ? 'ضيف' : name}', style: const TextStyle(color: Colors.white70, fontSize: 12)));
   }
 }
