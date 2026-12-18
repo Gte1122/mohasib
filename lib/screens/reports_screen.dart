@@ -7,6 +7,7 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
+import 'home_icons.dart';
 import 'expenses_screen.dart';
 import 'invoices_list.dart';
 import 'product_screens.dart';
@@ -31,20 +32,6 @@ class ReportsScreen extends StatelessWidget {
           "SELECT COALESCE(NULLIF(currency, ''), ?) AS c, SUM(${buy ? 'buyprice' : 'price'} * quantity) AS v FROM products WHERE isServProd IS NOT 1 GROUP BY 1 ORDER BY 1",
           [Prefs.currency]);
       var rows = await totals();
-      // value of one unit in the main currency; 1 means no rate was entered
-      final rates = {for (final r in await (await Db.get()).query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
-      double? rateOf(Object? c) => c == Prefs.currency ? 1.0 : (rates['$c'] == 1 ? null : rates['$c']);
-      Widget converted() {
-        final used = [for (final r in rows) if (((r['v'] as num?) ?? 0) != 0) r];
-        if (used.every((r) => r['c'] == Prefs.currency)) return const SizedBox.shrink();
-        final missing = [for (final r in used) if (rateOf(r['c']) == null) '${r['c']}'];
-        if (missing.isNotEmpty) {
-          return Text('أدخل سعر صرف ${missing.join('، ')} لعرض الإجمالي الموحد', textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12));
-        }
-        final sum = used.fold<double>(0, (t, r) => t + (r['v'] as num) * rateOf(r['c'])!);
-        return Text('الإجمالي بما يعادل ${Prefs.currency}: ${money(sum)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold));
-      }
-      if (!context.mounted) return;
       await showDialog<void>(
         context: context,
         builder: (c) => StatefulBuilder(
@@ -69,34 +56,21 @@ class ReportsScreen extends StatelessWidget {
                       if (c.mounted) toast(c, 'تم إصلاح إجمالي رأس المال');
                     }),
                   const SizedBox(height: 10),
-                  Container(
-                    width: 74,
-                    height: 74,
-                    decoration: BoxDecoration(color: const Color(0xFFF3E6C4), borderRadius: BorderRadius.circular(22)),
-                    child: const Icon(Icons.home_rounded, size: 52, color: Color(0xFF43A047)),
-                  ),
+                  const TileIcon('رأس المال', size: 90),
                   const SizedBox(height: 12),
                   const Text('الأسعار لا تشمل قيمة الضريبة', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 10),
-                  if (rows.every((r) => ((r['v'] as num?) ?? 0) == 0)) const Text('لا توجد أصناف في المخزن', style: TextStyle(color: Colors.white60, fontSize: 13)),
-                  for (final r in rows.where((r) => ((r['v'] as num?) ?? 0) != 0)) ...[
-                    Text('للأصناف المدخلة بال${r['c']}', style: const TextStyle(color: Colors.white, fontSize: 13)),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                      decoration: BoxDecoration(color: C.blue2, borderRadius: BorderRadius.circular(14)),
-                      child: Text('${money(r['v'] as num)} ${r['c']}', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  converted(),
                 ]),
               ),
             ),
             actionsAlignment: MainAxisAlignment.spaceEvenly,
             actions: [
               GradBtn('رجوع', red: true, width: 100, onTap: () => Navigator.pop(c)),
-              GradBtn('حسنًا', width: 100, onTap: () => Navigator.pop(c)),
+              GradBtn('حسنًا', width: 100, onTap: () {
+                Navigator.pop(c);
+                // the figures, in a window of their own so the first one stays as designed
+                final used = [for (final r in rows) if (((r['v'] as num?) ?? 0) != 0) '${money(r['v'] as num)} ${r['c']}'];
+                info(context, '$label:\n${used.isEmpty ? 'لا توجد أصناف في المخزن' : used.join('\n')}');
+              }),
             ],
           ),
         ),

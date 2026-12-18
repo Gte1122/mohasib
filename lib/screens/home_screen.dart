@@ -108,7 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const ListTile(
               leading: CircleAvatar(backgroundColor: Colors.white12, child: Icon(Icons.person, color: Colors.white)),
               title: Text('المحاسب', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              subtitle: Text('المُستخدم: ضيف', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              subtitle: CurrentUser(),
             ),
             const Divider(height: 1, color: Colors.white24),
             Builder(builder: (_) => Prefs.b('ratesInDrawer') ? const DrawerRates() : const SizedBox.shrink()),
@@ -162,5 +162,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ]),
       floatingActionButton: const VoucherFab(),
     );
+  }
+}
+
+class CurrentUser extends StatelessWidget {
+  const CurrentUser({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final name = Prefs.s('currentEmpName');
+    return Text('المُستخدم: ${name.isEmpty ? 'ضيف' : name}', style: const TextStyle(color: Colors.white70, fontSize: 12));
   }
 }

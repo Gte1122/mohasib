@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
-import '../pdf_service.dart';
 import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
 import 'employees_screen.dart';
+import 'home_icons.dart';
+import 'report_widgets.dart';
 
 /// "تسجيل مصروف جديد" form + shortcuts, like the original.
 class ExpensesScreen extends StatefulWidget {
@@ -19,6 +20,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   final notes = TextEditingController();
   final amount = TextEditingController();
   DateTime date = DateTime.now();
+  int method = 0;
+  bool tried = false, busy = false;
   List<Map<String, Object?>> boxes = [];
   int? boxId;
 
@@ -28,62 +31,69 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     listBoxes().then((b) => mounted ? setState(() { boxes = b; boxId = b.isEmpty ? null : b.first['_id'] as int; }) : null);
   }
 
+  Future<void> save() async {
+    setState(() => tried = true);
+    final v = num0(amount.text).toDouble();
+    if (busy || boxId == null || v <= 0 || notes.text.trim().isEmpty) return;
+    busy = true;
+    try {
+      await Svc.addExpense(v, notes.text.trim(), boxId!, date: date, method: method);
+      if (!mounted) return;
+      notes.clear();
+      amount.clear();
+      setState(() {
+        tried = false;
+        date = DateTime.now();
+      });
+      toast(context, 'تم حفظ المصروف');
+    } finally {
+      busy = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final box = boxes.where((b) => b['_id'] == boxId).toList();
+    final box = boxes.where((b) => b['_id'] == boxId).firstOrNull;
+    final currency = box == null ? Prefs.currency : boxCurrency(box);
+    void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
     return AppPage(
-      title: box.isEmpty ? 'المصروفات' : 'مصروفات ${box.first['name']}',
-      body: ListView(padding: const EdgeInsets.all(12), children: [
+      title: box == null ? 'المصروفات' : 'المصروفات ${box['name']}',
+      actions: [
+        if (boxes.length > 1)
+          IconButton(tooltip: 'تغيير الصندوق', icon: const Icon(Icons.currency_exchange), onPressed: () => setState(() => boxId = boxes[(boxes.indexWhere((b) => b['_id'] == boxId) + 1) % boxes.length]['_id'] as int)),
+      ],
+      body: ListView(padding: const EdgeInsets.all(10), children: [
         Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: C.card, border: Border.all(color: Colors.white10), borderRadius: BorderRadius.circular(24)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Icon(Icons.request_quote, size: 70, color: Color(0xFF5BA55B)),
-            const Center(child: Text('تسجيل مصروف جديد', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold))),
+            const Center(child: TileIcon('مصروف', size: 76)),
+            const Center(child: Text('تسجيل مصروف جديد', style: TextStyle(fontWeight: FontWeight.bold))),
             const SizedBox(height: 8),
             Row(children: [
-              const Text('خصم من :', style: TextStyle(color: Colors.black54, fontSize: 12)),
-              const SizedBox(width: 8),
-              DropdownButton<int>(
-                value: boxId,
-                isDense: true,
-                dropdownColor: Colors.white,
-                style: const TextStyle(color: Colors.black87, fontSize: 12),
-                items: [for (final b in boxes) DropdownMenuItem(value: b['_id'] as int, child: Text('${b['name']}'))],
-                onChanged: (v) => setState(() => boxId = v),
-              ),
+              const Text('خصم من : '),
+              Expanded(child: boxPill(boxes, boxId, (v) => setState(() => boxId = v))),
             ]),
-            WField(c: notes, label: 'البيان', hint: 'مثل: فاتورة كهرباء راتب عامل'),
-            WField(c: amount, label: 'المبلغ', hint: 'المبلغ بالـ${Prefs.currency}', number: true),
-            Row(children: [
-              GradBtn('${date.day}-${date.month}-${date.year}', height: 30, onTap: () async {
-                final d = await showDatePicker(context: context, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100), locale: const Locale('ar'));
-                if (d != null) setState(() => date = d);
-              }),
-              const Spacer(),
-              const Text('التاريخ', style: TextStyle(color: Colors.black54, fontSize: 12)),
-            ]),
+            WField(c: notes, label: 'البيان', hint: 'مثل: فاتورة كهرباء', error: tried && notes.text.trim().isEmpty, onChanged: (_) => setState(() {})),
+            WField(c: amount, label: 'المبلغ', hint: 'المبلغ بال$currency', number: true, center: true, error: tried && num0(amount.text) <= 0, onChanged: (_) => setState(() {}), suffix: Padding(padding: const EdgeInsets.all(12), child: Text(currencySymbol(currency), style: const TextStyle(color: C.blue2)))),
             const SizedBox(height: 10),
-            GradBtn('حفظ', height: 42, onTap: () async {
-              if (boxId == null || num0(amount.text) <= 0 || notes.text.trim().isEmpty) return toast(context, 'أدخل البيان والمبلغ');
-              await Svc.addExpense(num0(amount.text), notes.text.trim(), boxId!, date: date);
-              notes.clear();
-              amount.clear();
-              if (mounted) toast(context, 'تم حفظ المصروف');
-            }),
+            DateAndMethod(date: date, method: method, onDate: (v) => setState(() => date = v), onMethod: (v) => setState(() => method = v)),
+            const SizedBox(height: 10),
+            GradBtn('حفظ', height: 42, onTap: save),
           ]),
         ),
-        const SizedBox(height: 10),
-        GradBtn('تقرير بالمصروفات', height: 42, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExpensesReport()))),
+        const SizedBox(height: 12),
+        GradBtn('تقرير بالمصروفات', height: 42, onTap: () => go(ExpensesReport(boxId: boxId))),
         const SizedBox(height: 8),
-        GradBtn('شؤون الموظفين', height: 42, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeesScreen()))),
+        GradBtn('شؤون الموظفين', height: 42, onTap: () => go(const EmployeesScreen())),
       ]),
     );
   }
 }
 
 class ExpensesReport extends StatefulWidget {
-  const ExpensesReport({super.key});
+  final int? boxId;
+  const ExpensesReport({super.key, this.boxId});
   @override
   State<ExpensesReport> createState() => _ExpensesReportState();
 }
@@ -91,7 +101,7 @@ class ExpensesReport extends StatefulWidget {
 class _ExpensesReportState extends State<ExpensesReport> {
   List<Map<String, Object?>> rows = [];
   List<Map<String, Object?>> boxes = [];
-  int? boxId; // null = all boxes
+  late int? boxId = widget.boxId; // null = all boxes
   DateTimeRange? range;
   String q = '';
 
@@ -123,20 +133,15 @@ class _ExpensesReportState extends State<ExpensesReport> {
     return box.isEmpty ? 'تقرير بالمصروفات' : 'تقرير بمصروفات ${box.first['name']}';
   }
 
-  void printDialog(double total) {
-    Future<void> make({required bool preview, bool image = false}) => PdfService.report('$title - الإجمالي ${moneyC(total)}', [
-          'المبلغ',
-          'التاريخ',
-          'البيان'
-        ], [
-          for (final r in rows) [money(r['money'] as num), fmtDate('${r['time']}').substring(0, 10), '${r['notes']}']
-        ], preview: preview, image: image);
-    menuDialog(context, 'طباعة التقرير', [
-      ('عرض التقرير PDF', () => make(preview: true)),
-      ('مشاركة التقرير PDF', () => make(preview: false)),
-      ('مشاركة التقرير كصورة', () => make(preview: false, image: true)),
-    ]);
-  }
+  void printDialog(double total) => printReport(
+        context,
+        () => ReportDoc('$title - الإجمالي ${moneyC(total)}', sections: [
+          ReportSection(['التاريخ', 'البيان', 'المبلغ'], [
+            for (final r in rows) [fmtDate('${r['time']}').substring(0, 10), '${r['notes']}', money(r['money'] as num)]
+          ])
+        ]),
+        label: 'تقرير بالمصروفات',
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -156,23 +161,46 @@ class _ExpensesReportState extends State<ExpensesReport> {
             for (final b in boxes) PopupMenuItem(value: b['_id'] as int, child: Text('${b['name']}')),
           ],
         ),
-        IconButton(tooltip: 'طباعة', icon: const Icon(Icons.picture_as_pdf), onPressed: () => printDialog(total)),
+        IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: () => printDialog(total)),
       ],
       body: Column(children: [
-        Text('الإجمالي: ${moneyC(total)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-        PeriodBar(onChanged: (r) {
-          range = r;
-          load();
-        }),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const Text('الإجمالي: '),
+          Container(
+            margin: const EdgeInsets.all(6),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+            child: Text(moneyC(total), style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+          ),
+        ]),
         Padding(
-          padding: const EdgeInsets.all(8),
-          child: WField(hint: 'البحث بواسطة البيان', prefix: const Icon(Icons.search, color: Colors.black38, size: 18), onChanged: (v) {
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: WField(hint: 'البحث بواسطة البيان', center: true, onChanged: (v) {
             q = v;
             load();
           }),
         ),
-        const THead(['المبلغ', 'التاريخ', 'البيان']),
-        Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) => TRow([Text(money(rows[i]['money'] as num)), Text(fmtDate('${rows[i]['time']}').substring(0, 10)), Text('${rows[i]['notes']}')], index: i))),
+        PeriodBar(onChanged: (r) {
+          range = r;
+          load();
+        }),
+        const THead(['التاريخ', 'البيان', 'المبلغ']),
+        Expanded(
+          child: rows.isEmpty
+              ? const Center(child: Text('لا توجد عمليات'))
+              : ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) => TRow([
+                    Text(fmtDate('${rows[i]['time']}'), style: const TextStyle(fontSize: 11)),
+                    Text('${rows[i]['notes']}'),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: const Color(0xFFF08A8A), borderRadius: BorderRadius.circular(8)),
+                      child: Text(money(rows[i]['money'] as num)),
+                    ),
+                  ], index: i),
+                ),
+        ),
       ]),
     );
   }

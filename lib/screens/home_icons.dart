@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 /// The illustrated icons of the home tiles, drawn on a 48×48 grid.
 class TileIcon extends StatelessWidget {
   final String name;
-  const TileIcon(this.name, {super.key});
+  final double size;
+  const TileIcon(this.name, {super.key, this.size = 48});
   @override
-  Widget build(BuildContext context) => CustomPaint(size: const Size(48, 48), painter: _TilePainter(name));
+  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: _TilePainter(name));
 }
 
 class _TilePainter extends CustomPainter {
@@ -42,6 +43,20 @@ class _TilePainter extends CustomPainter {
     }
 
     switch (name) {
+      case 'رأس المال':
+        box(32, 6, 5, 12, red);
+        box(9, 20, 30, 24, 0xFFF6E7C1);
+        c.drawPath(Path()..moveTo(3, 24)..lineTo(24, 5)..lineTo(45, 24)..lineTo(40, 25)..lineTo(24, 11)..lineTo(8, 25)..close(), p(orange));
+        dot(24, 33, 8, green);
+        box(20, 22, 8, 5, green);
+        line(24, 29, 24, 37, white, 2.5);
+      case 'مصروف':
+        box(12, 4, 18, 30, red, 4);
+        dot(21, 19, 7, gold);
+        line(38, 4, 38, 18, gold, 5);
+        c.drawPath(Path()..moveTo(31, 17)..lineTo(45, 17)..lineTo(38, 26)..close(), p(gold));
+        box(10, 32, 30, 8, skin, 4);
+        box(14, 40, 14, 7, blue);
       case 'فاتورة مبيعات':
         page(blue);
         coin(35, 35);

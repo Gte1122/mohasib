@@ -2,77 +2,12 @@ import 'package:flutter/material.dart';
 import '../db.dart';
 import '../lock.dart';
 import '../notify.dart';
+import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
-
-/// Add / edit sheet for an employee or a plain account. Returns true when saved.
-Future<bool> _employeeSheet(BuildContext context, [Map<String, Object?>? emp]) async {
-  var isEmp = emp == null || emp['isEmp'] != 0;
-  var via = emp?['notifyVia'] == 'sms' ? 'sms' : 'whatsapp';
-  final name = TextEditingController(text: '${emp?['name'] ?? ''}');
-  final phone = TextEditingController(text: '${emp?['phone'] ?? ''}');
-  final salary = TextEditingController(text: emp?['salary'] == null ? '' : '${emp!['salary']}');
-  final code = TextEditingController(text: '${emp?['empCode'] ?? ''}');
-  final ok = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xFF19436E),
-    builder: (c) => StatefulBuilder(
-      builder: (c, set) => Padding(
-        padding: EdgeInsets.fromLTRB(10, 10, 10, 16 + MediaQuery.of(c).viewInsets.bottom),
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(child: Text('${emp == null ? 'إضافة' : 'تعديل'} ${isEmp ? 'موظف' : 'حساب'}', style: const TextStyle(fontWeight: FontWeight.bold))),
-              GradBtn('حفظ', height: 32, onTap: () {
-                if (name.text.trim().isEmpty) return toast(context, 'أدخل الاسم');
-                Navigator.pop(c, true);
-              }),
-            ]),
-            if (emp == null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(children: [
-                  chipToggle('إضافة موظف', isEmp, () => set(() => isEmp = true)),
-                  chipToggle('إضافة حساب', !isEmp, () => set(() => isEmp = false)),
-                ]),
-              ),
-            const SizedBox(height: 6),
-            WField(c: name, hint: isEmp ? 'اسم الموظف' : 'مثلًا: حساب الإيجار'),
-            if (isEmp) ...[
-              const SizedBox(height: 6),
-              WField(c: phone, hint: 'رقم الجوال', number: true),
-              const SizedBox(height: 6),
-              WField(c: salary, hint: 'راتب الموظف', number: true),
-              const SizedBox(height: 6),
-              WField(c: code, hint: 'رمز الموظف (للحضور والانصراف)', number: true),
-              const SizedBox(height: 8),
-              const Text('إرسال الإشعارات عبر', style: TextStyle(fontSize: 12)),
-              Row(children: [
-                chipToggle('واتس اب', via == 'whatsapp', () => set(() => via = 'whatsapp')),
-                chipToggle('رسائل نصية sms', via == 'sms', () => set(() => via = 'sms')),
-              ]),
-            ],
-          ]),
-        ),
-      ),
-    ),
-  );
-  if (ok != true) return false;
-  final d = await Db.get();
-  final row = {
-    'isEmp': isEmp ? 1 : 0,
-    'name': name.text.trim(),
-    'phone': phone.text.trim(),
-    'salary': isEmp ? num0(salary.text) : 0.0,
-    'notifyVia': via,
-    'empCode': code.text.trim(),
-  };
-  emp == null ? await d.insert('employee', row) : await d.update('employee', row, where: '_id = ?', whereArgs: [emp['_id']]);
-  return true;
-}
+import 'employee_form.dart';
 
 /// Amount, notes and money box for one payment voucher.
 Future<({double amount, String notes, int box})?> _payDialog(BuildContext context, String title) async {
@@ -130,9 +65,43 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     if (mounted) setState(() => rows = r);
   }
 
+  Future<void> openForm([Map<String, Object?>? emp]) async {
+    final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => EmployeeForm(emp: emp)));
+    if (saved == true) load();
+  }
+
+  Future<void> edit(Map<String, Object?> emp) async {
+    if (!await guard(context, 'lockEmployees') || !mounted) return;
+    await openForm(emp);
+  }
+
+  /// «تعيين / إلغاء التعيين» as the current user, confirmed by the employee's code.
+  Future<void> assign(Map<String, Object?> emp) async {
+    final saved = '${emp['empCode'] ?? ''}';
+    if (saved.isEmpty) return toast(context, 'أضف رمزًا لهذا الموظف أولًا');
+    final code = TextEditingController();
+    if (!await appDialog(context, 'أدخل رمز الموظف ${emp['name']}', ok: 'متابعة', cancel: 'رجوع', content: WField(c: code, number: true, center: true, autofocus: true)) || !mounted) return;
+    if (code.text.trim() != saved) return toast(context, 'رمز الموظف غير صحيح');
+    final was = Prefs.i('currentEmp', 0) == emp['_id'];
+    await Prefs.setI('currentEmp', was ? 0 : emp['_id'] as int);
+    await Prefs.setS('currentEmpName', was ? '' : '${emp['name']}');
+    if (!mounted) return;
+    setState(() {});
+    toast(context, was ? 'تم إلغاء تعيين الموظف' : 'تم تعيين ${emp['name']} كمستخدم حالي');
+  }
+
+  Future<void> removeRow(Map<String, Object?> emp) async {
+    if (!await guard(context, 'lockEmployees') || !mounted) return;
+    if (!await appDialog(context, 'حذف الموظف ${emp['name']} وكافة بياناته', ok: 'حذف', cancel: 'رجوع') || !mounted) return;
+    final d = await Db.get();
+    // the money already paid stays in the box history
+    await d.delete('employee', where: '_id = ?', whereArgs: [emp['_id']]);
+    load();
+  }
+
   Future<void> add() async {
     if (!await guard(context, 'lockEmployees') || !mounted) return;
-    if (await _employeeSheet(context)) load();
+    await openForm();
   }
 
   /// Ticks a group of employees; accounts are left out since they have no attendance.
@@ -203,17 +172,23 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
           padding: const EdgeInsets.all(8),
           child: WField(hint: 'البحث باسم الحساب', prefix: const Icon(Icons.search, color: Colors.black38, size: 18), onChanged: (v) => setState(() => q = v)),
         ),
-        const THead(['الاسم', 'الراتب']),
+        const THead(['تعديل', 'الاسم', 'تعيين كمُستخدم']),
         Expanded(
           child: ListView.builder(
             itemCount: list.length,
-            itemBuilder: (_, i) => TRow([
-              Text('${list[i]['name']}'),
-              Text(list[i]['isEmp'] == 0 ? 'حساب' : moneyC(list[i]['salary'] as num?)),
-            ], index: i, onTap: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeDetail(emp: list[i])));
-              load();
-            }),
+            itemBuilder: (_, i) => GestureDetector(
+              onLongPress: () => removeRow(list[i]),
+              child: TRow([
+                IconButton(tooltip: 'تعديل', icon: const Icon(Icons.edit, size: 18, color: Colors.black87), onPressed: () => edit(list[i])),
+                Text('${list[i]['name']}'),
+                list[i]['isEmp'] == 0
+                    ? const SizedBox.shrink()
+                    : GradBtn(Prefs.i('currentEmp', 0) == list[i]['_id'] ? 'إلغاء التعيين' : 'تعيين', height: 30, onTap: () => assign(list[i])),
+              ], index: i, onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeDetail(emp: list[i])));
+                load();
+              }),
+            ),
           ),
         ),
       ]),
@@ -267,7 +242,8 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
 
   Future<void> edit() async {
     if (!await guard(context, 'lockEmployees') || !mounted) return;
-    if (await _employeeSheet(context, emp)) load();
+    final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => EmployeeForm(emp: emp)));
+    if (saved == true) load();
   }
 
   Future<void> remove() async {

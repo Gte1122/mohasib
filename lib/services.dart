@@ -555,12 +555,12 @@ class Svc {
   }
 
   // ---------- expenses & employees ----------
-  static Future<void> addExpense(double amount, String notes, int boxId, {DateTime? date}) async {
+  static Future<void> addExpense(double amount, String notes, int boxId, {DateTime? date, int? method}) async {
     final d = await Db.get();
     final time = _onDay(date);
     await d.transaction((t) async {
       await t.insert('expenses', {'money': amount, 'time': time, 'isArchived': 0, 'boxId': boxId, 'notes': notes});
-      await _box(t, boxId, -amount, 'مصروف', notes, time: time);
+      await _box(t, boxId, -amount, 'مصروف', notes, time: time, method: method);
     });
   }
 

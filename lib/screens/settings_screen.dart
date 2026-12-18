@@ -130,7 +130,7 @@ class _InvoiceSettingsState extends State<InvoiceSettings> {
   Widget card(Widget child) => Container(
         margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: C.card, border: Border.all(color: Colors.white12), borderRadius: BorderRadius.circular(18)),
         child: child,
       );
 
@@ -149,7 +149,7 @@ class _InvoiceSettingsState extends State<InvoiceSettings> {
       bottom: saveBar(context, save, label: 'حفظ البيانات'),
       body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
         card(Column(children: [
-          const Text('شعار الشركة', style: TextStyle(color: Colors.black87, fontSize: 13)),
+          const Text('إضافة شعار الشركة', style: TextStyle(color: Colors.white, fontSize: 13)),
           const SizedBox(height: 6),
           InkWell(
             onTap: pickLogo,
@@ -403,7 +403,7 @@ class _TaxSettingsState extends State<TaxSettings> {
           Container(
             margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
             padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
             child: WField(c: no, label: 'الرقم الضريبي للمنشأة', onChanged: (v) => Prefs.taxNumber = v),
           ),
         ]),
