@@ -92,9 +92,32 @@ class _EmployeeFormState extends State<EmployeeForm> {
     Navigator.pop(context, true);
   }
 
+  /// A pill with a square tick box at its start, like the permission list of the original.
   Widget check(String label, bool on, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.all(3),
-        child: GradBtn(label, height: 36, width: double.infinity, outlined: true, on: on, icon: on ? Icons.check_box : Icons.check_box_outline_blank, onTap: onTap),
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              gradient: on ? const LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft, colors: [Color(0xFF0574A6), Color(0xFF04507E)]) : null,
+              border: Border.all(color: on ? Colors.white : C.blue2, width: on ? 1.5 : 1),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(children: [
+              Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(color: on ? Colors.white : Colors.transparent, border: Border.all(color: on ? Colors.white : Colors.white54), borderRadius: BorderRadius.circular(4)),
+                child: on ? const Icon(Icons.check, size: 14, color: C.blue) : null,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+            ]),
+          ),
+        ),
       );
 
   @override
@@ -117,7 +140,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
             if (isEmp) ...[
               WField(c: phone, label: 'هاتف الموظف', number: true, center: true),
               WField(c: salary, label: 'الراتب للموظف', hint: 'بال$currency', number: true, center: true, onChanged: (_) => setState(() {}), suffix: Padding(padding: const EdgeInsets.all(12), child: Text(currencySymbol(currency), style: const TextStyle(color: C.blue2)))),
-              if (num0(salary.text) >= 1) Text('${arabicWords(num0(salary.text).toInt())} $currency', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              if (num0(salary.text) >= 1) Text("'${arabicWords(num0(salary.text).toInt())} $currency'", textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ],
             const SizedBox(height: 10),
             Row(children: [

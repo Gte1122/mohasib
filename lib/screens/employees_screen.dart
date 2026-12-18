@@ -44,11 +44,12 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     final saved = '${emp['empCode'] ?? ''}';
     if (saved.isEmpty) return toast(context, 'أضف رمزًا لهذا الموظف أولًا');
     final code = TextEditingController();
-    if (!await appDialog(context, 'أدخل رمز الموظف ${emp['name']}', ok: 'متابعة', cancel: 'رجوع', content: WField(c: code, number: true, center: true, autofocus: true)) || !mounted) return;
+    if (!await navyDialog(context, 'أدخل رمز الموظف ${emp['name']}', ok: 'متابعة', cancel: 'رجوع', content: WField(c: code, number: true, center: true, autofocus: true)) || !mounted) return;
     if (code.text.trim() != saved) return toast(context, 'رمز الموظف غير صحيح');
     final was = Prefs.i('currentEmp', 0) == emp['_id'];
     await Prefs.setI('currentEmp', was ? 0 : emp['_id'] as int);
     await Prefs.setS('currentEmpName', was ? '' : '${emp['name']}');
+    Prefs.cashier = was ? '' : '${emp['name']}';
     // no saved list means the account predates permissions: everything allowed
     await Prefs.setS('currentEmpPerms', was ? '' : '${emp['perms'] ?? employeePerms.join('|')}');
     if (!mounted) return;
@@ -58,7 +59,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
 
   Future<void> removeRow(Map<String, Object?> emp) async {
     if (!await guard(context, 'lockEmployees') || !mounted) return;
-    if (!await appDialog(context, 'حذف الموظف ${emp['name']} وكافة بياناته', ok: 'حذف', cancel: 'رجوع') || !mounted) return;
+    if (!await navyDialog(context, 'حذف الموظف ${emp['name']} وكافة بياناته', ok: 'حذف', cancel: 'رجوع') || !mounted) return;
     final d = await Db.get();
     // the money already paid stays in the box history
     await d.delete('employee', where: '_id = ?', whereArgs: [emp['_id']]);

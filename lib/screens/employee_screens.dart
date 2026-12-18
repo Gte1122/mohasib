@@ -14,6 +14,15 @@ String currencyOfEmployee(Map<String, Object?> e) => '${e['currency'] ?? ''}'.is
 String _clock(DateTime t) => '${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'ص' : 'م'}';
 String _day(DateTime t) => '${t.day}-${t.month}-${t.year}';
 
+/// «16-12-2026» over «أمس 9:10 م» / «قبل 3 ساعة» / the clock.
+String whenText(DateTime t) {
+  final now = DateTime.now();
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(t.year, t.month, t.day)).inDays;
+  final ago = now.difference(t);
+  final rel = days == 0 && !ago.isNegative ? (ago.inMinutes < 1 ? 'الآن' : ago.inHours > 0 ? 'قبل ${ago.inHours} ساعة' : 'قبل ${ago.inMinutes} دقيقة') : days == 1 ? 'أمس ${_clock(t)}' : _clock(t);
+  return '${_day(t)}\n$rel';
+}
+
 /// «سند صرف» and «سند قبض» of one employee. True when saved.
 Future<bool> employeeVoucher(BuildContext context, Map<String, Object?> emp, {required bool receipt}) async {
   if (!await allowed(context, 'إضافة سندات الموظفين') || !context.mounted) return false;
@@ -28,19 +37,18 @@ Future<bool> employeeVoucher(BuildContext context, Map<String, Object?> emp, {re
   var box = boxes.first['_id'] as int;
   var date = DateTime.now();
   final amount = TextEditingController(), notes = TextEditingController();
-  final ok = await appDialog(
+  final ok = await navyDialog(
     context,
-    receipt ? 'قبض مبلغ من الموظف: ${emp['name']}' : 'صرف مبلغ للموظف: ${emp['name']}',
+    receipt ? 'قبض مبلغ من الموظف: ${emp['name']}' : 'سند صرف للموظف: ${emp['name']}',
     cancel: 'إلغاء',
     content: StatefulBuilder(
       builder: (c, set) => SizedBox(
         width: 300,
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(receipt ? 'إضافة إلى :' : 'صرف من :', style: const TextStyle(color: Colors.blueGrey)),
-            boxPill(boxes, box, (v) => set(() => box = v)),
+            Row(children: [Text(receipt ? 'إضافة إلى :  ' : 'صرف من :  '), Expanded(child: boxPill(boxes, box, (v) => set(() => box = v)))]),
             const SizedBox(height: 8),
-            WField(c: amount, hint: 'المبلغ بال$currency', number: true, center: true),
+            WField(c: amount, hint: 'المبلغ بال$currency', number: true, center: true, suffix: Padding(padding: const EdgeInsets.all(10), child: symbolBadge(currency))),
             const SizedBox(height: 6),
             WField(c: notes, hint: 'البيان', center: true),
             const SizedBox(height: 8),
@@ -130,7 +138,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
   Future<void> absence() async {
     final reason = TextEditingController(), cut = TextEditingController();
     var date = DateTime.now();
-    final ok = await appDialog(
+    final ok = await navyDialog(
       context,
       'تغييب الموظف ${emp['name']}',
       cancel: 'رجوع',
@@ -139,7 +147,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
           width: 300,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('في حال غياب الموظف عن العمل في هذا اليوم ادخل سبب الغياب ثم تأكيد', textAlign: TextAlign.center, style: TextStyle(color: Colors.blueGrey, fontSize: 13)),
+              const Text('في حال غياب الموظف عن العمل في هذا اليوم ادخل سبب الغياب ثم تأكيد', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 8),
               WField(c: reason, hint: 'سبب الغياب', center: true),
               const SizedBox(height: 6),
@@ -159,14 +167,42 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
     load();
   }
 
-  void printStatement() => printReport(
+  Future<void> printStatement() async {
+    var report = false;
+    await printReport(
+      context,
+      () => ReportDoc('كشف حساب ${emp['name']}', sections: [
+        ReportSection(['التاريخ', 'البيان', 'له', 'عليه'], [
+          for (final l in shown) ['${_day(l.time)} ${_clock(l.time)}', l.text, l.money < 0 ? money(-l.money) : '', l.money > 0 ? money(l.money) : '']
+        ])
+      ]),
+      label: 'كشف الحساب',
+      footer: Builder(
+        builder: (c) => Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 8),
+          const Text('تقرير بحركة الموظف', style: TextStyle(color: Colors.white54, fontSize: 12)),
+          GradBtn('تقرير بحركة الموظف', height: 40, width: double.infinity, onTap: () {
+            report = true;
+            Navigator.pop(c);
+          }),
+        ]),
+      ),
+    );
+    if (report && mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeReport(emp: emp)));
+  }
+
+  void printVoucher(_Line l) => printReport(
         context,
-        () => ReportDoc('كشف حساب ${emp['name']}', sections: [
-          ReportSection(['التاريخ', 'البيان', 'له', 'عليه'], [
-            for (final l in shown) ['${_day(l.time)} ${_clock(l.time)}', l.text, l.money < 0 ? money(-l.money) : '', l.money > 0 ? money(l.money) : '']
+        () => ReportDoc('${l.money < 0 ? 'سند قبض' : 'سند صرف'} ${emp['name']}', sections: [
+          ReportSection(['البيان', 'القيمة'], [
+            ['التاريخ', '${_day(l.time)} ${_clock(l.time)}'],
+            ['الحساب', '${emp['name']}'],
+            ['المبلغ', '${money(l.money.abs())} ${currencyOfEmployee(emp)}'],
+            ['البيان', l.text],
           ])
         ]),
-        label: 'كشف الحساب',
+        label: 'مستند A4',
+        header: Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('طباعة السند ${money(l.money.abs())}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 16))),
       );
 
   Widget amount(double v, bool show, Color color) => !show
@@ -189,7 +225,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => ManualAttendance(emp: emp)));
           load();
         }),
-        if (isEmp) IconButton(tooltip: 'تغييب', icon: const Icon(Icons.bookmark_remove), onPressed: absence),
+        if (isEmp) IconButton(tooltip: 'تغييب', icon: const Icon(Icons.bookmark), onPressed: absence),
         IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: printStatement),
       ],
       bottom: SafeArea(
@@ -209,7 +245,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
               margin: const EdgeInsets.all(6),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-              child: Text('${money(due)} ${currencySymbol(currencyOfEmployee(emp))}', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [Text(currencySymbol(currencyOfEmployee(emp)), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)), const SizedBox(width: 6), Text(money(due), style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold))]),
             ),
           ]),
         ),
@@ -220,11 +256,11 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
           child: ListView.builder(
             itemCount: list.length,
             itemBuilder: (_, i) => TRow([
-              Text('${_day(list[i].time)}\n${_clock(list[i].time)}', style: const TextStyle(fontSize: 10)),
+              Text(whenText(list[i].time), style: const TextStyle(fontSize: 10)),
               Text(list[i].text, style: TextStyle(fontSize: 12, color: list[i].color)),
               amount(list[i].money, list[i].money < 0, const Color(0xFF8EE08E)),
               amount(list[i].money, list[i].money > 0, const Color(0xFFF4A7A0)),
-            ], index: i),
+            ], index: i, onTap: list[i].money == 0 ? null : () => printVoucher(list[i])),
           ),
         ),
       ]),
@@ -354,15 +390,14 @@ class _MultiPayState extends State<MultiPay> {
     if (!mounted) return;
     if (boxes.isEmpty) return toast(context, 'لا يوجد صندوق بعملة ${currencies.first}');
     var box = boxes.first['_id'] as int;
-    final ok = await appDialog(
+    final ok = await navyDialog(
       context,
       'تأكيد صرف المبالغ ؟',
       ok: 'متابعة',
       cancel: 'رجوع',
       content: StatefulBuilder(
         builder: (c, set) => SizedBox(width: 300, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('صرف من :', style: TextStyle(color: Colors.blueGrey)),
-          boxPill(boxes, box, (v) => set(() => box = v)),
+          Row(children: [const Text('صرف من :  '), Expanded(child: boxPill(boxes, box, (v) => set(() => box = v)))]),
         ])),
       ),
     );
@@ -402,7 +437,7 @@ class _MultiPayState extends State<MultiPay> {
 Future<void> absentMany(BuildContext context, List<Map<String, Object?>> staff) async {
   final picked = <Object?>{};
   var q = '';
-  final ok = await appDialog(
+  final ok = await navyDialog(
     context,
     'اختر الموظفين المراد تغييبهم',
     ok: 'تغييب',
@@ -415,7 +450,7 @@ Future<void> absentMany(BuildContext context, List<Map<String, Object?>> staff) 
           CheckboxListTile(
             dense: true,
             value: staff.isNotEmpty && picked.length == staff.length,
-            title: Text('تحديد جميع الموظفين : ${picked.length}', style: const TextStyle(color: Colors.black87)),
+            title: Text('تحديد جميع الموظفين : ${picked.length}'),
             onChanged: (v) => set(() => v == true ? picked.addAll(staff.map((e) => e['_id'])) : picked.clear()),
           ),
           WField(hint: 'البحث باسم الموظف', center: true, onChanged: (v) => set(() => q = v)),
@@ -425,7 +460,7 @@ Future<void> absentMany(BuildContext context, List<Map<String, Object?>> staff) 
                 CheckboxListTile(
                   dense: true,
                   value: picked.contains(e['_id']),
-                  title: Text('${e['name']}', style: const TextStyle(color: Colors.black87)),
+                  title: Text('${e['name']}'),
                   onChanged: (v) => set(() => v == true ? picked.add(e['_id']) : picked.remove(e['_id'])),
                 ),
             ]),
@@ -439,4 +474,158 @@ Future<void> absentMany(BuildContext context, List<Map<String, Object?>> staff) 
     await Svc.employeeAbsent(id as int);
   }
   if (context.mounted) toast(context, 'تم تسجيل غياب اليوم لعدد ${picked.length}');
+}
+
+/// «تقرير الموظف»: what the employee sold and bought, found by the cashier name on the invoices.
+class EmployeeReport extends StatefulWidget {
+  final Map<String, Object?> emp;
+  const EmployeeReport({super.key, required this.emp});
+  @override
+  State<EmployeeReport> createState() => _EmployeeReportState();
+}
+
+class _EmployeeReportState extends State<EmployeeReport> {
+  int tab = 0, sub = 0; // tab: statistics, sales, purchases
+  DateTimeRange? range;
+  final pct = TextEditingController();
+  List<Map<String, Object?>> sales = [], buys = [];
+  List<Map<String, Object?>> saleItems = [], buyItems = [];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<(List<Map<String, Object?>>, List<Map<String, Object?>>)> fetch(Kind k) async {
+    final d = await Db.get();
+    final where = ['cashier = ?', '(isArchived IS NULL OR isArchived = 0)'];
+    final args = <Object?>['${widget.emp['name']}'];
+    if (range != null) {
+      where.add('time >= ? AND time < ?');
+      args.addAll([range!.start.toIso8601String(), range!.end.add(const Duration(days: 1)).toIso8601String()]);
+    }
+    final inv = await d.query(k.invTable, where: where.join(' AND '), whereArgs: args, orderBy: 'time DESC');
+    if (inv.isEmpty) return (inv, <Map<String, Object?>>[]);
+    final ids = inv.map((r) => r['_id']).join(',');
+    final items = await d.rawQuery('SELECT brandname n, SUM(quantity) q, SUM(total) t FROM ${k.transTable} WHERE invoice_id IN ($ids) AND returnedinvoice = 0 GROUP BY brandname ORDER BY t DESC');
+    return (inv, items);
+  }
+
+  Future<void> load() async {
+    final s = await fetch(Kind.sale), b = await fetch(Kind.buy);
+    if (!mounted) return;
+    setState(() {
+      sales = s.$1;
+      saleItems = s.$2;
+      buys = b.$1;
+      buyItems = b.$2;
+    });
+  }
+
+  double sum(List<Map<String, Object?>> rows, String col, {bool? paid, bool returns = false}) => rows.fold<double>(0, (t, r) {
+        if ((r['returnedinvoice'] == 1) != returns) return t;
+        if (paid != null && (r['type'] == 1) != paid) return t;
+        return t + ((r[col] as num?) ?? 0);
+      });
+
+  double net(List<Map<String, Object?>> rows, String col, {bool? paid}) => sum(rows, col, paid: paid) - sum(rows, col, paid: paid, returns: true);
+  int count(List<Map<String, Object?>> rows, bool paid) => rows.where((r) => r['returnedinvoice'] != 1 && (r['type'] == 1) == paid).length;
+
+  Widget stat(String label, String value, IconData icon, Color color) => Container(
+        margin: const EdgeInsets.fromLTRB(10, 5, 10, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF0B4A73), Color(0xFF0A3558)]), border: Border.all(color: const Color(0xFF2B6FB1)), borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: color, size: 22)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))),
+          Text(value, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+        ]),
+      );
+
+  String v(double x) => x == 0 ? 'لا يوجد' : money(x);
+
+  List<Widget> statistics() {
+    final p = num0(pct.text).toDouble();
+    final salesTotal = net(sales, 'total');
+    return [
+      Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 0), child: WField(c: pct, hint: 'أدخل نسبة الموظف %', number: true, center: true, onChanged: (_) => setState(() {}))),
+      stat('المبيعات نقدًا', v(net(sales, 'total', paid: true)), Icons.payments, Colors.lightBlueAccent),
+      stat('المبيعات بالأجل', v(net(sales, 'total', paid: false)), Icons.schedule, Colors.blueGrey),
+      stat('إجمالي الأرباح', v(net(sales, 'profit')), Icons.trending_up, Colors.amber),
+      stat('الخصومات الممنوحة', v(sum(sales, 'discount')), Icons.sell, Colors.amber),
+      stat('عدد فواتير المبيعات النقدية', count(sales, true) == 0 ? 'لا يوجد' : '${count(sales, true)}', Icons.receipt_long, Colors.lightBlueAccent),
+      stat('عدد فواتير المبيعات الآجلة', count(sales, false) == 0 ? 'لا يوجد' : '${count(sales, false)}', Icons.receipt, Colors.lightBlueAccent),
+      stat('إجمالي المشتريات', v(net(buys, 'total')), Icons.shopping_cart, Colors.amber),
+      stat('إجمالي المشتريات النقدية', v(net(buys, 'total', paid: true)), Icons.payments, Colors.lightBlueAccent),
+      stat('إجمالي المشتريات الأجلة', v(net(buys, 'total', paid: false)), Icons.schedule, Colors.blueGrey),
+      if (p > 0) stat('نسبة الموظف من المبيعات', v(salesTotal * p / 100), Icons.percent, Colors.greenAccent),
+    ];
+  }
+
+  Widget invoices(List<Map<String, Object?>> rows, List<Map<String, Object?>> items, bool sale) {
+    final p = num0(pct.text).toDouble();
+    final names = sale ? ['الفواتير', 'الأصناف المباعة'] : ['الفواتير', 'الأصناف المشتراة'];
+    return Column(children: [
+      Row(children: [for (final (i, n) in names.indexed) Expanded(child: Padding(padding: const EdgeInsets.all(4), child: GradBtn(n, height: 34, outlined: true, on: sub == i, onTap: () => setState(() => sub = i))))]),
+      if (sub == 0) THead(['التاريخ', 'النوع', 'الإجمالي', if (sale && p > 0) 'النسبة']) else const THead(['الصنف', 'الكمية', 'الإجمالي']),
+      Expanded(
+        child: (sub == 0 ? rows.isEmpty : items.isEmpty)
+            ? Center(child: Text(sub == 0 ? 'لا توجد فواتير' : 'لا توجد أصناف'))
+            : ListView.builder(
+                itemCount: sub == 0 ? rows.length : items.length,
+                itemBuilder: (_, i) {
+                  if (sub == 1) return TRow([Text('${items[i]['n']}'), Text(money(items[i]['q'] as num)), Text(money(items[i]['t'] as num))], index: i);
+                  final r = rows[i];
+                  final total = ((r['total'] as num?) ?? 0).toDouble();
+                  final ret = r['returnedinvoice'] == 1;
+                  return TRow([
+                    Text(fmtDate('${r['time']}'), style: const TextStyle(fontSize: 11)),
+                    Text(ret ? 'مردود' : r['type'] == 1 ? 'نقدًا' : 'آجل'),
+                    Text(money(total)),
+                    if (sale && p > 0) Text(money((ret ? -total : total) * p / 100)),
+                  ], index: i);
+                },
+              ),
+      ),
+    ]);
+  }
+
+  void printIt() => printReport(
+        context,
+        () => ReportDoc('تقرير الموظف ${widget.emp['name']}', sections: [
+          ReportSection(['البند', 'القيمة'], [
+            ['المبيعات نقدًا', money(net(sales, 'total', paid: true))],
+            ['المبيعات بالأجل', money(net(sales, 'total', paid: false))],
+            ['إجمالي الأرباح', money(net(sales, 'profit'))],
+            ['الخصومات الممنوحة', money(sum(sales, 'discount'))],
+            ['إجمالي المشتريات', money(net(buys, 'total'))],
+          ])
+        ]),
+        label: 'طباعة التقرير',
+      );
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+        title: 'تقرير الموظف ${widget.emp['name']}',
+        actions: [
+          IconButton(tooltip: 'شرح', icon: const Icon(Icons.help_outline), onPressed: () => info(context, 'تقرير الموظف\nيعرض إحصائيات مبيعات ومشتريات الموظف مع إمكانية احتساب نسبته من إجمالي المبيعات والنسبة من كل عملية بعد كتابتها في حقل النسبة.')),
+          IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: printIt),
+        ],
+        body: Column(children: [
+          Row(children: [
+            for (final (i, n) in const ['الإحصائيات', 'فواتير المبيعات', 'فواتير المشتريات'].indexed)
+              Expanded(child: Padding(padding: const EdgeInsets.all(4), child: GradBtn(n, height: 36, outlined: true, on: tab == i, onTap: () => setState(() {
+                    tab = i;
+                    sub = 0;
+                  })))),
+          ]),
+          PeriodBar(onChanged: (r) {
+            range = r;
+            load();
+          }),
+          Expanded(child: tab == 0 ? ListView(children: statistics()) : tab == 1 ? invoices(sales, saleItems, true) : invoices(buys, buyItems, false)),
+        ]),
+      );
 }

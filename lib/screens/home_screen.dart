@@ -195,12 +195,13 @@ class _CurrentUserState extends State<CurrentUser> {
     if (!mounted) return;
     final code = TextEditingController();
     if (r.isNotEmpty) {
-      if (!await appDialog(context, 'إلغاء تعيين ${r.first['name']}', content: WField(c: code, hint: 'رمز الموظف', number: true, center: true))) return;
+      if (!await navyDialog(context, 'إلغاء تعيين ${r.first['name']}', content: WField(c: code, hint: 'رمز الموظف', number: true, center: true))) return;
       if (!mounted) return;
       if (code.text.trim() != '${r.first['empCode']}') return toast(context, 'رمز الموظف غير صحيح');
     }
     await Prefs.setI('currentEmp', 0);
     await Prefs.setS('currentEmpName', '');
+    Prefs.cashier = '';
     if (mounted) setState(() {});
   }
 
