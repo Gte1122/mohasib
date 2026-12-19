@@ -275,51 +275,59 @@ class DrawerRates extends StatefulWidget {
 }
 
 class _DrawerRatesState extends State<DrawerRates> {
-  List<((String, String), String, double?)> rows = [];
-  final fields = <(String, String), TextEditingController>{};
-  final changed = <(String, String)>{};
+  List<String> foreign = []; // currencies of the boxes other than the main one
+  final fields = <String, TextEditingController>{};
+  final changed = <String>{};
 
   @override
   void initState() {
     super.initState();
-    loadRates().then((r) {
-      if (!mounted) return;
-      setState(() {
-        rows = [for (final x in r) if (x.$3 != null) x];
-        for (final x in rows) {
-          fields[x.$1] = TextEditingController(text: money(x.$3).replaceAll(',', ''));
-        }
-      });
+    load();
+  }
+
+  Future<void> load() async {
+    final used = {for (final b in await listBoxes(all: true)) boxCurrency(b)}..remove(Prefs.currency);
+    final saved = {for (final r in await (await Db.get()).query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
+    if (!mounted) return;
+    setState(() {
+      foreign = used.toList();
+      for (final c in foreign) {
+        final r = saved[c];
+        // 1 is the stored «never entered»: the field stays empty
+        fields[c] = TextEditingController(text: r == null || r <= 0 || r == 1 ? '' : money(r).replaceAll(',', ''));
+      }
     });
   }
 
-  Future<void> save((String, String) p, String big) async {
-    final v = num0(fields[p]!.text).toDouble();
+  Future<void> save(String c) async {
+    final v = num0(fields[c]!.text).toDouble();
     if (v <= 0) return;
-    await storeRate(p, big, v);
+    await storeRate((c, Prefs.currency), c, v);
     if (!mounted) return;
-    setState(() => changed.remove(p));
+    setState(() => changed.remove(c));
     toast(context, 'تم حفظ أسعار الصرف');
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (rows.isNotEmpty) const Text('أسعار الصرف', style: TextStyle(color: Colors.white70, fontSize: 11)),
-          for (final (p, big, _) in rows)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(children: [
-                Text('1 $big = ', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                Expanded(child: WField(c: fields[p], number: true, center: true, onChanged: (_) => setState(() => changed.add(p)), onSubmitted: (_) => save(p, big))),
-                const SizedBox(width: 4),
-                Text(currencySymbol(big == p.$1 ? p.$2 : p.$1), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)),
-                if (changed.contains(p)) IconButton(icon: const Icon(Icons.check, color: Colors.green), onPressed: () => save(p, big)),
-              ]),
-            ),
-        ]),
-      );
+  Widget build(BuildContext context) => foreign.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('أسعار الصرف', style: TextStyle(color: Colors.white70, fontSize: 11)),
+            for (final c in foreign)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(children: [
+                  Text('1 $c = ', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  Expanded(child: WField(c: fields[c], number: true, center: true, onChanged: (_) => setState(() => changed.add(c)), onSubmitted: (_) => save(c))),
+                  const SizedBox(width: 4),
+                  Text(currencySymbol(Prefs.currency), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)),
+                  if (changed.contains(c)) IconButton(icon: const Icon(Icons.check, color: Colors.green), onPressed: () => save(c)),
+                ]),
+              ),
+          ]),
+        );
 }
 
 /// «أسعار الصرف» between the main currency and the other box currencies.

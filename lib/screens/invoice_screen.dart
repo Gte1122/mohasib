@@ -38,6 +38,12 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   bool discountPct = false;
   List<Map<String, Object?>> products = [];
   Map<String, double> rates = {};
+  late String invCur = Prefs.currency; // the currency prices and totals are shown in
+
+  /// How much of [to] one [from] is worth; 0 when no rate was saved.
+  double conv(String from, String to) => from == to ? 1 : (savedRate(from, to, rates) ?? 0);
+
+  String ownCurrency(Map<String, Object?> p) => '${p['currency'] ?? ''}'.isEmpty ? Prefs.currency : '${p['currency']}';
   List<Map<String, Object?>> boxes = [];
   List<String> stores = [];
   String store = 'جميع المخازن';
@@ -55,7 +61,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   int? invPartyId;
   String? invPartyName;
   final listPrice = <Line, double>{};
-  late bool mini = Prefs.b('miniTotal');
+  late bool mini = Prefs.b('miniTotal', true);
   final searchFocus = FocusNode();
 
   Kind get kind => widget.kind;
@@ -150,6 +156,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     // a purchase return that is not tied to an invoice can only take what the store holds
     final stock = (!sale && widget.isReturn && widget.origInvoice == null && (p['isServProd'] ?? 0) != 1) ? ((p['quantity'] as num?) ?? 0).toDouble() : null;
     if (stock != null && stock <= 0) return toast(context, 'لا توجد كمية من ${p['name']} في المخزون لإرجاعها');
+    final k = conv(ownCurrency(p), invCur);
+    if (k == 0) return toast(context, 'أدخل سعر صرف ${ownCurrency(p)} مقابل $invCur من أسعار الصرف أولًا');
     beep();
     if (sale && !widget.isReturn && Prefs.b('showLastPrice')) showLastPrice(p);
     final unit = defaultUnit(p);
@@ -162,15 +170,15 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           productId: p['_id'] as int,
           name: '${p['name']}',
           // saved prices are per first unit
-          price: price.toDouble() * unit.$2,
-          cost: (p['buyprice'] as num).toDouble() * unit.$2,
+          price: price.toDouble() * unit.$2 * k,
+          cost: (p['buyprice'] as num).toDouble() * unit.$2 * k,
           unit: unit.$1,
           factor: unit.$2,
           barcode: p['barcode'] as String?,
         )
           ..taxRate = InvoiceTotals.rateFor(p, sale, taxPct)
           ..maxBase = stock);
-        listPrice[lines.last] = price.toDouble() * unit.$2;
+        listPrice[lines.last] = price.toDouble() * unit.$2 * k;
       }
       search.clear();
     });
@@ -198,10 +206,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final qty = ((p['quantity'] as num?) ?? 0).toDouble();
     final service = (p['isServProd'] ?? 0) == 1;
     final name = '${p['name']}';
-    final own = '${p['currency'] ?? ''}'.isEmpty ? Prefs.currency : '${p['currency']}';
+    final own = ownCurrency(p);
     final price = ((sale ? p['price'] : p['buyprice']) as num).toDouble();
     // the same price in the main currency, when the item is kept in another one
-    final rate = own == Prefs.currency ? null : savedRate(own, Prefs.currency, rates);
+    final rate = own == invCur ? null : savedRate(own, invCur, rates);
     final out = !service && qty <= 0;
     return InkWell(
       onTap: () => addProduct(p),
@@ -224,7 +232,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text.rich(TextSpan(children: [TextSpan(text: money(price), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)), TextSpan(text: ' ${currencySymbol(own)}', style: const TextStyle(color: C.blue2, fontSize: 11))])),
-            if (rate != null) Text('${money(price * rate)} ${currencySymbol(Prefs.currency)}', style: const TextStyle(color: Colors.black45, fontSize: 11)),
+            if (rate != null) Text('${money(price * rate)} ${currencySymbol(invCur)}', style: const TextStyle(color: Colors.black45, fontSize: 11)),
           ]),
         ]),
       ),
@@ -240,6 +248,44 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     lines
       ..clear()
       ..addAll(others[n]);
+  }
+
+  /// «عملة الفاتورة»: only the currencies of the boxes can be chosen.
+  Future<void> pickInvoiceCurrency() async {
+    final all = {Prefs.currency, for (final b in boxes) boxCurrency(b)}.toList();
+    if (all.length < 2) return toast(context, 'تنبيه: لتغيير عملة الفاتورة أضف صناديق بعملات مختلفة من الإعدادات، إعدادات الصناديق');
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: C.bg,
+        surfaceTintColor: C.bg,
+        title: const Text('عملة الفاتورة', textAlign: TextAlign.center, style: TextStyle(fontSize: 17)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final x in all) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: GradBtn(x, height: 40, width: double.infinity, outlined: true, on: x == invCur, onTap: () => Navigator.pop(c, x))),
+        ]),
+      ),
+    );
+    if (chosen == null || chosen == invCur || !mounted) return;
+    // every line is priced again from its item, so all rates are checked first
+    final prices = <Line, (double, double)>{};
+    for (final l in lines) {
+      final p = products.where((x) => x['_id'] == l.productId).firstOrNull;
+      final k = p == null ? conv(invCur, chosen) : conv(ownCurrency(p), chosen);
+      if (k == 0) return toast(context, 'أدخل سعر صرف ${p == null ? invCur : ownCurrency(p)} مقابل $chosen من أسعار الصرف أولًا');
+      prices[l] = p == null
+          ? (l.price * k, l.cost * k)
+          : (((sale ? p['price'] : p['buyprice']) as num).toDouble() * l.factor * k, (p['buyprice'] as num).toDouble() * l.factor * k);
+    }
+    if (!await navyDialog(context, 'تغيير عملة الفاتورة', ok: 'متابعة', cancel: 'إلغاء', content: Text('سيتم تحويل أسعار جميع الأصناف من أسعارها الأصلية إلى $chosen، وتُلغى تعديلات السعر اليدوية والخصم. هل تريد المتابعة؟', textAlign: TextAlign.center)) || !mounted) return;
+    setState(() {
+      invCur = chosen;
+      for (final l in lines) {
+        l.price = prices[l]!.$1;
+        l.cost = prices[l]!.$2;
+        listPrice[l] = l.price;
+      }
+      discount.clear();
+    });
   }
 
   Future<void> screensDialog() async {
@@ -368,9 +414,64 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     if (d != null) setState(() => date = DateTime(d.year, d.month, d.day, date.hour, date.minute));
   }
 
+  /// The + beside the search: a quick form for a new item; «خيارات أكثر» opens the full one.
   Future<void> addNewProduct() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductForm()));
-    load();
+    if (!await allowed(context, 'إضافة / تعديل الأصناف') || !mounted) return;
+    final name = TextEditingController(), price = TextEditingController(), buy = TextEditingController(), qty = TextEditingController();
+    var tried = false;
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Padding(
+          padding: EdgeInsets.fromLTRB(14, 14, 14, 14 + MediaQuery.viewInsetsOf(c).bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('إضافة صنف سريعة', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            WField(c: name, label: 'اسم الصنف', center: true, autofocus: true, error: tried && name.text.trim().isEmpty, onChanged: (_) => set(() {})),
+            WField(c: price, label: 'سعر البيع (${currencySymbol(invCur)})', number: true, center: true, error: tried && num0(price.text) <= 0, onChanged: (_) => set(() {})),
+            WField(c: buy, label: 'سعر الشراء', number: true, center: true),
+            WField(c: qty, label: 'الكمية المتوفرة', number: true, center: true),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: GradBtn('حفظ وإضافة للفاتورة', height: 42, onTap: () {
+                if (name.text.trim().isEmpty || num0(price.text) <= 0) {
+                  set(() => tried = true);
+                } else {
+                  Navigator.pop(c, 'save');
+                }
+              })),
+              const SizedBox(width: 8),
+              Expanded(child: GradBtn('خيارات أكثر', height: 42, outlined: true, onTap: () => Navigator.pop(c, 'more'))),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    if (act == 'more') {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductForm()));
+      return load();
+    }
+    final d = await Db.get();
+    final sellAt = num0(price.text).toDouble(), buyAt = num0(buy.text).toDouble(), q = num0(qty.text).toDouble();
+    final store = stores.isEmpty ? null : stores.first;
+    final id = await d.insert('products', {
+      'name': name.text.trim(), 'currency': invCur == Prefs.currency ? '' : invCur, 'storageN': store, 'unit': 'حبة',
+      'buyprice': buyAt, 'price': sellAt, 'price_1': sellAt, 'price_2': sellAt, 'price_3': sellAt,
+      'quantity': q, 'isServProd': 0, 'time': nowIso(),
+    });
+    if (store != null) await d.insert('product_stock', {'prodId': id, 'storage': store, 'qty': q});
+    if (q > 0) {
+      await d.insert('product_traffic', {
+        'isArchived': 0, 'isIn': 1, 'prodId': id, 'accountName': '', 'time': nowIso(), 'process': 'رصيد افتتاحي',
+        'price': buyAt, 'quantity': q, 'prodUnit': 'حبة', 'total': q * buyAt, 'storageName': store,
+      });
+    }
+    final fresh = await d.query('products', where: '_id = ?', whereArgs: [id]);
+    await load();
+    if (mounted && fresh.isNotEmpty) addProduct(fresh.first);
   }
 
   Future<void> checkout() async {
@@ -380,7 +481,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final res = await showDialog<_PayResult>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => PaymentDialog(initialPartyId: invPartyId, kind: kind, isReturn: widget.isReturn, number: number, total: totals.total, boxes: boxes, old: widget.editing),
+      builder: (_) => PaymentDialog(initialPartyId: invPartyId, kind: kind, isReturn: widget.isReturn, number: number, total: totals.total, boxes: boxes, old: widget.editing, cur: invCur),
     );
     if (res == null) return;
     await save(res);
@@ -398,6 +499,18 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final sub = lines.fold<double>(0, (a, l) => a + l.total);
     final discountNet = sub > 0 ? lines.fold<double>(0, (a, l) => a + l.total * netOf(l)) / sub : 1.0;
     final profit = lines.fold<double>(0, (a, l) => a + l.price * l.qty * netOf(l) - l.cost * (l.qty + l.bonus)) - discountValue * discountNet;
+    // prices, discount and payments are typed in the invoice currency; the books stay in the main one
+    final f = conv(invCur, Prefs.currency);
+    if (f == 0) return toast(context, 'أدخل سعر صرف $invCur مقابل ${Prefs.currency} من أسعار الصرف أولًا');
+    final dv = discountValue;
+    void scale(double k) {
+      if (k == 1) return;
+      for (final l in lines) {
+        l.price *= k;
+        l.cost *= k;
+      }
+    }
+    scale(f);
     try {
       final id = await Svc.saveInvoice(
         kind: kind,
@@ -405,10 +518,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         partyId: res.partyId,
         partyName: res.partyName,
         lines: lines,
-        discount: discountValue,
+        discount: dv * f,
         taxPercent: taxPct,
         taxIncluded: taxIncluded,
-        paid: res.paid,
+        paid: res.paid * f,
         boxId: res.boxId,
         notes: [notes, res.reference ?? ''].where((e) => e.isNotEmpty).join(' - '),
         date: date,
@@ -416,7 +529,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         replaces: widget.editing?['_id'] as int?,
         origInvoice: widget.origInvoice ?? widget.editing?['origInv'] as int?,
         payMeth: res.method,
-        installments: res.installments,
+        installments: [for (final (d, a) in res.installments) (d, a * f)],
       );
       if (!mounted) return;
       if (widget.editing != null) {
@@ -466,6 +579,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       });
       load();
     } catch (e) {
+      scale(1 / f);
       if (mounted) toast(context, '$e');
     }
   }
@@ -541,10 +655,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.arrow_drop_down, size: 16), Text(Prefs.currency, style: const TextStyle(fontSize: 12))])),
+            InkWell(onTap: pickInvoiceCurrency, borderRadius: BorderRadius.circular(12), child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.arrow_drop_down, size: 16), Text(invCur, style: const TextStyle(fontSize: 12))]))),
             InkWell(onTap: pickDate, child: Padding(padding: const EdgeInsets.all(4), child: Text('${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}  ${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'ص' : 'م'}', style: const TextStyle(fontSize: 13)))),
             Text('${lines.length}'),
-            if (multi) Text('شاشة ${cur + 1}', style: const TextStyle(fontSize: 13)),
+            if (multi && others.length > 1) InkWell(onTap: screensDialog, child: Padding(padding: const EdgeInsets.all(4), child: Text('شاشة ${cur + 1}', style: const TextStyle(fontSize: 13)))),
           ]),
         ),
         Padding(
@@ -642,6 +756,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           child: DefaultTextStyle(
             style: const TextStyle(color: Colors.white, fontSize: 12),
             child: mini ? miniPanel(t, buttonLabel) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white), onPressed: () => setState(() => mini = true)),
               Row(children: [
                 _dropPill(store, ['جميع المخازن', ...stores], (v) => setState(() => store = v)),
                 const Spacer(),
@@ -661,7 +776,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 const Spacer(),
                 _dropPill(currency, ['الكل', ...currencies], (v) => setState(() => currency = v)),
               ]),
-              if (taxPct > 0) Text('إجمالي الضريبة : ${money(t.tax)} ${Prefs.currency}', style: const TextStyle(color: Colors.lightBlueAccent)),
+              if (taxPct > 0) Text('إجمالي الضريبة : ${money(t.tax)} ${currencySymbol(invCur)}', style: const TextStyle(color: Colors.lightBlueAccent)),
               const SizedBox(height: 8),
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('الإجمالي :', style: TextStyle(fontSize: 14)), const SizedBox(height: 4), _box(money(lines.fold<double>(0, (a, l) => a + l.total)), cur: true)])),
@@ -699,9 +814,17 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     );
   }
 
+  double get profitNow {
+    double netOf(Line l) => InvoiceTotals.netOf(l, taxPct, taxIncluded);
+    final sub = lines.fold<double>(0, (a, l) => a + l.total);
+    final discountNet = sub > 0 ? lines.fold<double>(0, (a, l) => a + l.total * netOf(l)) / sub : 1.0;
+    return lines.fold<double>(0, (a, l) => a + l.price * l.qty * netOf(l) - l.cost * (l.qty + l.bonus)) - discountValue * discountNet;
+  }
+
   Widget miniPanel(InvoiceTotals t, String buttonLabel) => Column(mainAxisSize: MainAxisSize.min, children: [
         IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white), onPressed: () => setState(() => mini = false)),
-        Text('الإجمالي : ${money(t.total)} ${Prefs.currency}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        Text('الإجمالي : ${money(t.total)} ${currencySymbol(invCur)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        if (sale && !widget.isReturn && lines.isNotEmpty && can('عرض أرباح فواتير المبيعات')) Text('الربح : ${money(profitNow)} ${currencySymbol(invCur)}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
         const SizedBox(height: 6),
         Row(children: [
           Expanded(child: GradBtn(buttonLabel, height: 42, red: widget.isReturn, onTap: checkout)),
@@ -793,7 +916,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         alignment: Alignment.center,
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
         child: cur
-            ? Text.rich(TextSpan(children: [TextSpan(text: '$v ', style: const TextStyle(color: Colors.black87)), TextSpan(text: Prefs.currency.length > 3 ? Prefs.currency.substring(0, 2) : Prefs.currency, style: const TextStyle(color: C.blue2))]))
+            ? Text.rich(TextSpan(children: [TextSpan(text: '$v ', style: const TextStyle(color: Colors.black87)), TextSpan(text: currencySymbol(widget.cur.isEmpty ? Prefs.currency : widget.cur), style: const TextStyle(color: C.blue2))]))
             : Text(v, style: const TextStyle(color: Colors.black87)),
       );
 
@@ -826,7 +949,9 @@ class PaymentDialog extends StatefulWidget {
   final List<Map<String, Object?>> boxes;
   final int? initialPartyId;
   final Map<String, Object?>? old;
-  const PaymentDialog({super.key, required this.kind, required this.isReturn, required this.number, required this.total, required this.boxes, this.old, this.initialPartyId});
+  /// The currency of the invoice, for the symbols beside the amounts.
+  final String cur;
+  const PaymentDialog({super.key, required this.kind, required this.isReturn, required this.number, required this.total, required this.boxes, this.old, this.initialPartyId, this.cur = ''});
   @override
   State<PaymentDialog> createState() => _PaymentDialogState();
 }

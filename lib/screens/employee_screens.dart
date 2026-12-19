@@ -551,17 +551,28 @@ class _EmployeeReportState extends State<EmployeeReport> {
   final pct = TextEditingController();
   List<Map<String, Object?>> sales = [], buys = [];
   List<Map<String, Object?>> saleItems = [], buyItems = [];
+  List<Map<String, Object?>> boxes = [];
+  int? boxId; // the report is of one money box at a time
 
   @override
   void initState() {
     super.initState();
-    load();
+    listBoxes().then((b) {
+      if (!mounted) return;
+      boxes = b;
+      boxId = b.isEmpty ? null : b.first['_id'] as int;
+      load();
+    });
   }
 
   Future<(List<Map<String, Object?>>, List<Map<String, Object?>>)> fetch(Kind k) async {
     final d = await Db.get();
     final where = ['cashier = ?', '(isArchived IS NULL OR isArchived = 0)'];
     final args = <Object?>['${widget.emp['name']}'];
+    if (boxId != null) {
+      where.add('(boxId = ? OR boxId IS NULL)'); // credit invoices may carry no box
+      args.add(boxId);
+    }
     if (range != null) {
       where.add('time >= ? AND time < ?');
       args.addAll([range!.start.toIso8601String(), range!.end.add(const Duration(days: 1)).toIso8601String()]);
@@ -669,8 +680,19 @@ class _EmployeeReportState extends State<EmployeeReport> {
 
   @override
   Widget build(BuildContext context) => AppPage(
-        title: 'تقرير الموظف ${widget.emp['name']}',
+        title: 'تقرير الموظف ${widget.emp['name']}${boxes.where((b) => b['_id'] == boxId).isEmpty ? '' : ' - ${boxes.firstWhere((b) => b['_id'] == boxId)['name']}'}',
         actions: [
+          if (boxes.length > 1)
+            PopupMenuButton<int>(
+              tooltip: 'تغيير الصندوق',
+              icon: const Icon(Icons.currency_exchange),
+              color: C.blue2,
+              onSelected: (id) {
+                boxId = id;
+                load();
+              },
+              itemBuilder: (_) => [for (final b in boxes) CheckedPopupMenuItem(value: b['_id'] as int, checked: b['_id'] == boxId, child: Text('${b['name']}'))],
+            ),
           IconButton(tooltip: 'شرح', icon: const Icon(Icons.help_outline), onPressed: () => info(context, 'تقرير الموظف\nيعرض إحصائيات مبيعات ومشتريات الموظف مع إمكانية احتساب نسبته من إجمالي المبيعات والنسبة من كل عملية بعد كتابتها في حقل النسبة.')),
           IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: printIt),
         ],
