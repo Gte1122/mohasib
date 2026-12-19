@@ -916,7 +916,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         alignment: Alignment.center,
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
         child: cur
-            ? Text.rich(TextSpan(children: [TextSpan(text: '$v ', style: const TextStyle(color: Colors.black87)), TextSpan(text: currencySymbol(widget.cur.isEmpty ? Prefs.currency : widget.cur), style: const TextStyle(color: C.blue2))]))
+            ? Text.rich(TextSpan(children: [TextSpan(text: '$v ', style: const TextStyle(color: Colors.black87)), TextSpan(text: currencySymbol(invCur), style: const TextStyle(color: C.blue2))]))
             : Text(v, style: const TextStyle(color: Colors.black87)),
       );
 
