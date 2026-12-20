@@ -21,7 +21,7 @@ void main() {
   });
 
   test('image constants point into images/ and sounds into assets/', () {
-    expect(AppAssets.tileImages.values.every((p) => p.startsWith('images/')), isTrue);
+    expect(AppAssets.tileImages.values.every((p) => p.startsWith('assets/images/')), isTrue);
     expect([AppAssets.beep, AppAssets.uploaded, AppAssets.errorSoftBlock].every((p) => p.startsWith('assets/')), isTrue);
   });
 }
