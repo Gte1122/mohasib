@@ -40,10 +40,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # Only the files directly inside these folders are bundled (not sub-folders such as assets/fonts).
+  # Flutter does NOT bundle sub-folders automatically: every folder must be listed.
   assets:
     - assets/
-    - images/
+    - assets/images/
   fonts:
     # Almarai, SIL Open Font License (assets/fonts/OFL.txt)
     - family: Almarai
@@ -56,35 +56,35 @@ flutter:
     # UI families the person can choose in the system settings
     - family: Tajawal
       fonts:
-        - asset: fonts/Tajawal-Regular-Fixed.ttf
-        - asset: fonts/Tajawal-Bold-Fixed.ttf
+        - asset: assets/fonts/Tajawal-Regular-Fixed.ttf
+        - asset: assets/fonts/Tajawal-Bold-Fixed.ttf
           weight: 700
     - family: Hacen-Tunisia
       fonts:
-        - asset: fonts/Hacen-Tunisia.ttf
-        - asset: fonts/Hacen-Tunisia-Bold.ttf
+        - asset: assets/fonts/Hacen-Tunisia.ttf
+        - asset: assets/fonts/Hacen-Tunisia-Bold.ttf
           weight: 700
     - family: NotoSansArabic
       fonts:
-        - asset: fonts/NotoSansArabic.ttf
-        - asset: fonts/NotoSansArabic-Bold.ttf
+        - asset: assets/fonts/NotoSansArabic.ttf
+        - asset: assets/fonts/NotoSansArabic-Bold.ttf
           weight: 700
     - family: IBMPlexSansArabic
       fonts:
-        - asset: fonts/IBMPlexSansArabic.ttf
-        - asset: fonts/IBMPlexSansArabic-Bold.ttf
+        - asset: assets/fonts/IBMPlexSansArabic.ttf
+        - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
           weight: 700
     - family: Expo
       fonts:
-        - asset: fonts/Expo.ttf
+        - asset: assets/fonts/Expo.ttf
     # PDF only: read as bytes by PdfFontService, not used by the screens
     - family: Cairo-Pdf
       fonts:
-        - asset: fonts/Cairo-Regular.ttf
-        - asset: fonts/Cairo-Bold.ttf
+        - asset: assets/fonts/Cairo-Regular.ttf
+        - asset: assets/fonts/Cairo-Bold.ttf
           weight: 700
     - family: Expo-Pdf
       fonts:
-        - asset: fonts/Expo-Regular-Pdf.ttf
-    # MaterialIcons (fonts/MaterialIcons-Regular.otf) and cupertino_icons come from
-    # `uses-material-design` and the cupertino_icons package, so they are not declared again here.
+        - asset: assets/fonts/Expo-Regular-Pdf.ttf
+    # MaterialIcons and cupertino_icons come from `uses-material-design`
+    # and the cupertino_icons package, so they are not declared again here.
