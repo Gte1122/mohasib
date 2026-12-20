@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 
 /// Design tokens sampled from frames of the original app.
 class C {
@@ -36,7 +37,7 @@ class C {
 ThemeData appTheme() => ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      fontFamily: 'Almarai',
+      fontFamily: AppTheme.uiFamily,
       scaffoldBackgroundColor: C.bg,
       floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: C.fab, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
       switchTheme: SwitchThemeData(
@@ -45,12 +46,12 @@ ThemeData appTheme() => ThemeData(
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       colorScheme: ColorScheme.fromSeed(seedColor: C.blue, brightness: Brightness.dark, surface: C.bg),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: C.bg,
         foregroundColor: Colors.white,
         centerTitle: true,
         elevation: 0,
-        titleTextStyle: TextStyle(fontFamily: 'Almarai', fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white),
+        titleTextStyle: TextStyle(fontFamily: AppTheme.uiFamily, fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white),
       ),
       dialogTheme: const DialogThemeData(backgroundColor: C.card, surfaceTintColor: C.card),
     );

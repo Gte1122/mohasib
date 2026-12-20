@@ -72,7 +72,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         WField(c: code, hint: 'رمز الموظف', number: true, center: true, autofocus: true),
       ], 'متابعة');
       if (!go || !mounted) return;
-      if (code.text.trim() != saved) return toast(context, 'رمز الموظف غير صحيح');
+      if (code.text.trim() != saved) return blockToast(context, 'رمز الموظف غير صحيح');
       final r = last[emp['_id'] as int];
       final out = present(r);
       final now = DateTime.now();

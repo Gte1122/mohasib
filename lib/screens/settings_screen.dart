@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../app_theme.dart';
+import '../sound_service.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../db.dart';
@@ -341,6 +343,11 @@ class _SystemSettingsState extends State<SystemSettings> {
             await keepScreenOn(v);
             setState(() {});
           }),
+          SettingToggle('كتم أصوات التطبيق', 'إيقاف أصوات المسح والتحميل والرفع والتنبيه', SoundService.muted, (v) async {
+            await SoundService.setMuted(v);
+            setState(() {});
+          }),
+          const UiFontSetting(),
           NumSetting('عدد الأرقام العشرية بعد الفاصلة', 'اضبط عدد الأرقام العشرية التي تظهر بعد الفاصلة في المبالغ', dec, (v) => Prefs.setI('decimals', int.tryParse(v) ?? 2)),
           for (final s in const [('attendance', 'الحضور والانصراف', 'لتسجيل دوام الموظفين برمز لكل موظف'), ('maintenance', 'قسم الصيانة', 'لتفعيل خاصية الصيانة وتقريرها'), ('programming', 'قسم البرمجة', 'لتفعيل خاصية البرمجة في شاشة الصيانة'), ('rental', 'قسم التأجير', 'لتفعيل خاصية التأجير وتقريره'), ('tailoring', 'قسم الخياطة', 'لتفعيل خاصية الخياطة وتقريرها')])
             SettingToggle(s.$2, s.$3, Prefs.b('sec_${s.$1}'), (v) async {

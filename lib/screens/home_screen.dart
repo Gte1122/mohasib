@@ -160,7 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         locked(tileLocks[t.$1] ?? '', t.$2);
                       },
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        TileIcon(t.$1),
+                        TileIcon(t.$1, size: 58),
                         const SizedBox(height: 8),
                         Text(t.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
                       ]),
@@ -197,7 +197,7 @@ class _CurrentUserState extends State<CurrentUser> {
     if (r.isNotEmpty) {
       if (!await navyDialog(context, 'إلغاء تعيين ${r.first['name']}', content: WField(c: code, hint: 'رمز الموظف', number: true, center: true))) return;
       if (!mounted) return;
-      if (code.text.trim() != '${r.first['empCode']}') return toast(context, 'رمز الموظف غير صحيح');
+      if (code.text.trim() != '${r.first['empCode']}') return blockToast(context, 'رمز الموظف غير صحيح');
     }
     await Prefs.setI('currentEmp', 0);
     await Prefs.setS('currentEmpName', '');

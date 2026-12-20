@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../app_assets.dart';
 
 /// The illustrated icons of the home tiles, drawn on a 48×48 grid.
 class TileIcon extends StatelessWidget {
@@ -7,7 +8,12 @@ class TileIcon extends StatelessWidget {
   final double size;
   const TileIcon(this.name, {super.key, this.size = 48});
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: _TilePainter(name));
+  Widget build(BuildContext context) {
+    final image = AppAssets.tileImages[name];
+    final drawn = CustomPaint(size: Size(size, size), painter: _TilePainter(name));
+    // the pack's image when there is one; the drawn icon if the file cannot be read
+    return image == null ? drawn : Image.asset(image, width: size, height: size, fit: BoxFit.contain, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => drawn);
+  }
 }
 
 class _TilePainter extends CustomPainter {

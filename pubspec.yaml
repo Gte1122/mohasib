@@ -25,6 +25,9 @@ dependencies:
   archive: ^3.6.1
   image_picker: ^1.1.2
   audioplayers: ^6.1.0
+  lottie: ^3.1.2
+  flutter_svg: ^2.0.10+1
+  cupertino_icons: ^1.0.8
   url_launcher: ^6.3.0
   local_auth: ^2.3.0
   flutter_native_contact_picker: ">=0.0.10 <1.0.0"
@@ -37,6 +40,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Only the files directly inside these folders are bundled (not sub-folders such as assets/fonts).
+  assets:
+    - assets/
+    - images/
   fonts:
     # Almarai, SIL Open Font License (assets/fonts/OFL.txt)
     - family: Almarai
@@ -46,3 +53,38 @@ flutter:
           weight: 700
         - asset: assets/fonts/Almarai-ExtraBold.ttf
           weight: 800
+    # UI families the person can choose in the system settings
+    - family: Tajawal
+      fonts:
+        - asset: fonts/Tajawal-Regular-Fixed.ttf
+        - asset: fonts/Tajawal-Bold-Fixed.ttf
+          weight: 700
+    - family: Hacen-Tunisia
+      fonts:
+        - asset: fonts/Hacen-Tunisia.ttf
+        - asset: fonts/Hacen-Tunisia-Bold.ttf
+          weight: 700
+    - family: NotoSansArabic
+      fonts:
+        - asset: fonts/NotoSansArabic.ttf
+        - asset: fonts/NotoSansArabic-Bold.ttf
+          weight: 700
+    - family: IBMPlexSansArabic
+      fonts:
+        - asset: fonts/IBMPlexSansArabic.ttf
+        - asset: fonts/IBMPlexSansArabic-Bold.ttf
+          weight: 700
+    - family: Expo
+      fonts:
+        - asset: fonts/Expo.ttf
+    # PDF only: read as bytes by PdfFontService, not used by the screens
+    - family: Cairo-Pdf
+      fonts:
+        - asset: fonts/Cairo-Regular.ttf
+        - asset: fonts/Cairo-Bold.ttf
+          weight: 700
+    - family: Expo-Pdf
+      fonts:
+        - asset: fonts/Expo-Regular-Pdf.ttf
+    # MaterialIcons (fonts/MaterialIcons-Regular.otf) and cupertino_icons come from
+    # `uses-material-design` and the cupertino_icons package, so they are not declared again here.

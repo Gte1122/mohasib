@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
+import 'sound_service.dart';
 import 'package:intl/intl.dart';
 import 'prefs.dart';
 import 'ui.dart';
@@ -28,8 +30,8 @@ void _card(BuildContext c, String title, String m, Color color, {IconData? icon,
       if (icon != null) ...[Icon(icon, color: Colors.white), const SizedBox(width: 10)],
       Expanded(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'Almarai')),
-          Text(m, style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'Almarai')),
+          Text(title, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: AppTheme.uiFamily)),
+          Text(m, style: TextStyle(color: Colors.white, fontSize: 13, fontFamily: AppTheme.uiFamily)),
         ]),
       ),
     ]),
@@ -99,4 +101,10 @@ class StatCard extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// A refusal that is not an error (no permission, wrong code): a message with the soft block sound.
+void blockToast(BuildContext context, String message) {
+  SoundService.softBlock();
+  toast(context, message);
 }

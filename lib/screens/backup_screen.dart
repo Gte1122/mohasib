@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../app_feedback.dart';
+import '../sound_service.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import '../db.dart';
@@ -30,7 +32,12 @@ class BackupScreen extends StatelessWidget {
                   // the file name chosen in "إعدادات الفواتير"
                   final name = Prefs.s('driveName').replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
                   if (name.isNotEmpty) path = (await File(path).copy('${(await getTemporaryDirectory()).path}/$name.db')).path;
-                  await SharePlus.instance.share(ShareParams(files: [XFile(path)], subject: 'نسخة احتياطية - المحاسب المالي'));
+                  try {
+                    final r = await SharePlus.instance.share(ShareParams(files: [XFile(path)], subject: 'نسخة احتياطية - المحاسب المالي'));
+                    if (context.mounted && r.status != ShareResultStatus.dismissed) await AppFeedback.success(context, 'تم تجهيز النسخة الاحتياطية', sound: AppSound.downloaded);
+                  } catch (e) {
+                    if (context.mounted) await AppFeedback.failure(context, 'تعذّر تجهيز النسخة الاحتياطية', sound: AppSound.downloadFailed);
+                  }
                 }),
               ),
               const SizedBox(height: 8),
@@ -40,10 +47,15 @@ class BackupScreen extends StatelessWidget {
                   if (!await appDialog(context, 'استعادة البيانات', content: const Text('سيتم استبدال جميع البيانات الحالية بالنسخة المختارة. متابعة؟', textAlign: TextAlign.center))) return;
                   final src = (await FilePicker.pickFile())?.path;
                   if (src == null) return;
-                  await Db.close();
-                  await File(src).copy(await Db.filePath());
-                  await Db.get();
-                  if (context.mounted) toast(context, 'تم استعادة البيانات بنجاح');
+                  try {
+                    await Db.close();
+                    await File(src).copy(await Db.filePath());
+                    await Db.get();
+                    if (context.mounted) await AppFeedback.success(context, 'تم استعادة البيانات بنجاح');
+                  } catch (e) {
+                    await Db.get();
+                    if (context.mounted) await AppFeedback.failure(context, 'تعذّرت استعادة البيانات');
+                  }
                 }),
               ),
             ]),

@@ -45,7 +45,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     if (saved.isEmpty) return toast(context, 'أضف رمزًا لهذا الموظف أولًا');
     final code = TextEditingController();
     if (!await navyDialog(context, 'أدخل رمز الموظف ${emp['name']}', ok: 'متابعة', cancel: 'رجوع', content: WField(c: code, number: true, center: true, autofocus: true)) || !mounted) return;
-    if (code.text.trim() != saved) return toast(context, 'رمز الموظف غير صحيح');
+    if (code.text.trim() != saved) return blockToast(context, 'رمز الموظف غير صحيح');
     final was = Prefs.i('currentEmp', 0) == emp['_id'];
     await Prefs.setI('currentEmp', was ? 0 : emp['_id'] as int);
     await Prefs.setS('currentEmpName', was ? '' : '${emp['name']}');

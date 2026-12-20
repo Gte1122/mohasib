@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../currency_mark.dart';
 import '../prefs.dart';
 import '../services.dart';
 import '../ui.dart';
@@ -42,7 +43,7 @@ const knownCurrencies = ['ريال يمني', 'ريال يمني جديد', 'ر�
 Widget symbolBadge(String currency) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(color: C.thead, borderRadius: BorderRadius.circular(6)),
-      child: Text(currencySymbol(currency), style: const TextStyle(fontSize: 11, color: Colors.white)),
+      child: CurrencyMark.of(currency, size: 11) ?? Text(currencySymbol(currency), style: const TextStyle(fontSize: 11, color: Colors.white)),
     );
 
 Widget _boxLine(Map<String, Object?> b) => Row(mainAxisSize: MainAxisSize.min, children: [

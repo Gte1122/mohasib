@@ -38,7 +38,7 @@ bool can(String perm) => Prefs.i('currentEmp', 0) == 0 || Prefs.s('currentEmpPer
 
 Future<bool> allowed(BuildContext context, String perm) async {
   if (can(perm)) return true;
-  toast(context, 'لا تملك صلاحية: $perm');
+  blockToast(context, 'لا تملك صلاحية: $perm');
   return false;
 }
 

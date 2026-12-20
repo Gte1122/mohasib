@@ -171,7 +171,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
     );
     if (!ok || !mounted) return;
     if (await attendedOn(emp['_id'] as int, date)) {
-      if (mounted) toast(context, 'لا يمكن تغييب ${emp['name']} لأنه سجّل حضوره في هذا اليوم');
+      if (mounted) blockToast(context, 'لا يمكن تغييب ${emp['name']} لأنه سجّل حضوره في هذا اليوم');
       return;
     }
     await Svc.employeeAbsent(emp['_id'] as int, notes: reason.text.trim(), deduction: num0(cut.text).toDouble(), date: date);

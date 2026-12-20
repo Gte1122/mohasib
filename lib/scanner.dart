@@ -1,6 +1,4 @@
-import 'dart:math';
-import 'dart:typed_data';
-import 'package:audioplayers/audioplayers.dart';
+import 'sound_service.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'ui.dart';
@@ -26,35 +24,6 @@ class ScanButton extends StatelessWidget {
       );
 }
 
-/// A short 1.8 kHz beep built in memory, so no sound file is needed.
-final Uint8List _beep = () {
-  const rate = 22050, n = rate * 12 ~/ 100;
-  final d = ByteData(44 + n * 2);
-  void tag(int at, String s) {
-    for (var i = 0; i < s.length; i++) {
-      d.setUint8(at + i, s.codeUnitAt(i));
-    }
-  }
-
-  tag(0, 'RIFF');
-  d.setUint32(4, 36 + n * 2, Endian.little);
-  tag(8, 'WAVEfmt ');
-  d.setUint32(16, 16, Endian.little);
-  d.setUint16(20, 1, Endian.little); // PCM
-  d.setUint16(22, 1, Endian.little); // mono
-  d.setUint32(24, rate, Endian.little);
-  d.setUint32(28, rate * 2, Endian.little);
-  d.setUint16(32, 2, Endian.little);
-  d.setUint16(34, 16, Endian.little);
-  tag(36, 'data');
-  d.setUint32(40, n * 2, Endian.little);
-  for (var i = 0; i < n; i++) {
-    d.setInt16(44 + i * 2, (sin(2 * pi * 1800 * i / rate) * 28000).round(), Endian.little);
-  }
-  return d.buffer.asUint8List();
-}();
-
-final _player = AudioPlayer();
 
 class _ScanPage extends StatefulWidget {
   const _ScanPage();
@@ -92,7 +61,7 @@ class _ScanPageState extends State<_ScanPage> with SingleTickerProviderStateMixi
               final v = cap.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
               if (v == null || v.isEmpty) return;
               done = true;
-              _player.play(BytesSource(_beep, mimeType: 'audio/wav'));
+              SoundService.scan();
               Navigator.pop(context, v);
             },
             errorBuilder: (c, e) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('تعذر فتح الكاميرا. تأكد من منح إذن الكاميرا للتطبيق من إعدادات الجهاز.\n\n${e.errorCode.name}: ${e.errorDetails?.message ?? ''}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)))),

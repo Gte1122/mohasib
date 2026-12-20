@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'app_assets.dart';
 import 'db.dart';
 import 'lock.dart';
 import 'prefs.dart';
@@ -14,6 +16,11 @@ Future<void> main() async {
   await Db.get();
   await initializeDateFormatting('ar');
   await initializeDateFormatting('en');
+  if (kDebugMode) {
+    AppAssetCheck.missing().then((m) {
+      if (m.isNotEmpty) debugPrint('Missing assets: $m');
+    });
+  }
   runApp(const MohasibApp());
   if (Prefs.b('keepAwake')) keepScreenOn(true);
 }

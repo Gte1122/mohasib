@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'db.dart';
 import 'label_settings.dart';
 import 'open_file.dart';
+import 'pdf_fonts.dart';
 import 'prefs.dart';
 import 'services.dart';
 import 'thermal.dart';
@@ -84,9 +85,8 @@ class PdfService {
         stores[p['_id']] = p['storageN'];
       }
     }
-    final font = await PdfGoogleFonts.cairoRegular();
-    final bold = await PdfGoogleFonts.cairoBold();
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
+    final (font, bold) = await PdfFontService.cairo();
+    final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     final sale = kind == Kind.sale;
     final ret = inv['returnedinvoice'] == 1;
     final title = dispatch ? 'أمر صرف رقم ${inv['invoiceNum']}' : '${ret ? 'مردود ' : 'فاتورة '}${kind.title} رقم ${inv['invoiceNum']}';
@@ -294,9 +294,8 @@ class PdfService {
 
   /// A report with statistic boxes and any number of tables. Cells are given right to left.
   static Future<Uint8List> sections(String title, List<(String, String)> stats, List<(String?, List<String>, List<List<String>>)> tables) async {
-    final font = await PdfGoogleFonts.cairoRegular();
-    final bold = await PdfGoogleFonts.cairoBold();
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
+    final (font, bold) = await PdfFontService.cairo();
+    final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       textDirection: pw.TextDirection.rtl,
@@ -341,9 +340,8 @@ class PdfService {
 
   /// Generic table report as PDF (used by the report screens).
   static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false, String note = ''}) async {
-    final font = await PdfGoogleFonts.cairoRegular();
-    final bold = await PdfGoogleFonts.cairoBold();
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: bold));
+    final (font, bold) = await PdfFontService.cairo();
+    final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       textDirection: pw.TextDirection.rtl,
@@ -385,8 +383,8 @@ class PdfService {
 
   /// Barcode stickers, laid out with the sizes chosen in the barcode settings.
   static Future<void> barcodeLabels(Map<String, Object?> p, int copies) async {
-    final font = await PdfGoogleFonts.cairoRegular();
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font));
+    final (font, _) = await PdfFontService.cairo();
+    final doc = pw.Document(theme: PdfFontService.theme(font, null));
     final (h, w) = LabelSettings.size;
     final code = '${p['barcode'] ?? ''}';
     // "PDF" off: the stickers go to the receipt printer, one under the other

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
+import '../app_theme.dart';
 import '../lock.dart';
 import '../notify.dart';
 import '../pdf_service.dart';
@@ -905,7 +906,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           dropdownColor: C.card,
           iconEnabledColor: Colors.white,
           underline: const SizedBox(),
-          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold, fontFamily: 'Almarai'),
+          style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold, fontFamily: AppTheme.uiFamily),
           items: [for (final s in items) DropdownMenuItem(value: s, child: Text(s == 'جميع المخازن' ? 'كل المخازن' : (s == 'الكل' ? 'كل العملات' : s)))],
           onChanged: (v) => on(v!),
         ),

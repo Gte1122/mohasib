@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../app_feedback.dart';
 import '../db.dart';
 import '../import_logic.dart';
 import '../services.dart';
@@ -136,9 +137,9 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
           added++;
         }
       });
-      if (mounted) info(context, 'تمت إضافة $added صنف، وتحديث $updated، وتخطي $skipped.');
+      if (mounted) await AppFeedback.success(context, 'تمت إضافة $added صنف، وتحديث $updated، وتخطي $skipped.');
     } catch (e) {
-      if (mounted) info(context, 'تعذر قراءة الملف. تأكد أنه بصيغة XLSX وأن الأعمدة بنفس الترتيب.\n$e');
+      if (mounted) await AppFeedback.failure(context, 'تعذر قراءة الملف. تأكد أنه بصيغة XLSX وأن الأعمدة بنفس الترتيب.\n$e');
     }
     if (mounted) setState(() => busy = false);
   }
