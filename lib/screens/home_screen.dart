@@ -140,23 +140,20 @@ class _HomeScreenState extends State<HomeScreen> {
         Expanded(
           child: GridView.count(
             crossAxisCount: 3,
-            padding: const EdgeInsets.all(8),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 13,
-            childAspectRatio: 1.09,
+            padding: const EdgeInsets.all(12),
+            mainAxisSpacing: 13,
+            crossAxisSpacing: 14,
+            childAspectRatio: 1.08,
             children: [
               for (final t in tiles)
                 Material(
                   color: Colors.transparent,
                   child: Ink(
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF0267A9), Color(0xFF024C7C)]),
-                      border: Border.all(color: const Color(0xFF2B6FB1), width: 1.5),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 4))],
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
+                    decoration: vSurface(),
+                    child: Stack(children: [
+                      Positioned.fill(
+                        child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
                       onTap: () async {
                         final perm = tilePerms[t.$1];
                         if (perm != null && !await allowed(context, perm)) return;
@@ -168,6 +165,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         Text(t.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
                       ]),
                     ),
+                      ),
+                      const TopSheen(),
+                    ]),
                   ),
                 ),
             ],

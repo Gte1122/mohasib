@@ -62,7 +62,7 @@ class _PrinterPanelState extends State<PrinterPanel> {
     final name = Prefs.s('btName');
     return Container(
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      decoration: BoxDecoration(color: const Color(0xFF204267), border: Border.all(color: const Color(0xFF415F77)), borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.panelTop, C.panelBottom]), border: Border.all(color: C.panelBorder, width: 1.7), borderRadius: BorderRadius.circular(18)),
       child: Column(children: [
         ListTile(
           dense: true,

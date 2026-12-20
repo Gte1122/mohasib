@@ -2,7 +2,23 @@ import 'package:flutter/material.dart';
 
 /// Design tokens sampled from frames of the original app.
 class C {
-  static const bg = Color(0xFF0C213A);
+  static const bg = Color(0xFF0C2038);
+  // docs/ui_reference_spec.md: family V (vivid tiles and buttons)
+  static const tileA = Color(0xFF047CA8);
+  static const tileB = Color(0xFF004C78);
+  static const tileBorder = Color(0xFF4A8DB8);
+  static const btnA = Color(0xFF00769C);
+  static const btnB = Color(0xFF004D7A);
+  static const selected = Color(0xFFD3FBFF);
+  static const outline = Color(0xFF0680AD);
+  // family M (muted rows, panels and cards)
+  static const panelTop = Color(0xFF224164);
+  static const panelBottom = Color(0xFF273C5F);
+  static const panelBorder = Color(0xFF4F6A88);
+  static const rowRight = Color(0xFF1E4560);
+  static const rowLeft = Color(0xFF0F2B42);
+  static const rowBorder = Color(0xFF2B4760);
+  static const fab = Color(0xFF009CD2);
   static const bg2 = Color(0xFF06101A);
   static const card = Color(0xFF0E2E48);
   static const blue = Color(0xFF04507E);
@@ -22,6 +38,7 @@ ThemeData appTheme() => ThemeData(
       brightness: Brightness.dark,
       fontFamily: 'Almarai',
       scaffoldBackgroundColor: C.bg,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: C.fab, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Color(0xFF0393D4) : const Color(0xFF46586B)),
@@ -76,10 +93,10 @@ class GradBtn extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: radius,
           boxShadow: outlined && !on ? null : const [BoxShadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 3))],
-          border: outlined ? Border.all(color: on ? Colors.white : C.blue2, width: on ? 1.6 : 1) : null,
+          border: outlined ? Border.all(color: on ? C.selected : C.outline, width: on ? 1.7 : 1.2) : null,
           gradient: outlined && !on
               ? null
-              : LinearGradient(colors: red ? [const Color(0xFFD84334), const Color(0xFFD84334)] : (green ? [C.green, C.green] : [C.blue, C.blue2])),
+              : LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: red ? [const Color(0xFFD84334), const Color(0xFFD84334)] : (green ? [C.green, C.green] : [C.btnA, C.btnB])),
         ),
         child: Material(
           color: Colors.transparent,
@@ -99,6 +116,43 @@ class GradBtn extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Family V: diagonal gradient from the top-left, a light rim, a dark blue shadow underneath.
+BoxDecoration vSurface({double radius = 14, bool shadow = true}) => BoxDecoration(
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.tileA, C.tileB], stops: [0, .62]),
+      border: Border.all(color: C.tileBorder, width: 1.7),
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: shadow ? const [BoxShadow(color: Color(0x66001A2E), blurRadius: 8, offset: Offset(0, 4))] : null,
+    );
+
+/// Family M: a muted horizontal gradient (lighter at the start side) with a thin rim and a soft shadow.
+BoxDecoration mSurface({double radius = 29, double borderWidth = 1.5}) => BoxDecoration(
+      gradient: const LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft, colors: [C.rowRight, C.rowLeft]),
+      border: Border.all(color: C.rowBorder, width: borderWidth),
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: const [BoxShadow(color: Color(0xAA071B2B), blurRadius: 6, offset: Offset(0, 3))],
+    );
+
+/// The soft light line just under the top rim of a family V surface.
+class TopSheen extends StatelessWidget {
+  final double radius;
+  const TopSheen({super.key, this.radius = 14});
+  @override
+  Widget build(BuildContext context) => Positioned(
+        top: 0,
+        left: radius * .6,
+        right: radius * .6,
+        height: 9,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x44FFFFFF), Color(0x00FFFFFF)]),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+            ),
+          ),
+        ),
+      );
 }
 
 /// The blue pill drop-down with white text.
@@ -328,15 +382,22 @@ class SettingNav extends StatelessWidget {
   const SettingNav(this.title, this.onTap, {super.key});
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+        height: 58,
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        decoration: mSurface(),
         child: Material(
-          color: C.card,
-          shape: const StadiumBorder(side: BorderSide(color: Colors.white12)),
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(29),
           clipBehavior: Clip.antiAlias,
-          child: ListTile(
+          child: InkWell(
             onTap: onTap,
-            title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-            trailing: const Icon(Icons.chevron_left, color: Colors.white54),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Row(children: [
+                Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700))),
+                const Icon(Icons.chevron_left, color: Color(0xFF3C8FD6)),
+              ]),
+            ),
           ),
         ),
       );
