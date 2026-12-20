@@ -54,7 +54,7 @@ class AppAssets {
   static const maintenance = 'assets/images/maintenance.png';
   static const manager = 'assets/images/manager.png';
   static const mobile = 'assets/images/mobile.png';
-  static const new = 'assets/images/new.png';
+  static const newIcon = 'assets/images/new.png';
   static const nullImage = 'assets/images/null_image.png';
   static const onboard1 = 'assets/images/onboard1.png';
   static const onboard3 = 'assets/images/onboard3.png';

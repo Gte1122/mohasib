@@ -12,7 +12,7 @@ void main() {
   test('pubspec declares the asset folders and every font file that is bundled', () {
     final yaml = File('pubspec.yaml').readAsStringSync();
     expect(yaml, contains('- assets/'));
-    expect(yaml, contains('- images/'));
+    expect(yaml, contains('- assets/images/'));
     for (final f in AppAssets.expectedFonts) {
       // MaterialIcons comes with `uses-material-design`, so it is not declared again
       if (f.endsWith('MaterialIcons-Regular.otf')) continue;
