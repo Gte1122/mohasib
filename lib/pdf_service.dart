@@ -268,6 +268,17 @@ class PdfService {
   }
 
   static Future<void> print(Kind kind, int invId, {bool roll = false}) async {
+    if (Thermal.a4) {
+      roll = false;
+      final action = Prefs.s('a4Action', 'open');
+      if (action == 'share') return share(kind, invId);
+      if (action == 'image') {
+        await for (final page in Printing.raster(await invoice(kind, invId), dpi: 150)) {
+          await Printing.sharePdf(bytes: await page.toPng(), filename: 'invoice_$invId.png');
+        }
+        return;
+      }
+    }
     if (roll && Thermal.ready) {
       try {
         return await Thermal.printPdf(await invoice(kind, invId, roll: true, rollMm: Thermal.widthMm));

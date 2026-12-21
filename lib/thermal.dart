@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
@@ -13,7 +14,11 @@ class Thermal {
   static bool get sunmi => Prefs.b('thermalSunmi');
 
   /// True when receipts should go straight to the printer.
-  static bool get ready => sunmi || ((usb || address.isNotEmpty) && Prefs.b('thermalInApp', true) && !Prefs.b('thermalExternal'));
+  static String get type => sunmi ? 'sunmi' : Prefs.s('printerType', 'bt');
+  static String get ip => Prefs.s('printerIp');
+  static bool get a4 => Prefs.i('paper', 58) == 210;
+
+  static bool get ready => !a4 && type != 'ext' && (sunmi || (type == 'wifi' && ip.isNotEmpty) || ((usb || address.isNotEmpty) && Prefs.b('thermalInApp', true) && !Prefs.b('thermalExternal')));
 
   static bool get wide => Prefs.i('paper', 58) == 80;
 
@@ -25,7 +30,18 @@ class Thermal {
     return [for (final d in r) ('${d['name']}', '${d['address']}')];
   }
 
-  static Future<void> connect() => usb ? _channel.invokeMethod('usbPrint', {'bytes': Uint8List(0)}) : _channel.invokeMethod('connect', {'address': address});
+  static Future<void> _net(List<int> bytes) async {
+    try {
+      final s = await Socket.connect(ip, 9100, timeout: const Duration(seconds: 5));
+      s.add(bytes);
+      await s.flush();
+      await s.close();
+    } on SocketException {
+      throw PlatformException(code: 'wifi', message: 'طابعة الشبكة غير متصلة، تحقق من عنوان IP');
+    }
+  }
+
+  static Future<void> connect() => type == 'wifi' ? _net(const []) : usb ? _channel.invokeMethod('usbPrint', {'bytes': Uint8List(0)}) : _channel.invokeMethod('connect', {'address': address});
 
   /// Sunmi devices expose their built-in printer as a paired Bluetooth device.
   static Future<String> _sunmiAddress() async {
@@ -34,6 +50,13 @@ class Thermal {
     }
     throw PlatformException(code: 'sunmi', message: 'لم يتم العثور على طابعة Sunmi المدمجة');
   }
+  /// A short ASCII slip, enough to prove the link works.
+  static Future<void> test() async {
+    final b = Uint8List.fromList([0x1B, 0x40, ...'MOHASIB TEST\n\n\n\n'.codeUnits]);
+    if (type == 'wifi') return _net(b);
+    await _channel.invokeMethod(usb ? 'usbPrint' : 'print', {'address': address, 'bytes': b});
+  }
+
   static Future<void> disconnect() => _channel.invokeMethod('disconnect');
 
   /// Prints a receipt PDF as a picture, so Arabic comes out as designed.
@@ -44,7 +67,9 @@ class Thermal {
     }
     out.addAll([0x1B, 0x64, 4]); // feed past the cutter
     final bytes = Uint8List.fromList(out);
-    if (!sunmi && usb) {
+    if (type == 'wifi') {
+      await _net(bytes);
+    } else if (!sunmi && usb) {
       await _channel.invokeMethod('usbPrint', {'bytes': bytes});
     } else {
       await _channel.invokeMethod('print', {'address': sunmi ? await _sunmiAddress() : address, 'bytes': bytes});
