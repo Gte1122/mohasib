@@ -88,59 +88,65 @@ class ReportsScreen extends StatelessWidget {
     }
 
     final items = <(String, IconData, VoidCallback)>[
-      ('تقرير بكآفة الفواتير', Icons.receipt_long, () => go(const InvoicesReport())),
-      ('تقرير بمبيعات الأصناف', Icons.sell, () => go(const ItemSalesReport())),
-      ('تقرير بحركة العملاء', Icons.groups, () => go(const RankReport(client: true))),
-      ('تقرير بحركة الموردين', Icons.local_shipping, () => go(const RankReport(client: false))),
-      ('تقرير بحركة الصنف', Icons.swap_vert, () => go(const ItemMoveReport())),
-      ('تقرير بـأرباح العميل', Icons.trending_up, () => go(const PartyStatReport(client: true))),
-      ('تقرير بمشتريات المورد', Icons.shopping_cart, () => go(const PartyStatReport(client: false))),
-      ('تقرير بحركة الموظفين', Icons.badge, () => go(const EmployeeRankReport())),
-      ('تقرير بكآفة السندات', Icons.description, () => go(const VouchersReport())),
-      ('تقرير بالأقساط المتبقية', Icons.event_note, () => go(const LateInstallments())),
+      ('تقرير بكآفة الفواتير', Icons.article_outlined, () => go(const InvoicesReport())),
+      ('تقرير بمبيعات الأصناف', Icons.sync_alt, () => go(const ItemSalesReport())),
+      ('تقرير بحركة العملاء', Icons.person_search_outlined, () => go(const RankReport(client: true))),
+      ('تقرير بحركة الموردين', Icons.account_circle_outlined, () => go(const RankReport(client: false))),
+      ('تقرير بحركة الصنف', Icons.credit_card, () => go(const ItemMoveReport())),
+      ('تقرير بـأرباح العميل', Icons.elevator_outlined, () => go(const PartyStatReport(client: true))),
+      ('تقرير بمشتريات المورد', Icons.zoom_in, () => go(const PartyStatReport(client: false))),
+      ('تقرير بحركة الموظفين', Icons.elevator_outlined, () => go(const EmployeeRankReport())),
+      ('تقرير بكآفة السندات', Icons.receipt_long_outlined, () => go(const VouchersReport())),
+      ('تقرير بالأقساط المتبقية', Icons.person_search_outlined, () => go(const LateInstallments())),
       ('تقرير بالأرباح والخسائر', Icons.attach_money, () => go(const CompanyScreen())),
-      ('تقرير بكافة المصروفات', Icons.payments, () => go(const ExpensesReport())),
-      ('عرض فواتير المبيعات', Icons.point_of_sale, () => goLocked('lockSaleView', const InvoicesList(kind: Kind.sale))),
-      ('عرض فواتير المشتريات', Icons.shopping_basket, () => goLocked('lockBuyView', const InvoicesList(kind: Kind.buy))),
+      ('تقرير بكافة المصروفات', Icons.area_chart, () => go(const ExpensesReport())),
+      ('عرض فواتير المبيعات', Icons.sell_outlined, () => goLocked('lockSaleView', const InvoicesList(kind: Kind.sale))),
+      ('عرض فواتير المشتريات', Icons.shopping_cart_outlined, () => goLocked('lockBuyView', const InvoicesList(kind: Kind.buy))),
       ('تقرير بالإقرار الضريبي', Icons.account_balance, () => go(const TaxReturn())),
-      ('تقرير بتعاملات الصندوق', Icons.inbox, cashBox),
-      ('تقرير بالمبالغ المتبقية عند العملاء', Icons.south_west, () => go(const BalancesReport(kind: Kind.sale))),
-      ('تقرير بالمبالغ المتبقية للموردين', Icons.north_east, () => go(const BalancesReport(kind: Kind.buy))),
+      ('تقرير بتعاملات الصندوق', Icons.bar_chart, cashBox),
+      ('تقرير بالمبالغ المتبقية عند العملاء', Icons.group, () => go(const BalancesReport(kind: Kind.sale))),
+      ('تقرير بالمبالغ المتبقية للموردين', Icons.group_outlined, () => go(const BalancesReport(kind: Kind.buy))),
       if (Prefs.b('sec_maintenance')) ('تقرير بالصيانات الغير مكتملة', Icons.build, () => go(const OpenOrdersReport(kind: 'maintenance', title: 'الصيانة'))),
-      ('جرد البضاعة في المخزن', Icons.inventory, () => go(const AvailableProducts())),
-      ('إجمالي رأس المال بسعر الشراء', Icons.savings, () => capital(true)),
-      ('إجمالي رأس المال بسعر البيع', Icons.storefront, () => capital(false)),
+      ('جرد البضاعة في المخزن', Icons.storefront, () => go(const AvailableProducts())),
+      ('إجمالي رأس المال بسعر الشراء', Icons.receipt_long_outlined, () => capital(true)),
+      ('إجمالي رأس المال بسعر البيع', Icons.home_outlined, () => capital(false)),
     ];
     return AppPage(
       title: 'التقارير',
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 16), children: [
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 16), children: [
         Container(
-          padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
-          decoration: BoxDecoration(color: C.card.withValues(alpha: .6), borderRadius: BorderRadius.circular(24), border: Border.all(color: Colors.white12)),
+          padding: const EdgeInsets.fromLTRB(22, 30, 22, 14),
+          decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: .03), Colors.white.withValues(alpha: .09)]),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: Colors.white12)),
           child: Column(children: [
-            const Text('جميع تقاريرك في مكان واحد', style: TextStyle(color: Colors.white70, fontSize: 13)),
-            const SizedBox(height: 10),
+            const Text('جميع تقاريرك في مكان واحد', style: TextStyle(color: Colors.white60, fontSize: 13)),
+            const SizedBox(height: 21),
             for (final i in items)
               Padding(
-                padding: const EdgeInsets.only(bottom: 9),
+                padding: const EdgeInsets.only(bottom: 22),
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(12),
                     onTap: i.$3,
                     child: Ink(
-                      height: 42,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), gradient: const LinearGradient(colors: [C.blue, C.blue2])),
+                      height: 35,
+                      decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          gradient: const LinearGradient(begin: AlignmentDirectional.centerEnd, end: AlignmentDirectional.centerStart, colors: [C.blue, C.blue2]),
+                          border: Border.all(color: Colors.white12),
+                          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 4))]),
+                      // the first child is on the right: icon, then the title beside it
                       child: Row(children: [
-                        const SizedBox(width: 12),
-                        Expanded(child: Text(i.$1, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700))),
                         Container(
-                          width: 36,
-                          height: 30,
-                          margin: const EdgeInsetsDirectional.only(end: 6),
+                          width: 39,
                           decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(12)),
-                          child: Icon(i.$2, size: 18, color: Colors.white),
+                          child: Center(child: Icon(i.$2, size: 18, color: Colors.white)),
                         ),
+                        const SizedBox(width: 9),
+                        Expanded(child: Text(i.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700))),
                       ]),
                     ),
                   ),

@@ -225,7 +225,7 @@ class _BoxesScreenState extends State<BoxesScreen> {
           padding: const EdgeInsets.all(12),
           decoration: _card,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Icon(Icons.local_atm, size: 56, color: Color(0xFF8EE08E)),
+            Center(child: Image.asset('assets/images/atm_1.png', width: 60, height: 60)),
             const SizedBox(height: 8),
             Row(children: [
               Expanded(child: GradBtn('إضافة إلى الصندوق', height: 36, outlined: true, on: add, onTap: () => setState(() => add = true))),
