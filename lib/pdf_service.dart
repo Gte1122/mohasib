@@ -1,3 +1,4 @@
+import 'package:share_plus/share_plus.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart' show PlatformException;
@@ -274,7 +275,7 @@ class PdfService {
       if (action == 'share') return share(kind, invId);
       if (action == 'image') {
         await for (final page in Printing.raster(await invoice(kind, invId), dpi: 150)) {
-          await Printing.sharePdf(bytes: await page.toPng(), filename: 'invoice_$invId.png');
+          await SharePlus.instance.share(ShareParams(files: [XFile.fromData(await page.toPng(), mimeType: 'image/png')], fileNameOverrides: ['invoice_$invId.png']));
         }
         return;
       }

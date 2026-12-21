@@ -20,30 +20,65 @@ class _PrinterPanelState extends State<PrinterPanel> {
       await action();
       if (done != null && mounted) toast(context, done);
     } on PlatformException catch (e) {
-      if (mounted) toast(context, e.message ?? 'تعذر الاتصال بالطابعة');
+      if (mounted) fail(context, e.message ?? 'طابعة البلوتوث غير متصلة، اختر طابعة ثم حاول مرة أخرى');
     }
   }
 
-  Future<void> choose() => run(() async {
-        final list = await Thermal.devices();
-        if (!mounted) return;
-        if (list.isEmpty) return toast(context, 'اقرن الطابعة أولاً من إعدادات البلوتوث في الجهاز');
-        final picked = await showDialog<(String, String)>(
-          context: context,
-          builder: (c) => SimpleDialog(
-            backgroundColor: Colors.white,
-            title: const Text('اختر طابعة بلوتوث', style: TextStyle(color: Colors.black87, fontSize: 15)),
-            children: [
-              for (final d in list)
-                SimpleDialogOption(onPressed: () => Navigator.pop(c, d), child: Text(d.$1, style: const TextStyle(color: Colors.black87))),
-            ],
-          ),
-        );
-        if (picked == null) return;
-        await Prefs.setS('btName', picked.$1);
-        await Prefs.setS('btAddress', picked.$2);
-        if (mounted) setState(() {});
-      });
+  /// "بحث عن طابعة": paired Bluetooth devices, or a USB connection attempt.
+  Future<void> search() async {
+    final usb = Thermal.usb;
+    var list = <(String, String)>[];
+    var busy = false;
+    Future<void> load() async {
+      if (usb) return Thermal.connect();
+      list = await Thermal.devices();
+    }
+
+    if (!usb) await run(() => load());
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => BlurDialog(
+          title: usb ? 'بحث عن طابعة USB' : 'بحث عن طابعة بلوتوث',
+          actions: [
+            GradBtn('رجوع', red: true, width: 88, height: 36, onTap: () => Navigator.pop(d)),
+            GradBtn('تحديث', width: 88, height: 36, onTap: () async {
+              set(() => busy = true);
+              try {
+                await load();
+                if (d.mounted) toast(d, 'تم التحديث');
+              } on PlatformException catch (e) {
+                if (d.mounted) fail(d, e.message ?? 'تعذر البحث عن الطابعة');
+              }
+              if (d.mounted) set(() => busy = false);
+            }),
+          ],
+          children: [
+            Text(usb ? "اضغط 'تحديث' للبحث عن طابعات USB" : 'إذا لم تظهر الطابعات، تأكد من تشغيل البلوتوث ثم الاتصال بالطابعة من إعدادات الهاتف أولا', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            if (busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+            for (final x in list)
+              Card(
+                color: Colors.white10,
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.print, color: Colors.white70),
+                  trailing: const Icon(Icons.bluetooth, color: Colors.white70),
+                  title: Text(x.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+                  subtitle: Text(x.$2, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                  onTap: () async {
+                    await Prefs.setS('btName', x.$1);
+                    await Prefs.setS('btAddress', x.$2);
+                    if (d.mounted) Navigator.pop(d);
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
 
   static const names = {'bt': 'بلوتوث', 'usb': 'USB', 'wifi': 'Wifi Network', 'ext': 'خارج التطبيق', 'sunmi': 'جهاز Sunmi'};
 
@@ -172,7 +207,7 @@ class _PrinterPanelState extends State<PrinterPanel> {
         if (direct) ...[
           pair(
             Container(height: 36, alignment: Alignment.center, decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(12)), child: Text(name.isEmpty ? 'اسم الطابعة' : name, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 12))),
-            GradBtn('اختر طابعة ${names[type]}', height: 36, onTap: () => guarded(type == 'wifi' ? wifi : type == 'bt' ? choose : () => run(Thermal.connect, 'تم الاتصال بالطابعة'))),
+            GradBtn('اختر طابعة ${names[type]}', height: 36, onTap: () => guarded(type == 'wifi' ? wifi : search)),
           ),
           pair(
             GradBtn('قطع الاتصال', height: 36, onTap: () => run(Thermal.disconnect, 'تم قطع الاتصال')),

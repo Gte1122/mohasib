@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
 
@@ -523,4 +524,33 @@ Future<bool> navyDialog(BuildContext context, String title, {Widget? content, St
     ),
   );
   return r ?? false;
+}
+
+/// The original's popup: blurred page, rounded navy card, centred title.
+class BlurDialog extends StatelessWidget {
+  final String title;
+  final List<Widget> children, actions;
+  const BlurDialog({super.key, required this.title, required this.children, this.actions = const []});
+  @override
+  Widget build(BuildContext context) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+        child: Dialog(
+          backgroundColor: C.bg,
+          surfaceTintColor: C.bg,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 35, vertical: 24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 19)),
+              const SizedBox(height: 18),
+              Flexible(child: SingleChildScrollView(child: Column(children: children))),
+              if (actions.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: actions),
+              ],
+            ]),
+          ),
+        ),
+      );
 }
