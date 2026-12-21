@@ -68,6 +68,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
 
   Future<void> save() async {
     setState(() => tried = true);
+    shakeRequired();
     if (busy || name.text.trim().isEmpty) return;
     busy = true;
     final d = await Db.get();

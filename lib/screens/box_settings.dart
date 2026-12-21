@@ -123,6 +123,7 @@ class _BoxSettingsState extends State<BoxSettings> {
               GradBtn('حفظ', height: 34, width: 80, onTap: () {
                 if (name.text.trim().isEmpty) {
                   set(() => tried = true);
+                  shakeRequired();
                 } else {
                   Navigator.pop(c, 'save');
                 }

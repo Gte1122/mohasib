@@ -111,6 +111,7 @@ class _NameListScreenState extends State<NameListScreen> {
     final n = name.text.trim();
     if (n.isEmpty) {
       setState(() => empty = true);
+      shakeRequired();
       return;
     }
     if (rows.any((r) => r['name'] == n)) return fail(context, 'الاسم موجود مسبقًا!');

@@ -28,6 +28,36 @@ class SoundService {
   static bool get muted => Prefs.b('soundMuted');
   static Future<void> setMuted(bool v) => Prefs.setB('soundMuted', v);
 
+  // preloaded low-latency players, used in turn, so fast entry never waits for a load
+  static final List<AudioPlayer> _beeps = [];
+  static int _next = 0;
+
+  /// Call once at start-up.
+  static Future<void> warmUp() async {
+    try {
+      for (var i = 0; i < 4; i++) {
+        final p = AudioPlayer();
+        await p.setPlayerMode(PlayerMode.lowLatency);
+        await p.setAudioContext(AudioContext(android: const AudioContextAndroid(audioFocus: AndroidAudioFocus.none)));
+        await p.setReleaseMode(ReleaseMode.stop);
+        await p.setSource(AssetSource(AppAssets.beep.replaceFirst('assets/', '')));
+        _beeps.add(p);
+      }
+    } catch (e) {
+      debugPrint('SoundService: warm-up failed: $e');
+    }
+  }
+
+  static Future<void> _beep() async {
+    final p = _beeps[_next++ % _beeps.length];
+    try {
+      await p.stop();
+      await p.resume();
+    } catch (e) {
+      debugPrint('SoundService: beep failed: $e');
+    }
+  }
+
   static Future<void> play(AppSound sound) async {
     if (muted) return;
     try {
@@ -46,7 +76,7 @@ class SoundService {
   }
 
   /// A barcode was read, or an item was added to an invoice.
-  static Future<void> scan() => play(AppSound.scan);
+  static Future<void> scan() => muted || _beeps.isEmpty ? play(AppSound.scan) : _beep();
   static Future<void> downloaded() => play(AppSound.downloaded);
   static Future<void> downloadFailed() => play(AppSound.downloadFailed);
   static Future<void> uploaded() => play(AppSound.uploaded);

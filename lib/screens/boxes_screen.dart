@@ -187,6 +187,7 @@ class _BoxesScreenState extends State<BoxesScreen> {
 
   Future<void> submit() async {
     setState(() => tried = true);
+    shakeRequired();
     final v = num0(amount.text).toDouble();
     if (v <= 0) {
       amountFocus.requestFocus();
@@ -475,6 +476,7 @@ class _BoxTransferScreenState extends State<BoxTransferScreen> {
 
   Future<void> submit() async {
     setState(() => tried = true);
+    shakeRequired();
     final v = num0(amount.text).toDouble();
     if (busy || from == null || to == null || from == to || v <= 0) return;
     if (exchange && num0(rate.text) <= 0) return;

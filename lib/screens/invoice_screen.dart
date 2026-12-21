@@ -439,6 +439,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               Expanded(child: GradBtn('حفظ وإضافة للفاتورة', height: 42, onTap: () {
                 if (name.text.trim().isEmpty || num0(price.text) <= 0) {
                   set(() => tried = true);
+                  shakeRequired();
                 } else {
                   Navigator.pop(c, 'save');
                 }
@@ -1023,7 +1024,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
 
   Widget numField(TextEditingController c, {bool ro = false, void Function(String)? on, String? hint, bool error = false, FocusNode? focus}) => SizedBox(
         height: 36,
-        child: TextField(
+        child: Shake(on: error, child: TextField(
           controller: c,
           focusNode: focus,
           readOnly: ro,
@@ -1033,7 +1034,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
           style: const TextStyle(color: Colors.black87),
           decoration: InputDecoration(isDense: true, hintText: hint, hintStyle: const TextStyle(color: Colors.black38), filled: true, fillColor: ro ? C.field : Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(4)),
               enabledBorder: error ? _redBorder(4) : null, focusedBorder: error ? _redBorder(4) : null),
-        ),
+        )),
       );
 
   Future<void> newParty() async {
@@ -1071,6 +1072,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
     final noParty = needParty && party == null;
     final noCount = mode == 2 && num0(count.text).toInt() <= 0;
     setState(() => tried = true);
+    shakeRequired();
     if (noCount) countFocus.requestFocus();
     if (noParty) return toast(context, 'الرجاء اختيار ${widget.kind.partyLabel}');
     if (noCount) return toast(context, monthly ? 'أدخل عدد الأشهر' : 'أدخل عدد الأسابيع');

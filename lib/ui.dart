@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'package:flutter/services.dart';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
@@ -203,7 +205,9 @@ class WField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (label != null) Padding(padding: const EdgeInsets.only(bottom: 4, top: 8), child: Text(label!, style: const TextStyle(fontSize: 12, color: Colors.white70))),
-        TextField(
+        Shake(
+          on: error,
+          child: TextField(
           controller: c,
           focusNode: focus,
           autofocus: autofocus,
@@ -226,6 +230,7 @@ class WField extends StatelessWidget {
             suffixIcon: suffix,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
           ),
+        ),
         ),
       ]);
 }
@@ -552,5 +557,65 @@ class BlurDialog extends StatelessWidget {
             ]),
           ),
         ),
+      );
+}
+
+/// Bumped by a save that found a required field empty.
+final requiredPulse = ValueNotifier<int>(0);
+
+/// Call after marking the form as tried: every red field shakes and the phone buzzes.
+void shakeRequired() => requiredPulse.value++;
+
+/// Shakes its child sideways while [on] is true and a save is refused.
+/// Every [WField] with `error:` has it; wrap other required inputs in it too.
+class Shake extends StatefulWidget {
+  final bool on;
+  final Widget child;
+  const Shake({super.key, required this.on, required this.child});
+  @override
+  State<Shake> createState() => _ShakeState();
+}
+
+class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
+  late final ctl = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+
+  @override
+  void initState() {
+    super.initState();
+    requiredPulse.addListener(pulse);
+  }
+
+  /// After the frame, so [Shake.on] already reflects the refused save.
+  void pulse() => WidgetsBinding.instance.addPostFrameCallback((_) => go());
+
+  void go() {
+    if (!mounted || !widget.on || ctl.isAnimating) return;
+    HapticFeedback.vibrate();
+    ctl.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(Shake old) {
+    super.didUpdateWidget(old);
+    if (widget.on && !old.on) pulse();
+  }
+
+  @override
+  void dispose() {
+    requiredPulse.removeListener(pulse);
+    ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: ctl,
+        child: widget.child,
+        // four swings that die out
+        builder: (_, child) {
+          final t = ctl.value;
+          final x = 8 * (1 - t) * math.sin(t * math.pi * 8);
+          return Transform.translate(offset: Offset(ctl.isAnimating ? x : 0, 0), child: child);
+        },
       );
 }

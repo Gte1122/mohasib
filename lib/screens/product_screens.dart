@@ -578,6 +578,7 @@ class _ProductFormState extends State<ProductForm> {
     final name = c['name']!.text.trim();
     if (name.isEmpty) {
       setState(() => nameMissing = true);
+      shakeRequired();
       return fail(context, 'ادخل اسم الصنف');
     }
     final d = await Db.get();

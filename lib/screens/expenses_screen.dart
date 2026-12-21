@@ -34,6 +34,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   Future<void> save() async {
     setState(() => tried = true);
+    shakeRequired();
     final v = num0(amount.text).toDouble();
     if (busy || boxId == null || v <= 0 || notes.text.trim().isEmpty) return;
     busy = true;

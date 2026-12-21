@@ -1,3 +1,4 @@
+import 'sound_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
       if (m.isNotEmpty) debugPrint('Missing assets: $m');
     });
   }
+  SoundService.warmUp(); // not awaited: the app must not wait for audio
   runApp(const MohasibApp());
   if (Prefs.b('keepAwake')) keepScreenOn(true);
 }
