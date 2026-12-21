@@ -36,31 +36,31 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     ];
     return AppPage(
       title: 'المخزن',
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 18), children: [
         Container(
-          padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
-          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white12)),
+          padding: const EdgeInsets.fromLTRB(26, 22, 26, 22),
+          decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF123550), Color(0xFF0E2A44)]), borderRadius: BorderRadius.circular(34), border: Border.all(color: const Color(0xFF2C4F6B), width: 1.2)),
           child: Column(children: [
-            const Icon(Icons.storefront, size: 90, color: Color(0xFFE8895A)),
+            Image.asset('assets/images/store_big.png', height: 96, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => const Icon(Icons.storefront, size: 90, color: Color(0xFFE8895A))),
             const SizedBox(height: 10),
-            const Text('إدارة المخزن', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
+            const Text('إدارة المخزن', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             const Text('تحكّم بالأصناف وإدارة كميات المخزون وأكثر', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 13)),
             const SizedBox(height: 18),
             for (final i in items)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Ink(
-                  height: 42,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), gradient: const LinearGradient(colors: [C.blue, C.blue2])),
+                  height: 36,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.btnA, C.btnB]), boxShadow: const [BoxShadow(color: Color(0x66001A2E), blurRadius: 5, offset: Offset(0, 3))]),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
                     onTap: () => go(i.$3),
                     child: Row(children: [
                       Container(
-                        width: 46,
-                        height: 42,
-                        decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(16)),
+                        width: 45,
+                        height: 36,
+                        decoration: BoxDecoration(color: const Color(0x4D6CC4E6), borderRadius: BorderRadius.circular(16)),
                         child: Icon(i.$2, size: 20, color: Colors.white),
                       ),
                       const SizedBox(width: 10),

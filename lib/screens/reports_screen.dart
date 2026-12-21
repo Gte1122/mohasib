@@ -35,7 +35,9 @@ class ReportsScreen extends StatelessWidget {
       await showDialog<void>(
         context: context,
         builder: (c) => StatefulBuilder(
-          builder: (c, set) => AlertDialog(
+          builder: (c, set) {
+            final used = [for (final r in rows) if (((r['v'] as num?) ?? 0) != 0) r];
+            return AlertDialog(
             backgroundColor: C.bg,
             surfaceTintColor: C.bg,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -58,21 +60,33 @@ class ReportsScreen extends StatelessWidget {
                   const SizedBox(height: 10),
                   const TileIcon('رأس المال', size: 90),
                   const SizedBox(height: 12),
-                  const Text('الأسعار لا تشمل قيمة الضريبة', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                  // one line per currency that has stock; the tax note only when there is nothing to show
+                  if (used.isEmpty)
+                    const Text('الأسعار لا تشمل قيمة الضريبة', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))
+                  else
+                    for (final r in used) ...[
+                      Align(alignment: AlignmentDirectional.centerStart, child: Text('للأصناف المدخلة بال${r['c']}', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+                      const SizedBox(height: 5),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          decoration: BoxDecoration(color: const Color(0xFF2B66A8), borderRadius: BorderRadius.circular(12)),
+                          child: Text('${money(r['v'] as num)} ${r['c']}', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                 ]),
               ),
             ),
             actionsAlignment: MainAxisAlignment.spaceEvenly,
             actions: [
               GradBtn('رجوع', red: true, width: 100, onTap: () => Navigator.pop(c)),
-              GradBtn('حسنًا', width: 100, onTap: () {
-                Navigator.pop(c);
-                // the figures, in a window of their own so the first one stays as designed
-                final used = [for (final r in rows) if (((r['v'] as num?) ?? 0) != 0) '${money(r['v'] as num)} ${r['c']}'];
-                info(context, '$label:\n${used.isEmpty ? 'لا توجد أصناف في المخزن' : used.join('\n')}');
-              }),
+              GradBtn('حسنًا', width: 100, onTap: () => Navigator.pop(c)),
             ],
-          ),
+            );
+          },
         ),
       );
     }
@@ -95,6 +109,7 @@ class ReportsScreen extends StatelessWidget {
       ('تقرير بحركة الموظفين', Icons.badge, () => go(const EmployeeRankReport())),
       ('تقرير بكآفة السندات', Icons.description, () => go(const VouchersReport())),
       ('تقرير بالأقساط المتبقية', Icons.event_note, () => go(const LateInstallments())),
+      ('تقرير بالأرباح والخسائر', Icons.attach_money, () => go(const CompanyScreen())),
       ('عرض فواتير المبيعات', Icons.point_of_sale, () => goLocked('lockSaleView', const InvoicesList(kind: Kind.sale))),
       ('عرض فواتير المشتريات', Icons.shopping_basket, () => goLocked('lockBuyView', const InvoicesList(kind: Kind.buy))),
       ('تقرير بالإقرار الضريبي', Icons.account_balance, () => go(const TaxReturn())),
@@ -782,7 +797,7 @@ class _PartyStatReportState extends State<PartyStatReport> {
         }),
         Expanded(
           child: switch (tab) {
-            0 => StatGrid(stats),
+            0 => StatGrid(stats, big: !widget.client),
             1 => InvoiceTabs(kind: kind, invoices: invoices, lines: lines, onChanged: load),
             _ => Column(children: [
                 Segments(widget.client ? const ['الأكثر مبيعًا', 'الأقل مبيعًا'] : const ['الأكثر شراءً', 'الأقل شراءً'], order, (i) {

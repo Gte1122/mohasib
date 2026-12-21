@@ -7,6 +7,7 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
+import '../stat_cards.dart';
 import 'report_widgets.dart';
 
 String currencyOfEmployee(Map<String, Object?> e) => '${e['currency'] ?? ''}'.isEmpty ? Prefs.currency : '${e['currency']}';
@@ -604,19 +605,9 @@ class _EmployeeReportState extends State<EmployeeReport> {
   double net(List<Map<String, Object?>> rows, String col, {bool? paid}) => sum(rows, col, paid: paid) - sum(rows, col, paid: paid, returns: true);
   int count(List<Map<String, Object?>> rows, bool paid) => rows.where((r) => r['returnedinvoice'] != 1 && (r['type'] == 1) == paid).length;
 
-  Widget stat(String label, String value, IconData icon, Color color) => Container(
-        margin: const EdgeInsets.fromLTRB(10, 5, 10, 0),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF0B4A73), Color(0xFF0A3558)]), border: Border.all(color: const Color(0xFF2B6FB1)), borderRadius: BorderRadius.circular(16)),
-        child: Row(children: [
-          Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: color, size: 22)),
-          const SizedBox(width: 10),
-          Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))),
-          Text(value, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-        ]),
-      );
+  Widget stat(String label, String value, IconData icon, Color color) => StatCard(label: label, value: value, inset: 16);
 
-  String v(double x) => x == 0 ? 'لا يوجد' : money(x);
+  String v(double x) => x == 0 ? 'لا يوجد' : '${money(x)} ${currencySymbol(Prefs.currency)}';
 
   List<Widget> statistics() {
     final p = num0(pct.text).toDouble();

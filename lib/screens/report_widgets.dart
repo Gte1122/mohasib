@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../stat_cards.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import '../open_file.dart';
@@ -205,40 +206,13 @@ class Segments extends StatelessWidget {
 /// Statistic cards, one per row: icon, label, value. Zero shows as "لا يوجد".
 class StatGrid extends StatelessWidget {
   final List<(String, String)> stats;
-  const StatGrid(this.stats, {super.key});
-
-  static (IconData, Color) _icon(String l) {
-    if (l.contains('عدد')) return (Icons.receipt_long, const Color(0xFF3FA7E0));
-    if (l.contains('أرباح') || l.contains('الأرباح')) return (Icons.trending_up, const Color(0xFFF2B233));
-    if (l.contains('خصم') || l.contains('الخصومات')) return (Icons.percent, const Color(0xFFEF7C3C));
-    if (l.contains('آجل')) return (Icons.toll, const Color(0xFF7E8CF0));
-    if (l.contains('مشتريات') || l.contains('الشراء')) return (Icons.shopping_bag, const Color(0xFFF2A23A));
-    return (Icons.sell, const Color(0xFF43B77A));
-  }
+  /// The large centred cards (supplier report) instead of the compact rows.
+  final bool big;
+  const StatGrid(this.stats, {super.key, this.big = false});
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(10), children: [
-        for (final s in stats)
-          Container(
-            margin: const EdgeInsets.only(bottom: 9),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)),
-            child: Row(children: [
-              Container(
-                width: 38,
-                height: 34,
-                decoration: BoxDecoration(color: _icon(s.$1).$2.withValues(alpha: .22), borderRadius: BorderRadius.circular(11)),
-                child: Icon(_icon(s.$1).$1, size: 21, color: _icon(s.$1).$2),
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Text(s.$1, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: s.$2 == 'لا يوجد' ? .04 : .12), borderRadius: BorderRadius.circular(12)),
-                child: Text(s.$2, textAlign: TextAlign.center, style: TextStyle(color: s.$2 == 'لا يوجد' ? Colors.white38 : Colors.white, fontSize: s.$2 == 'لا يوجد' ? 11 : 14, fontWeight: FontWeight.bold)),
-              ),
-            ]),
-          ),
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(0, 10, 0, 10), children: [
+        for (final s in stats) StatCard(label: s.$1, value: s.$2, big: big, inset: big ? 5 : 8),
       ]);
 }
 
