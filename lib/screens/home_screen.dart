@@ -18,6 +18,7 @@ import 'company_screen.dart';
 import 'employees_screen.dart';
 import 'expenses_screen.dart';
 import 'invoice_screen.dart';
+import 'purchase_orders_screen.dart';
 import 'invoices_list.dart';
 import 'parties_screen.dart';
 import 'printer_panel.dart';
