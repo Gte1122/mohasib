@@ -26,11 +26,17 @@ jobs:
         run: |
           IM=$(command -v magick || command -v convert || true)
           if [ -z "$IM" ]; then sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick; IM=$(command -v magick || command -v convert); fi
+          RES=android/app/src/main/res
+          echo "launcher files before:"; find $RES -name 'ic_launcher*' | sort
+          # drop whatever the template made (png, webp, adaptive xml) so two files never define the same resource
+          find $RES -name 'ic_launcher*' -delete
           for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
             n=${d%%:*}; s=${d##*:}
-            mkdir -p android/app/src/main/res/mipmap-$n
-            $IM assets/images/logo.png -resize ${s}x${s} android/app/src/main/res/mipmap-$n/ic_launcher.png
+            mkdir -p $RES/mipmap-$n
+            $IM assets/images/logo.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
+            cp $RES/mipmap-$n/ic_launcher.png $RES/mipmap-$n/ic_launcher_round.png
           done
+          echo "launcher files after:"; find $RES -name 'ic_launcher*' | sort
       - name: Patch manifest (label + INTERNET for PDF fonts)
         run: |
           M=android/app/src/main/AndroidManifest.xml
