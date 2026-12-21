@@ -7,6 +7,7 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
+import 'company_screen.dart';
 import 'home_icons.dart';
 import 'expenses_screen.dart';
 import 'invoices_list.dart';

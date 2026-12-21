@@ -85,24 +85,6 @@ Future<DateTimeRange?> pickRange(BuildContext c, DateTimeRange init) => showDate
       locale: const Locale('ar'),
     );
 
-class StatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color? color;
-  const StatCard(this.label, this.value, {super.key, this.color});
-  @override
-  Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 4),
-            Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color)),
-          ]),
-        ),
-      );
-}
-
 /// A refusal that is not an error (no permission, wrong code): a message with the soft block sound.
 void blockToast(BuildContext context, String message) {
   SoundService.softBlock();
