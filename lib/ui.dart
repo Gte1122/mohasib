@@ -201,13 +201,15 @@ class WField extends StatelessWidget {
   final bool autofocus;
   /// A required field left empty: red border and red hint.
   final bool error;
-  const WField({super.key, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false});
+  final VoidCallback? onTap;
+  const WField({super.key, this.onTap, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false});
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (label != null) Padding(padding: const EdgeInsets.only(bottom: 4, top: 8), child: Text(label!, style: const TextStyle(fontSize: 12, color: Colors.white70))),
         Shake(
           on: error,
           child: TextField(
+              onTap: onTap,
           controller: c,
           focusNode: focus,
           autofocus: autofocus,

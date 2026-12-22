@@ -478,6 +478,18 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   Future<void> checkout() async {
     if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+    if (Prefs.b('prodSerial')) {
+      final d = await Db.get();
+      for (final l in lines) {
+        final p = await d.query('products', columns: ['useSerial'], where: '_id = ?', whereArgs: [l.productId]);
+        if (p.isEmpty || p.first['useSerial'] != 1) continue;
+        final need = ((l.qty + l.bonus) * l.factor).round();
+        if (l.serials.length != need) {
+          if (mounted) blockToast(context, 'الرجاء تحديد $need أرقام تسلسلية للصنف "${l.name}"');
+          return;
+        }
+      }
+    }
     boxes = await listBoxes(); // may have changed from the dialog's + last time
     if (!mounted) return;
     final res = await showDialog<_PayResult>(

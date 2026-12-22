@@ -427,8 +427,8 @@ class _ProductFormState extends State<ProductForm> {
     return v.isEmpty ? unitName : v;
   }
 
-  Widget lbl(String t, TextEditingController ctl, {bool number = false, bool ro = false, String? hint, Widget? suffix}) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [label(t), WField(c: ctl, number: number, readOnly: ro, hint: hint, center: true, suffix: suffix)]);
+  Widget lbl(String t, TextEditingController ctl, {bool number = false, bool ro = false, String? hint, Widget? suffix, VoidCallback? onTap}) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [label(t), WField(c: ctl, number: number, readOnly: ro, hint: hint, center: true, suffix: suffix, onTap: onTap)]);
 
   /// "ر ي" for ريال يمني.
   String get symbol => (currency ?? Prefs.currency).split(' ').where((w) => w.isNotEmpty).map((w) => w[0]).join(' ');
@@ -745,6 +745,7 @@ class _ProductFormState extends State<ProductForm> {
                 Expanded(child: WField(c: c['barcode']!, hint: 'باركود الصنف', center: true, onChanged: (_) => setState(() {}), suffix: c['barcode']!.text.isEmpty
                     ? (sGen ? IconButton(tooltip: 'توليد باركود', icon: const Icon(Icons.autorenew, color: C.green, size: 20), onPressed: genBarcode) : null)
                     : const Icon(Icons.check, color: C.green, size: 18))),
+                if (sGen) IconButton(tooltip: 'طباعة ملصق الباركود', icon: const Icon(Icons.print, color: Colors.white), onPressed: printLabels),
                 ScanButton(size: 30, onCode: (v) => setState(() => c['barcode']!.text = v)),
               ]),
             ],
@@ -808,7 +809,8 @@ class _ProductFormState extends State<ProductForm> {
                 ]),
               ],
             ],
-            lbl('الكمية المتوفرة في المخزن${named ? ' (بال$first)' : ''}', c['quantity']!, number: true, hint: 'ادخل الكمية كرصيد افتتاحي ان وجدت'),
+            lbl('الكمية المتوفرة في المخزن${named ? ' (بال$first)' : ''}', c['quantity']!, number: true, hint: 'ادخل الكمية كرصيد افتتاحي ان وجدت',
+                ro: !isNew, onTap: isNew ? null : () => blockToast(context, 'لتعديل الكمية استخدم فاتورة مشتريات، أو «توريد مخزني» من شاشة المخزن ← العمليات المخزنية')),
             // not on the original's new-item form; kept for editing the per-product alert limit
             if (!service && !isNew) lbl('الحد الأدنى للكمية (اختياري)', c['minQty']!, number: true),
             if (sCompany) dd('اسم الشركة', company, companies, (v) => setState(() => company = v), hint: 'اختر اسم الشركة', link: 'شركة جديدة', onLink: () => quickAdd('product_company', 'شركة جديدة', 'اسم الشركة', (v) => company = v)),
@@ -837,7 +839,6 @@ class _ProductFormState extends State<ProductForm> {
               gap,
               if (serial) ...[GradBtn('إضافة وتعديل الرقم التسلسلي', onTap: editSerials), gap],
             ],
-            if (sBarcode && sGen) ...[GradBtn('طباعة ملصق الباركود', icon: Icons.print, onTap: printLabels), gap],
             GradBtn('حفظ البيانات', green: true, height: 46, onTap: () => save()),
             if (!isNew) ...[gap, GradBtn('حذف الصنف', red: true, onTap: remove)],
           ]),

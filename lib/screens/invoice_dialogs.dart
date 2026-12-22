@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'serial_picker.dart';
 import '../db.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
@@ -229,29 +230,10 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               Text('سعر المستهلك المقترح: ${money(num0(price.text) * (1 + (p!['consumerPct'] as num) / 100))}', style: const TextStyle(color: C.blue, fontSize: 12, fontWeight: FontWeight.bold)),
             if (useSerial) ...[
               const SizedBox(height: 8),
-              GradBtn('الأرقام التسلسلية (${serials.length})', width: double.infinity, onTap: () async {
-                if (!buy) {
-                  if (pickable.isEmpty) return toast(c, 'لا توجد أرقام تسلسلية لهذا الصنف');
-                  final chosen = {...serials};
-                  if (await appDialog(c, 'الأرقام التسلسلية',
-                      ok: 'حفظ',
-                      content: StatefulBuilder(
-                          builder: (_, pick) => SizedBox(
-                                width: 320,
-                                height: 300,
-                                child: ListView(children: [
-                                  for (final n in pickable)
-                                    CheckboxListTile(dense: true, value: chosen.contains(n), title: Text(n), onChanged: (v) => pick(() => v! ? chosen.add(n) : chosen.remove(n))),
-                                ]),
-                              )))) {
-                    set(() => serials = chosen.toList());
-                  }
-                  return;
-                }
-                final t = TextEditingController(text: serials.join('\n'));
-                if (await appDialog(c, 'الأرقام التسلسلية', content: WField(c: t, lines: 6, hint: 'رقم في كل سطر'), ok: 'حفظ')) {
-                  set(() => serials = t.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().toList());
-                }
+              GradBtn('اضغط لتحديد الرقم التسلسلي (${serials.length})', width: double.infinity, onTap: () async {
+                final need = ((num0(qty.text) + num0(bonus.text)) * factor).round();
+                final r = await pickSerials(c, buy: buy, need: need, selected: serials, stock: pickable);
+                if (r != null) set(() => serials = r);
               }),
             ],
           ]),
