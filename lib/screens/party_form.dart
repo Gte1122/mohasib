@@ -33,7 +33,7 @@ class _PartyFormState extends State<PartyForm> {
   List<String> currencies = [];
   String? cur2, cur3;
   late String notify = '${p?['notifyVia'] ?? 'whatsapp'}';
-  bool saving = false;
+  bool saving = false, tried = false, on1 = true, on2 = false, on3 = false;
 
   @override
   void initState() {
@@ -58,7 +58,11 @@ class _PartyFormState extends State<PartyForm> {
 
   Future<void> save() async {
     final n = name.text.trim();
-    if (n.isEmpty) return toast(context, 'أدخل اسم ${client ? 'العميل' : 'المورد'}');
+    if (n.isEmpty) {
+      setState(() => tried = true);
+      shakeRequired();
+      return;
+    }
     if ((num0(balance2.text) != 0 && cur2 == null) || (num0(balance3.text) != 0 && cur3 == null)) return toast(context, 'اختر عملة الرصيد');
     if (cur2 != null && cur2 == cur3) return toast(context, 'لا تكرر العملة نفسها');
     if (saving) return;
@@ -99,40 +103,61 @@ class _PartyFormState extends State<PartyForm> {
     if (mounted) Navigator.pop(context, id);
   }
 
-  Widget label(String t) => Padding(padding: const EdgeInsets.only(top: 10, bottom: 4), child: Text(t, style: const TextStyle(color: Colors.black54, fontSize: 12)));
+  Widget label(String t) => Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 5),
+      child: Align(alignment: AlignmentDirectional.centerStart, child: Text(t, style: const TextStyle(color: Colors.white70, fontSize: 13))));
 
-  Widget field(String title, TextEditingController c, {bool number = false, String? hint}) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [label(title), WField(c: c, number: number, center: true, hint: hint ?? (number ? '0' : title))],
+  Widget field(String title, TextEditingController c, {String? hint, bool number = false}) =>
+      Column(children: [label(title), WField(c: c, hint: hint, number: number, center: true)]);
+
+  /// One "العملة" card: a switch that opens the opening balance in that currency.
+  Widget currencyCard(String title, bool on, ValueChanged<bool> toggle, String? cur, ValueChanged<String?>? pick, TextEditingController c) => Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .04), border: Border.all(color: Colors.white12), borderRadius: BorderRadius.circular(14)),
+        child: Column(children: [
+          Row(children: [
+            const Icon(Icons.payments_outlined, color: Colors.white70, size: 16),
+            const SizedBox(width: 6),
+            Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 13))),
+            Switch(value: on, onChanged: toggle, activeTrackColor: C.blue2),
+          ]),
+          if (on) ...[
+            Row(children: [
+              const Text('الرصيد الافتتاحي بالـ', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(color: C.blue2, borderRadius: BorderRadius.circular(18)),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: cur,
+                      isExpanded: true,
+                      isDense: true,
+                      hint: const Text('العملة', style: TextStyle(color: Colors.white70)),
+                      dropdownColor: C.blue2,
+                      iconEnabledColor: Colors.white,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      items: [for (final x in pick == null ? [Prefs.currency] : currencies) DropdownMenuItem(value: x, child: Text(x))],
+                      onChanged: pick ?? (_) {},
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            WField(c: c, number: true, center: true, hint: 'المبلغ بال${cur ?? 'عملة'}'),
+            const SizedBox(height: 6),
+          ],
+        ]),
       );
 
-  Widget foreign(String? value, ValueChanged<String?> on, TextEditingController c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          label('الرصيد الافتتاحي بالـ'),
-          const SizedBox(width: 8),
-          Expanded(
-            child: DropdownButton<String>(
-              value: value,
-              isExpanded: true,
-              isDense: true,
-              hint: const Text('العملة', style: TextStyle(color: Colors.black38)),
-              dropdownColor: Colors.white,
-              style: const TextStyle(color: Colors.black87, fontSize: 13),
-              items: [for (final x in currencies) DropdownMenuItem(value: x, child: Text(x))],
-              onChanged: on,
-            ),
-          ),
-        ]),
-        WField(c: c, number: true, center: true, hint: '0'),
-      ]);
-
-  Widget radio(String title, String value) => InkWell(
-        onTap: () => setState(() => notify = value),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(notify == value ? Icons.radio_button_checked : Icons.radio_button_off, color: notify == value ? C.blue2 : Colors.black45, size: 20),
-          const SizedBox(width: 4),
-          Text(title, style: const TextStyle(color: Colors.black87, fontSize: 13)),
-        ]),
+  Widget via(String title, String value) => Expanded(
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: GradBtn(title, height: 36, outlined: true, on: notify == value, onTap: () => setState(() => notify = value)),
+        ),
       );
 
   @override
@@ -144,26 +169,42 @@ class _PartyFormState extends State<PartyForm> {
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(10),
         child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .05), border: Border.all(color: Colors.white12), borderRadius: BorderRadius.circular(22)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Icon(Icons.person_add_alt, size: 56, color: Colors.black87),
-            field('الإسم بالكامل', name, hint: 'اسم $who'),
-            field('رقم الهاتف', phone),
+            label('الإسم بالكامل'),
+            Row(children: [
+              Expanded(child: WField(c: name, center: true, hint: 'اسم $who', error: tried && name.text.trim().isEmpty, onChanged: (_) => setState(() {}))),
+              IconButton(icon: const Icon(Icons.add_box, color: C.blue2), onPressed: fromContacts),
+            ]),
+            field('رقم الهاتف', phone, number: true),
             field('العنوان', address),
             if (p == null) ...[
-              field('الرصيد الافتتاحي بالـ${Prefs.currency}', balance, number: true, hint: 'المبلغ بالـ${Prefs.currency}'),
-              foreign(cur2, (v) => setState(() => cur2 = v), balance2),
-              foreign(cur3, (v) => setState(() => cur3 = v), balance3),
+              currencyCard('العملة الأولى', on1, (v) => setState(() {
+                    on1 = v;
+                    if (!v) balance.clear();
+                  }), Prefs.currency, null, balance),
+              currencyCard('العملة الثانية', on2, (v) => setState(() {
+                    on2 = v;
+                    if (!v) {
+                      balance2.clear();
+                      cur2 = null;
+                    }
+                  }), cur2, (v) => setState(() => cur2 = v), balance2),
+              currencyCard('العملة الثالثة', on3, (v) => setState(() {
+                    on3 = v;
+                    if (!v) {
+                      balance3.clear();
+                      cur3 = null;
+                    }
+                  }), cur3, (v) => setState(() => cur3 = v), balance3),
             ],
-            if (client) field('حد أقصى للمديونية بالـ${Prefs.currency}', limit, number: true),
             field('رقم السجل التجاري', commercial),
-            field('الرقم الضريبي لل${client ? 'عميل' : 'مورد'}', tax),
             field('ملاحظات', notes),
             label('إرسال الإشعارات عبر'),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [radio('واتس اب', 'whatsapp'), radio('رسائل نصية sms', 'sms')]),
-            const SizedBox(height: 12),
-            GradBtn('حفظ بيانات $who', height: 46, width: double.infinity, onTap: save),
+            Row(children: [via('واتس اب', 'whatsapp'), via('رسائل نصية sms', 'sms')]),
+            const SizedBox(height: 14),
+            GradBtn('حفظ بيانات $who', height: 42, width: double.infinity, onTap: save),
           ]),
         ),
       ),

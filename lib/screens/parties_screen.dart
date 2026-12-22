@@ -210,34 +210,26 @@ class _PartyDirectoryState extends State<PartyDirectory> {
     if (mounted) setState(() => rows = r);
   }
 
-  void options(Map<String, Object?> p) {
-    final phone = '${p['phone'] ?? ''}'.trim();
-    menuDialog(context, '${p['name']}', [
-      (
-        'كشف الحساب',
-        () async {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
-          load();
-        }
-      ),
-      if (phone.isNotEmpty) ('اتصال', () => launchUrl(Uri(scheme: 'tel', path: phone))),
-      (
-        'تعديل البيانات',
-        () async {
-          if (!await guard(context, lockKey) || !mounted) return;
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyForm(kind: widget.kind, party: p)));
-          load();
-        }
-      ),
-      ('حذف', () => remove(p)),
-    ]);
-  }
-
   Future<void> remove(Map<String, Object?> p) async {
     if (!await guard(context, lockKey) || !mounted || !await allowed(context, client ? 'حذف العملاء' : 'حذف الموردين') || !mounted) return;
     final owes = [p['totalremainOne'], p['bal2'], p['bal3']].any((v) => ((v as num?) ?? 0).abs() > 0.001);
     if (owes) return toast(context, 'لا يمكن الحذف: على الحساب رصيد متبقٍ');
-    if (!await confirm(context, 'حذف ${p['name']}؟')) return;
+    final who = client ? 'العميل' : 'المورد';
+    Future<bool> ask(String title, [String? body]) async =>
+        await showDialog<bool>(
+          context: context,
+          builder: (d) => BlurDialog(
+            title: title,
+            actions: [
+              GradBtn('إلغاء', red: true, width: 88, height: 36, onTap: () => Navigator.pop(d, false)),
+              GradBtn('حذف', width: 88, height: 36, onTap: () => Navigator.pop(d, true)),
+            ],
+            children: [if (body != null) Text(body, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13))],
+          ),
+        ) ??
+        false;
+    if (!await ask('حذف $who ${p['name']}')) return;
+    if (!mounted || !await ask('حذف ${p['name']} ؟', 'في حالة حذف $who ${p['name']} سيتم حذف المبالغ المتبقية عليه وكشف حسابه.\nهل تريد حذف حساب $who؟')) return;
     await (await Db.get()).update(widget.kind.partyTable, {'isArchived': 1}, where: '_id = ?', whereArgs: [p['_id']]);
     load();
   }
@@ -246,20 +238,49 @@ class _PartyDirectoryState extends State<PartyDirectory> {
   Widget build(BuildContext context) {
     final list = rows.where((p) => '${p['name']}'.contains(q)).toList();
     return AppPage(
-      title: client ? 'عرض العملاء' : 'عرض الموردين',
+      title: 'جميع ${client ? 'العملاء' : 'الموردين'} : ${list.length}',
       body: Column(children: [
-        Text('عدد ${client ? 'العملاء' : 'الموردين'} : ${list.length}', style: const TextStyle(fontSize: 13)),
         Padding(
           padding: const EdgeInsets.all(8),
-          child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, onChanged: (v) => setState(() => q = v)),
+          child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, suffix: const Icon(Icons.search), onChanged: (v) => setState(() => q = v)),
         ),
-        THead(['بيانات ${client ? 'العميل' : 'المورد'}', 'رقم الهاتف']),
+        THead(['تعديل', 'بيانات ${client ? 'العميل' : 'المورد'}', 'رقم الهاتف', ''], flex: const [2, 4, 4, 1]),
         Expanded(
           child: ListView.builder(
             itemCount: list.length,
             itemBuilder: (_, i) {
               final p = list[i];
-              return TRow([Text('${p['name']}'), Text('${p['phone'] ?? ''}')], index: i, onTap: () => options(p));
+              final phone = '${p['phone'] ?? ''}'.trim();
+              final address = '${p['address'] ?? ''}'.trim();
+              return GestureDetector(
+                onLongPress: () => remove(p),
+                child: TRow([
+                  IconButton(
+                    icon: const Icon(Icons.edit, size: 18),
+                    onPressed: () async {
+                      if (!await guard(context, lockKey) || !mounted) return;
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyForm(kind: widget.kind, party: p)));
+                      load();
+                    },
+                  ),
+                  Column(children: [
+                    Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    if (address.isNotEmpty) Text(address, style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                  ]),
+                  TextButton.icon(
+                    icon: const Icon(Icons.phone, size: 14),
+                    label: Text(phone, maxLines: 1),
+                    onPressed: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)),
+                  ),
+                  InkWell(
+                    onTap: phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}'), mode: LaunchMode.externalApplication),
+                    child: const Icon(Icons.chat, color: Colors.green, size: 20),
+                  ),
+                ], flex: const [2, 4, 4, 1], index: i, onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
+                  load();
+                }),
+              );
             },
           ),
         ),
