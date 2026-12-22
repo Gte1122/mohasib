@@ -200,7 +200,8 @@ class _PartiesScreenState extends State<PartiesScreen> {
 /// "عرض العملاء / الموردين": contact list with call, edit and delete.
 class PartyDirectory extends StatefulWidget {
   final Kind kind;
-  const PartyDirectory({super.key, required this.kind});
+  final bool deleting;
+  const PartyDirectory({super.key, required this.kind, this.deleting = false});
   @override
   State<PartyDirectory> createState() => _PartyDirectoryState();
 }
@@ -250,6 +251,22 @@ class _PartyDirectoryState extends State<PartyDirectory> {
   @override
   Widget build(BuildContext context) {
     final list = rows.where((p) => '${p['name']}'.contains(q)).toList();
+    if (widget.deleting) {
+      return AppPage(
+        title: 'قائمة ${client ? 'العملاء' : 'الموردين'}',
+        body: Column(children: [
+          Padding(padding: const EdgeInsets.all(8), child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, onChanged: (v) => setState(() => q = v))),
+          Expanded(
+            child: ListView(children: [
+              for (final p in list) ...[
+                ListTile(title: Text('${p['name']}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)), onTap: () => remove(p)),
+                const Divider(height: 1, color: Colors.white24),
+              ]
+            ]),
+          ),
+        ]),
+      );
+    }
     return AppPage(
       title: 'جميع ${client ? 'العملاء' : 'الموردين'} : ${list.length}',
       body: Column(children: [
@@ -369,7 +386,7 @@ class _PartyStatementState extends State<PartyStatement> {
       '${e['process']}${e['billnum'] != null ? ' رقم ${e['billnum']}' : ''}${(e['notes'] ?? '').toString().isEmpty ? '' : ' : ${e['notes']}'}';
 
   void printDialog() {
-    var excel = false, merge = false;
+    var excel = false, merge = false, withItems = false;
     final who = client ? 'العميل' : 'المورد';
     showDialog(
       context: context,
@@ -379,12 +396,31 @@ class _PartyStatementState extends State<PartyStatement> {
               for (final e in merge ? ledger : shown)
                 [_day(e['time']), '${e['currency'] ?? Prefs.currency}', describe(e), money((e['forHim'] as num?) ?? 0), money((e['onHim'] as num?) ?? 0)]
             ];
+        // each invoice row is followed by its lines when asked
+        Future<List<List<String>>> detailed() async {
+          if (!withItems) return rows();
+          final d = await Db.get();
+          final out = <List<String>>[];
+          final source = merge ? ledger : shown;
+          final base = rows();
+          for (var i = 0; i < source.length; i++) {
+            out.add(base[i]);
+            final inv = source[i]['inv_id'];
+            if (inv == null) continue;
+            for (final l in await d.query(widget.kind.transTable, where: 'invoice_id = ?', whereArgs: [inv])) {
+              out.add(['', '', '• ${l['brandname']} × ${money((l['quantity'] as num?) ?? 0)} بسعر ${money((l['price'] as num?) ?? 0)} = ${money((l['total'] as num?) ?? 0)}', '', '']);
+            }
+          }
+          return out;
+        }
+
         Future<void> statement(bool preview, [bool image = false]) async {
+          final body = await detailed();
           if (!excel) {
-            return PdfService.report('كشف حساب $who: ${party['name']}', head, rows(), note: Prefs.s('statementNote'), preview: preview, image: image);
+            return PdfService.report('كشف حساب $who: ${party['name']}', head, body, note: Prefs.s('statementNote'), preview: preview, image: image);
           }
           // CSV with a BOM opens in Excel with the Arabic intact
-          final csv = [head, ...rows()].map((r) => r.map((v) => '"${v.replaceAll('"', '""')}"').join(',')).join('\r\n');
+          final csv = [head, ...body].map((r) => r.map((v) => '"${v.replaceAll('"', '""')}"').join(',')).join('\r\n');
           await SharePlus.instance.share(ShareParams(files: [XFile.fromData(utf8.encode('\uFEFF$csv'), mimeType: 'text/csv')], fileNameOverrides: ['statement_${widget.partyId}.csv']));
         }
 
@@ -409,8 +445,16 @@ class _PartyStatementState extends State<PartyStatement> {
         return BlurDialog(title: 'تقرير $who', children: [
           Row(children: [pick('PDF', !excel, () => excel = false), pick('إكسل', excel, () => excel = true)]),
           Row(children: [pick('${merge ? '☑' : '☐'} جمع العملات في كشف واحد', merge, () => merge = !merge)]),
+          Row(children: [pick('${withItems ? '☑' : '☐'} تضمين بيانات الأصناف في الكشف', withItems, () => withItems = !withItems)]),
           actions('كشف حساب $who ${excel ? 'إكسل' : 'PDF'}', statement, excel),
           if (!excel) actions('مصادقة الحساب', confirmation, false),
+          if ('${party['phone'] ?? ''}'.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            GradBtn('إرسال الرصيد عبر واتساب', width: double.infinity, height: 34, onTap: () {
+              final text = 'كشف حساب ${party['name']}\n${[for (final x in currencies) '$x: ${money(balanceIn(party, x, Prefs.currency))}'].join('\n')}';
+              launchUrl(Uri.parse('https://wa.me/${'${party['phone']}'.replaceAll(RegExp(r'\D'), '')}?text=${Uri.encodeComponent(text)}'), mode: LaunchMode.externalApplication);
+            }),
+          ],
         ]);
       }),
     );
@@ -517,6 +561,46 @@ class _PartyStatementState extends State<PartyStatement> {
             padding: const EdgeInsets.all(8),
             child: Center(child: GradBtn(voucherTitle(widget.kind, !client), height: 38, onTap: () => voucher(!client))),
           ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// "إدارة العملاء / الموردين": the four entries the home tile opens.
+class PartiesHub extends StatelessWidget {
+  final Kind kind;
+  const PartiesHub({super.key, required this.kind});
+
+  @override
+  Widget build(BuildContext context) {
+    final client = kind == Kind.sale;
+    final one = client ? 'عميل' : 'مورد', many = client ? 'العملاء' : 'الموردين';
+    void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    Widget item(IconData icon, String title, VoidCallback tap) => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Material(
+            color: C.blue,
+            borderRadius: BorderRadius.circular(12),
+            child: ListTile(dense: true, leading: Icon(icon, color: Colors.white, size: 18), title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), onTap: tap)));
+    return AppPage(
+      title: client ? 'عملاء' : 'موردين',
+      body: ListView(padding: const EdgeInsets.all(14), children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .05), border: Border.all(color: Colors.white12), borderRadius: BorderRadius.circular(24)),
+          child: Column(children: [
+            client ? const Icon(Icons.groups, size: 70, color: Colors.white) : Image.asset('assets/images/supplier_big.png', height: 80),
+            const SizedBox(height: 14),
+            Text('إدارة $many', style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text('سجلات $many والمدفوعات والمبالغ المتبقية', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            const SizedBox(height: 8),
+            item(Icons.person_add_alt, 'إضافة $one جديد', () => _addParty(context, kind)),
+            item(Icons.monetization_on_outlined, client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين', () => open(PartiesScreen(kind: kind))),
+            item(Icons.contacts_outlined, 'عرض $many الحاليين', () => open(PartyDirectory(kind: kind))),
+            item(Icons.delete, 'حذف $one حالي', () => open(PartyDirectory(kind: kind, deleting: true))),
+          ]),
         ),
       ]),
     );

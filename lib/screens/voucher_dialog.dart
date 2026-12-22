@@ -33,6 +33,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   int? boxId = boxes.isEmpty ? null : boxes.first['_id'] as int;
   var method = 0;
   var tried = false;
+  DateTime? date;
   final shown = nextVoucherNumber(kind);
   final amount = TextEditingController();
   final rate = TextEditingController(text: '1');
@@ -133,7 +134,14 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
               const SizedBox(height: 6),
               WField(c: notes, hint: 'البيان', center: true),
               const SizedBox(height: 8),
-              Text('${DateTime.now().day}-${DateTime.now().month}-${DateTime.now().year}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              Center(
+                child: GradBtn('${(date ?? DateTime.now()).day}-${(date ?? DateTime.now()).month}-${(date ?? DateTime.now()).year}', height: 32, width: 140, onTap: () async {
+                  final day = await showDatePicker(context: c, initialDate: date ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime.now());
+                  if (day == null) return;
+                  final now = DateTime.now();
+                  set(() => date = DateTime(day.year, day.month, day.day, now.hour, now.minute, now.second));
+                }),
+              ),
               const SizedBox(height: 6),
               const Text('طريقة الدفع', style: TextStyle(color: Colors.white70, fontSize: 12)),
               Row(children: [check('دفع نقدي', 0), check('بطاقة/شبكة', 1), check('تحويل بنكي', 2)]),
@@ -160,7 +168,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   final value = num0(amount.text);
   final number = nextVoucherNumber(kind);
   await Svc.voucher(kind, id,
-      receipt: receipt, amount: value, boxId: boxId!, slot: slot, rate: slot == 1 ? 1 : num0(rate.text), notes: notes.text.trim(), payMeth: method, number: number);
+      receipt: receipt, amount: value, boxId: boxId!, slot: slot, rate: slot == 1 ? 1 : num0(rate.text), notes: notes.text.trim(), payMeth: method, number: number, date: date);
   if (number != null) await Prefs.setI(kind == Kind.sale ? 'clientVoucher' : 'supplierVoucher', number);
   if (context.mounted) toast(context, 'تم حفظ السند');
   await notifyVoucher(kind, id, value, slot, receipt: receipt);

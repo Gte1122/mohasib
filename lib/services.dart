@@ -190,7 +190,7 @@ class Svc {
   /// Any of the four vouchers. A receipt brings money into the box, otherwise it leaves.
   /// [amount] is in the currency of the balance ([slot] 1 = main); the box moves amount × [rate].
   static Future<void> voucher(Kind k, int partyId,
-      {required bool receipt, required double amount, required int boxId, int slot = 1, double rate = 1, String? notes, int payMeth = 0, int? number}) async {
+      {required bool receipt, required double amount, required int boxId, int slot = 1, double rate = 1, String? notes, int payMeth = 0, int? number, DateTime? date}) async {
     final d = await Db.get();
     final process = receipt ? 'سند قبض' : 'سند صرف';
     // paying a client raises what he owes; receiving from a supplier raises what we owe him
@@ -213,6 +213,12 @@ class Svc {
         });
       }
       await _box(t, boxId, (receipt ? amount : -amount) * (slot == 1 ? 1 : rate), process, notes);
+      // a back-dated voucher carries its date in both books
+      if (date != null) {
+        for (final table in [k.ledgerTable, 'moneybox']) {
+          await t.rawUpdate('UPDATE $table SET time = ? WHERE _id = (SELECT MAX(_id) FROM $table)', [date.toIso8601String()]);
+        }
+      }
     });
   }
 
