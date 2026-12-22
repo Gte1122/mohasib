@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'serial_picker.dart';
+import '../lock.dart';
 import '../db.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
@@ -166,7 +167,7 @@ Future<void> productPicker(
 
 /// "تعديل بيانات الصنف": unit, quantity and price of one invoice line.
 /// Returns true to remove the line, false when it was saved, null when dismissed.
-Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>? p, {required bool buy, required bool priceLocked, bool isReturn = false}) async {
+Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>? p, {required bool buy, required bool priceLocked, bool isReturn = false, double rate = 1}) async {
   String plain(double v) => money(v).replaceAll(',', '');
   final units = p == null ? [(l.unit, l.factor)] : unitsOf(p);
   var unit = l.unit;
@@ -184,64 +185,88 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
     pickable.addAll({...serials, for (final r in rows) '${r['serial']}'});
   }
   if (!context.mounted) return null;
+  const white = TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold);
   return showDialog<bool>(
     context: context,
-    builder: (_) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('تعديل بيانات الصنف', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 16)),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (p != null)
-              Text('${money((p['quantity'] as num?) ?? 0)} ${p['unit'] ?? ''} متوفر بـ${p['storageN'] ?? 'المخزن'}', style: const TextStyle(color: C.red2, fontSize: 12)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, children: [
-              for (final u in units)
-                if (u.$1.isNotEmpty)
-                  ChoiceChip(
-                    label: Text(u.$1, style: const TextStyle(color: Colors.black87)),
-                    selected: unit == u.$1,
-                    backgroundColor: Colors.white,
-                    selectedColor: C.hl,
-                    showCheckmark: false,
-                    onSelected: (_) => set(() {
-                      // the price follows the unit: scaled by its size
-                      price.text = plain(num0(price.text) / factor * u.$2);
-                      unit = u.$1;
-                      factor = u.$2;
-                    }),
-                  ),
+    builder: (_) => StatefulBuilder(builder: (c, set) {
+      final q = num0(qty.text);
+      final cost = l.cost / l.factor * factor;
+      final profit = (num0(price.text) - cost) * q;
+      void step(double d) {
+        if (q + d > 0) set(() => qty.text = plain(q + d));
+      }
+
+      Widget round(IconData icon, Color color, double d) => IconButton(onPressed: () => step(d), icon: CircleAvatar(radius: 14, backgroundColor: color, child: Icon(icon, color: Colors.white, size: 18)));
+      // a label button beside its value; tapping a sale tier fills the price
+      Widget row(String label, Widget field, {VoidCallback? onTap}) => Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(children: [
+              SizedBox(width: 108, child: GradBtn(label, outlined: true, width: 108, onTap: onTap ?? () {})),
+              const SizedBox(width: 8),
+              Expanded(child: field),
             ]),
-            WField(c: qty, number: true, center: true, hint: 'الكمية'),
-            const SizedBox(height: 4),
-            Text('الكمية بالـ$unit', style: const TextStyle(color: Colors.black54, fontSize: 11)),
-            if (Prefs.b('bonus', true)) ...[
-              const SizedBox(height: 8),
-              WField(c: bonus, number: true, center: true, hint: '0'),
-              const SizedBox(height: 4),
-              const Text('الكمية المجانية (البونص)', style: TextStyle(color: Colors.black54, fontSize: 11)),
-            ],
+          );
+      Widget tier(String label, String column) {
+        final v = ((p?[column] as num?) ?? 0) * rate * factor;
+        return row(label, WField(c: TextEditingController(text: plain(v.toDouble())), readOnly: true, center: true),
+            onTap: priceLocked || v <= 0 ? null : () => set(() => price.text = plain(v.toDouble())));
+      }
+
+      return Dialog(
+        backgroundColor: C.bg,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('تعديل بيانات الصنف ${l.name}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 17)),
+            if (p != null)
+              Padding(padding: const EdgeInsets.only(top: 6), child: Text('${money((p['quantity'] as num?) ?? 0)} ${p['unit'] ?? ''} متوفر بـ${p['storageN'] ?? 'المخزن'}', style: const TextStyle(color: C.red2, fontSize: 12))),
             const SizedBox(height: 8),
-            WField(c: price, number: true, center: true, readOnly: priceLocked, onChanged: (_) => set(() {})),
-            const SizedBox(height: 4),
-            Text(buy ? 'سعر الشراء' : 'سعر البيع', style: const TextStyle(color: Colors.black54, fontSize: 11)),
-            if (!buy && p?['consumerPct'] != null && Prefs.b('consumerPriceOn'))
-              Text('سعر المستهلك المقترح: ${money(num0(price.text) * (1 + (p!['consumerPct'] as num) / 100))}', style: const TextStyle(color: C.blue, fontSize: 12, fontWeight: FontWeight.bold)),
+            for (final u in units)
+              if (u.$1.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: GradBtn(u.$1, width: double.infinity, outlined: unit != u.$1, on: unit == u.$1, onTap: () => set(() {
+                        // the price follows the unit: scaled by its size
+                        price.text = plain(num0(price.text) / factor * u.$2);
+                        unit = u.$1;
+                        factor = u.$2;
+                      })),
+                ),
+            Row(children: [
+              Text('الكمية بالـ$unit', style: white),
+              const Spacer(),
+              round(Icons.remove, C.red2, -1),
+              SizedBox(width: 72, child: WField(c: qty, number: true, center: true, onChanged: (_) => set(() {}))),
+              round(Icons.add, C.green, 1),
+            ]),
+            if (Prefs.b('bonus', true)) row('البونص', WField(c: bonus, number: true, center: true, hint: '0')),
             if (useSerial) ...[
-              const SizedBox(height: 8),
-              GradBtn('اضغط لتحديد الرقم التسلسلي (${serials.length})', width: double.infinity, onTap: () async {
+              const SizedBox(height: 10),
+              GradBtn('إضغط لتحديد الرقم التسلسلي (${serials.length})', width: double.infinity, onTap: () async {
                 final need = ((num0(qty.text) + num0(bonus.text)) * factor).round();
                 final r = await pickSerials(c, buy: buy, need: need, selected: serials, stock: pickable);
                 if (r != null) set(() => serials = r);
               }),
             ],
-          ]),
-        ),
-        actionsAlignment: MainAxisAlignment.spaceEvenly,
-        actions: [
-          GradBtn('حذف الصنف من القائمة', red: true, onTap: () => Navigator.pop(c, true)),
-          GradBtn('حفظ', onTap: () {
+            row(buy ? 'سعر الشراء' : 'سعر البيع', WField(c: price, number: true, center: true, readOnly: priceLocked, onChanged: (_) => set(() {}))),
+            if (!buy && p != null && rate > 0) ...[tier('سعر تجزئة', 'price'), tier('سعر جملة', 'price_1'), tier('حد أدنى للسعر', 'price_2')],
+            if (!buy && p?['consumerPct'] != null && Prefs.b('consumerPriceOn'))
+              Text('سعر المستهلك المقترح: ${money(num0(price.text) * (1 + (p!['consumerPct'] as num) / 100))}', style: white),
+            const SizedBox(height: 8),
+            Text('الإجمالي: ${money(num0(price.text) * q)}', style: white),
+            if (!buy && !isReturn && cost > 0 && can('عرض أرباح فواتير المبيعات'))
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(12)),
+                child: Text('الربح: ${money(profit)} (${(profit / (cost * q) * 100).toStringAsFixed(2)}%)', style: white),
+              ),
+            const SizedBox(height: 14),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              GradBtn('حذف', red: true, width: 110, onTap: () => Navigator.pop(c, true)),
+              GradBtn('حفظ', width: 110, onTap: () {
             if (num0(qty.text) <= 0) return;
             if (l.maxBase != null && num0(qty.text) * factor > l.maxBase! + 1e-6) {
               fail(c, 'لا يمكن إرجاع أكثر من الكمية المتاحة (${money(l.maxBase! / factor)} $unit)');
@@ -257,10 +282,12 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               ..bonus = num0(bonus.text)
               ..serials = serials;
             Navigator.pop(c, false);
-          }),
-        ],
-      ),
-    ),
+              }),
+            ]),
+          ]),
+        ),
+      );
+    }),
   );
 }
 

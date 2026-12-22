@@ -399,7 +399,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   Future<void> editLine(Line l) async {
     final p = products.where((p) => p['_id'] == l.productId).firstOrNull;
-    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked, isReturn: widget.isReturn);
+    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked, isReturn: widget.isReturn, rate: p == null ? 0 : conv(ownCurrency(p), invCur).toDouble());
     if (!mounted || remove == null) return;
     setState(() {
       if (remove) {
