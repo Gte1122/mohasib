@@ -577,29 +577,47 @@ class PartiesHub extends StatelessWidget {
     final client = kind == Kind.sale;
     final one = client ? 'عميل' : 'مورد', many = client ? 'العملاء' : 'الموردين';
     void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    // the same row as the reports screen: icon box on the right, then the title
     Widget item(IconData icon, String title, VoidCallback tap) => Padding(
-        padding: const EdgeInsets.only(top: 14),
+        padding: const EdgeInsets.only(top: 18),
         child: Material(
-            color: C.blue,
+          color: Colors.transparent,
+          child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            child: ListTile(dense: true, leading: Icon(icon, color: Colors.white, size: 18), title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), onTap: tap)));
+            onTap: tap,
+            child: Ink(
+              height: 31,
+              decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  gradient: const LinearGradient(begin: AlignmentDirectional.centerEnd, end: AlignmentDirectional.centerStart, colors: [C.blue, C.blue2]),
+                  border: Border.all(color: Colors.white12),
+                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 4))]),
+              child: Row(children: [
+                Container(width: 39, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(12)), child: Center(child: Icon(icon, size: 17, color: Colors.white))),
+                const SizedBox(width: 9),
+                Expanded(child: Text(title, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700))),
+              ]),
+            ),
+          ),
+        ),
+      );
     return AppPage(
       title: client ? 'عملاء' : 'موردين',
-      body: ListView(padding: const EdgeInsets.all(14), children: [
+      body: ListView(padding: const EdgeInsets.all(16), children: [
         Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .05), border: Border.all(color: Colors.white12), borderRadius: BorderRadius.circular(24)),
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 36),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .05), border: Border.all(color: Colors.white12), borderRadius: BorderRadius.circular(28)),
           child: Column(children: [
-            client ? const Icon(Icons.groups, size: 70, color: Colors.white) : Image.asset('assets/images/supplier_big.png', height: 80),
+            client ? const Icon(Icons.groups, size: 70, color: Colors.white) : Image.asset('assets/images/supplier_big.png', height: 88),
             const SizedBox(height: 14),
-            Text('إدارة $many', style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+            Text('إدارة $many', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Text('سجلات $many والمدفوعات والمبالغ المتبقية', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            Text('سجلات $many والمدفوعات والمبالغ المتبقية', style: const TextStyle(color: Colors.white54, fontSize: 13)),
             const SizedBox(height: 8),
             item(Icons.person_add_alt, 'إضافة $one جديد', () => _addParty(context, kind)),
             item(Icons.monetization_on_outlined, client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين', () => open(PartiesScreen(kind: kind))),
             item(Icons.contacts_outlined, 'عرض $many الحاليين', () => open(PartyDirectory(kind: kind))),
-            item(Icons.delete, 'حذف $one حالي', () => open(PartyDirectory(kind: kind, deleting: true))),
+            item(Icons.delete_forever, 'حذف $one حالي', () => open(PartyDirectory(kind: kind, deleting: true))),
           ]),
         ),
       ]),
