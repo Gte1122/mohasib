@@ -167,7 +167,7 @@ Future<void> productPicker(
 
 /// "تعديل بيانات الصنف": unit, quantity and price of one invoice line.
 /// Returns true to remove the line, false when it was saved, null when dismissed.
-Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>? p, {required bool buy, required bool priceLocked, bool isReturn = false, double rate = 1}) async {
+Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>? p, {required bool buy, required bool priceLocked, bool isReturn = false, double rate = 1, String sym = '', String ownSym = ''}) async {
   String plain(double v) => money(v).replaceAll(',', '');
   final units = p == null ? [(l.unit, l.factor)] : unitsOf(p);
   var unit = l.unit;
@@ -186,6 +186,14 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
   }
   if (!context.mounted) return null;
   const white = TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold);
+  num tierValue(String column) => ((p?[column] as num?) ?? 0) * rate * factor;
+  const columns = ['price', 'price_1', 'price_2'];
+  final showTiers = !buy && p != null && rate > 0;
+  var picked = 0;
+  for (var i = 2; showTiers && i >= 0; i--) {
+    if ((tierValue(columns[i]) - l.price).abs() < 0.001) picked = i;
+  }
+  String? expiry; // set only when the user picks a date
   return showDialog<bool>(
     context: context,
     builder: (_) => StatefulBuilder(builder: (c, set) {
@@ -197,19 +205,45 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
       }
 
       Widget round(IconData icon, Color color, double d) => IconButton(onPressed: () => step(d), icon: CircleAvatar(radius: 14, backgroundColor: color, child: Icon(icon, color: Colors.white, size: 18)));
-      // a label button beside its value; tapping a sale tier fills the price
-      Widget row(String label, Widget field, {VoidCallback? onTap}) => Padding(
+      Widget mark() => Padding(padding: const EdgeInsets.all(10), child: Text(sym, style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold)));
+      Widget row(String label, Widget field, {VoidCallback? onTap, bool on = false}) => Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Row(children: [
-              SizedBox(width: 108, child: GradBtn(label, outlined: true, width: 108, onTap: onTap ?? () {})),
+              SizedBox(
+                width: 112,
+                child: Container(
+                  decoration: on ? BoxDecoration(border: Border.all(color: Colors.white, width: 2), borderRadius: BorderRadius.circular(14)) : null,
+                  child: GradBtn(label, outlined: !on, width: 112, onTap: onTap ?? () {}),
+                ),
+              ),
               const SizedBox(width: 8),
               Expanded(child: field),
             ]),
           );
-      Widget tier(String label, String column) {
-        final v = ((p?[column] as num?) ?? 0) * rate * factor;
-        return row(label, WField(c: TextEditingController(text: plain(v.toDouble())), readOnly: true, center: true),
-            onTap: priceLocked || v <= 0 ? null : () => set(() => price.text = plain(v.toDouble())));
+      Widget priceField() => WField(c: price, number: true, center: true, readOnly: priceLocked, suffix: mark(), onChanged: (_) => set(() {}));
+      // the price in the product's own currency, when the invoice uses another one
+      Widget converted() => rate > 0 && rate != 1
+          ? Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Container(
+                margin: const EdgeInsets.only(top: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(color: C.blue, borderRadius: BorderRadius.circular(10)),
+                child: Text('${money(num0(price.text) / rate)} $ownSym', style: white),
+              ),
+            )
+          : const SizedBox.shrink();
+      Widget box(String label, String value, Color color) => Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(children: [
+              SizedBox(width: 80, child: Text(label, style: white)),
+              Expanded(child: Container(alignment: Alignment.center, padding: const EdgeInsets.symmetric(vertical: 10), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(14)), child: Text(value, style: white))),
+            ]),
+          );
+      final date = DateTime.tryParse(expiry ?? '${p?['expairy'] ?? ''}');
+      Future<void> pickDate() async {
+        final d = await showDatePicker(context: c, initialDate: date ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+        if (d != null) set(() => expiry = d.toIso8601String().substring(0, 10));
       }
 
       return Dialog(
@@ -219,16 +253,16 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('تعديل بيانات الصنف ${l.name}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 17)),
+            Text('تعديل بيانات الصنف ${l.name}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18)),
             if (p != null)
-              Padding(padding: const EdgeInsets.only(top: 6), child: Text('${money((p['quantity'] as num?) ?? 0)} ${p['unit'] ?? ''} متوفر بـ${p['storageN'] ?? 'المخزن'}', style: const TextStyle(color: C.red2, fontSize: 12))),
+              Padding(padding: const EdgeInsets.only(top: 8), child: Text('${money((p['quantity'] as num?) ?? 0)} ${p['unit'] ?? ''} متوفر بـ${p['storageN'] ?? 'المخزن'}', style: const TextStyle(color: Color(0xFFEF9A9A), fontSize: 14, fontWeight: FontWeight.bold))),
             const SizedBox(height: 8),
             for (final u in units)
               if (u.$1.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: GradBtn(u.$1, width: double.infinity, outlined: unit != u.$1, on: unit == u.$1, onTap: () => set(() {
-                        // the price follows the unit: scaled by its size
+                Container(
+                  margin: const EdgeInsets.only(bottom: 4),
+                  decoration: unit == u.$1 ? BoxDecoration(border: Border.all(color: Colors.white, width: 2), borderRadius: BorderRadius.circular(14)) : null,
+                  child: GradBtn(u.$1, width: double.infinity, outlined: unit != u.$1, onTap: () => set(() {
                         price.text = plain(num0(price.text) / factor * u.$2);
                         unit = u.$1;
                         factor = u.$2;
@@ -250,23 +284,44 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
                 if (r != null) set(() => serials = r);
               }),
             ],
-            row(buy ? 'سعر الشراء' : 'سعر البيع', WField(c: price, number: true, center: true, readOnly: priceLocked, onChanged: (_) => set(() {}))),
-            if (!buy && p != null && rate > 0) ...[tier('سعر تجزئة', 'price'), tier('سعر جملة', 'price_1'), tier('حد أدنى للسعر', 'price_2')],
+            if (showTiers)
+              for (final (i, label) in const ['سعر تجزئة', 'سعر جملة', 'حد أدنى للسعر'].indexed) ...[
+                row(
+                  label,
+                  i == picked ? priceField() : WField(c: TextEditingController(text: plain(tierValue(columns[i]).toDouble())), readOnly: true, center: true, suffix: mark()),
+                  on: i == picked,
+                  onTap: priceLocked || tierValue(columns[i]) <= 0 ? null : () => set(() {
+                        picked = i;
+                        price.text = plain(tierValue(columns[i]).toDouble());
+                      }),
+                ),
+                if (i == picked) converted(),
+              ]
+            else ...[
+              row(buy ? 'سعر الشراء' : 'سعر البيع', priceField(), on: true),
+              converted(),
+            ],
             if (!buy && p?['consumerPct'] != null && Prefs.b('consumerPriceOn'))
               Text('سعر المستهلك المقترح: ${money(num0(price.text) * (1 + (p!['consumerPct'] as num) / 100))}', style: white),
-            const SizedBox(height: 8),
-            Text('الإجمالي: ${money(num0(price.text) * q)}', style: white),
-            if (!buy && !isReturn && cost > 0 && can('عرض أرباح فواتير المبيعات'))
-              Container(
-                margin: const EdgeInsets.only(top: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(12)),
-                child: Text('الربح: ${money(profit)} (${(profit / (cost * q) * 100).toStringAsFixed(2)}%)', style: white),
+            if (buy && !isReturn && p != null)
+              row(
+                'تاريخ إنتهاء الصنف',
+                Row(children: [
+                  Expanded(child: WField(c: TextEditingController(text: date == null ? '' : '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}'), readOnly: true, center: true, onTap: pickDate)),
+                  IconButton(onPressed: pickDate, icon: const Icon(Icons.calendar_month, color: Colors.white)),
+                ]),
+                onTap: pickDate,
               ),
+            if (!buy && !isReturn && cost > 0 && can('عرض أرباح فواتير المبيعات')) ...[
+              const SizedBox(height: 8),
+              Text('سعر الشراء : ${money(cost)} $sym', style: const TextStyle(color: Color(0xFFEF9A9A), fontWeight: FontWeight.bold)),
+              box('الربح', '${money(profit)} $sym (${(profit / (cost * q) * 100).toStringAsFixed(2)}%)', C.green),
+            ],
+            box('الإجمالي', '${money(num0(price.text) * q)} $sym', C.blue),
             const SizedBox(height: 14),
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              GradBtn('حذف', red: true, width: 110, onTap: () => Navigator.pop(c, true)),
-              GradBtn('حفظ', width: 110, onTap: () {
+              GradBtn('حذف', red: true, width: 90, onTap: () => Navigator.pop(c, true)),
+              GradBtn('حفظ', width: 160, onTap: () {
             if (num0(qty.text) <= 0) return;
             if (l.maxBase != null && num0(qty.text) * factor > l.maxBase! + 1e-6) {
               fail(c, 'لا يمكن إرجاع أكثر من الكمية المتاحة (${money(l.maxBase! / factor)} $unit)');
@@ -280,7 +335,8 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               ..qty = num0(qty.text)
               ..price = num0(price.text)
               ..bonus = num0(bonus.text)
-              ..serials = serials;
+              ..serials = serials
+              ..expiry = expiry ?? l.expiry;
             Navigator.pop(c, false);
               }),
             ]),

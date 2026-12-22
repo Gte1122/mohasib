@@ -399,7 +399,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   Future<void> editLine(Line l) async {
     final p = products.where((p) => p['_id'] == l.productId).firstOrNull;
-    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked, isReturn: widget.isReturn, rate: p == null ? 0 : conv(ownCurrency(p), invCur).toDouble());
+    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked, isReturn: widget.isReturn, rate: p == null ? 0 : conv(ownCurrency(p), invCur).toDouble(), sym: currencySymbol(invCur), ownSym: p == null ? '' : currencySymbol(ownCurrency(p)));
     if (!mounted || remove == null) return;
     setState(() {
       if (remove) {
@@ -476,8 +476,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     if (mounted && fresh.isNotEmpty) addProduct(fresh.first);
   }
 
-  Future<void> checkout() async {
-    if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+  Future<bool> serialsOk() async {
     if (Prefs.b('prodSerial')) {
       final d = await Db.get();
       for (final l in lines) {
@@ -486,10 +485,16 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         final need = ((l.qty + l.bonus) * l.factor).round();
         if (l.serials.length != need) {
           if (mounted) blockToast(context, 'الرجاء تحديد $need أرقام تسلسلية للصنف "${l.name}"');
-          return;
+          return false;
         }
       }
     }
+    return true;
+  }
+
+  Future<void> checkout() async {
+    if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+    if (!await serialsOk()) return;
     boxes = await listBoxes(); // may have changed from the dialog's + last time
     if (!mounted) return;
     final res = await showDialog<_PayResult>(
@@ -505,6 +510,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Future<void> quickSale() async {
     if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
     if (boxes.isEmpty) return toast(context, 'اختر الصندوق');
+    if (!await serialsOk()) return;
     await save(_PayResult(boxes.first['_id'] as int, totals.total, 0, null, null, null, const []));
   }
 
@@ -726,10 +732,12 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 onDismissed: (_) => removeLine(i),
                 child: TRow([
                   Text(money(l.total)),
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    _step(Icons.remove, Colors.red, () => stepQty(l, -1)),
-                    Flexible(child: GestureDetector(onTap: () => editLine(l), child: Text('${money(l.qty)}${l.bonus > 0 ? ' +${money(l.bonus)}' : ''} ${l.unit}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, decoration: TextDecoration.underline)))),
-                    _step(Icons.add, Colors.green, () => stepQty(l, 1)),
+                  Column(mainAxisSize: MainAxisSize.min, children: [
+                    GestureDetector(onTap: () => typeQty(l), child: Text('${money(l.qty)}${l.bonus > 0 ? ' +${money(l.bonus)}' : ''} ${l.unit}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      _step(Icons.remove, Colors.red, () => stepQty(l, -1)),
+                      _step(Icons.add, Colors.green, () => stepQty(l, 1)),
+                    ]),
                   ]),
                   SizedBox(
                     width: 64,
@@ -872,6 +880,18 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         columns: ['price'], where: 'product_id = ? AND returnedinvoice = 0', whereArgs: [p['_id']], orderBy: '_id DESC', limit: 1);
     if (!mounted || r.isEmpty) return;
     toast(context, 'آخر سعر بيع لـ ${p['name']}: ${money(r.first['price'] as num)}');
+  }
+
+  Future<void> typeQty(Line l) async {
+    final t = TextEditingController(text: money(l.qty).replaceAll(',', ''));
+    if (!await appDialog(context, 'الكمية', content: WField(c: t, number: true, center: true, autofocus: true), ok: 'حفظ')) return;
+    final v = num0(t.text);
+    if (v <= 0 || !mounted) return;
+    if (l.maxBase != null && v * l.factor > l.maxBase! + 1e-6) return toast(context, 'لا يمكن إرجاع أكثر من الكمية المتاحة');
+    setState(() {
+      l.qty = v;
+      l.rev++;
+    });
   }
 
   void stepQty(Line l, int d) {

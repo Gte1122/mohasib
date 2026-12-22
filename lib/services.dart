@@ -28,6 +28,8 @@ class Line {
   double bonus = 0;
   /// Serial numbers received (or returned) with a purchase line.
   List<String> serials = [];
+  /// New expiry date (yyyy-MM-dd) entered on a purchase line.
+  String? expiry;
   /// Bumped when the line is edited in a dialog, so its price field rebuilds.
   int rev = 0;
   /// This product's tax percent; null means the general one.
@@ -348,6 +350,9 @@ class Svc {
           'profit': sale ? lineProfit(l) : 0, 'bonus': l.bonus, 'total': l.total, 'time': time,
           'invoice_id': invId, 'product_id': l.productId, 'serials': l.serials.isEmpty ? null : l.serials.join('\n'),
         });
+        if (!sale && !isReturn && l.expiry != null && l.productId != null) {
+          await t.update('products', {'expairy': l.expiry}, where: '_id = ?', whereArgs: [l.productId]);
+        }
         if (l.productId != null) {
           final r = await t.query('products', where: '_id = ?', whereArgs: [l.productId]);
           if (r.isNotEmpty) {
