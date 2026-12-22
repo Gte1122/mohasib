@@ -1,3 +1,5 @@
+import 'package:share_plus/share_plus.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../db.dart';
@@ -318,6 +320,7 @@ class _PartyStatementState extends State<PartyStatement> {
   String currency = Prefs.currency;
   String q = '';
   bool newestFirst = true;
+  int? payFilter; // null = every payment method
 
   bool get client => widget.kind == Kind.sale;
 
@@ -346,7 +349,8 @@ class _PartyStatementState extends State<PartyStatement> {
     final from = range?.start.toIso8601String(), to = range?.end.add(const Duration(days: 1)).toIso8601String();
     final list = ledger.where((e) {
       final time = '${e['time']}';
-      return ('${e['currency'] ?? Prefs.currency}') == currency &&
+      return (payFilter == null || e['payMeth'] == payFilter) &&
+          ('${e['currency'] ?? Prefs.currency}') == currency &&
           (from == null || (time.compareTo(from) >= 0 && time.compareTo(to!) < 0)) &&
           '${e['process']} ${e['notes'] ?? ''}'.contains(q);
     }).toList();
@@ -365,63 +369,49 @@ class _PartyStatementState extends State<PartyStatement> {
       '${e['process']}${e['billnum'] != null ? ' رقم ${e['billnum']}' : ''}${(e['notes'] ?? '').toString().isEmpty ? '' : ' : ${e['notes']}'}';
 
   void printDialog() {
-    final methods = <int>{}; // empty = all
+    var excel = false, merge = false;
+    final who = client ? 'العميل' : 'المورد';
     showDialog(
       context: context,
       builder: (c) => StatefulBuilder(builder: (c, set) {
-        Future<void> make({required bool preview, bool image = false}) {
-          final rows = shown.where((e) => methods.isEmpty || methods.contains(e['payMeth'])).toList();
-          return PdfService.report(
-            'كشف حساب ${client ? 'العميل' : 'المورد'}: ${party['name']} ($currency)\n${client ? 'المتبقي عليه' : 'المتبقي له'}: ${money(balanceIn(party, currency, Prefs.currency))}',
-            const ['العملية', 'المبلغ', 'الإجمالي بعد العملية', 'التاريخ', 'البيان'],
-            [for (final e in rows) [change(e) >= 0 ? 'إضافة' : 'خصم', money(change(e).abs()), money(after(e)), _day(e['time']), describe(e)]],
-            note: Prefs.s('statementNote'),
-            preview: preview,
-            image: image,
-          );
+        const head = ['التاريخ', 'العملة', 'البيان', 'له', 'عليه'];
+        List<List<String>> rows() => [
+              for (final e in merge ? ledger : shown)
+                [_day(e['time']), '${e['currency'] ?? Prefs.currency}', describe(e), money((e['forHim'] as num?) ?? 0), money((e['onHim'] as num?) ?? 0)]
+            ];
+        Future<void> statement(bool preview, [bool image = false]) async {
+          if (!excel) {
+            return PdfService.report('كشف حساب $who: ${party['name']}', head, rows(), note: Prefs.s('statementNote'), preview: preview, image: image);
+          }
+          // CSV with a BOM opens in Excel with the Arabic intact
+          final csv = [head, ...rows()].map((r) => r.map((v) => '"${v.replaceAll('"', '""')}"').join(',')).join('\r\n');
+          await SharePlus.instance.share(ShareParams(files: [XFile.fromData(utf8.encode('\uFEFF$csv'), mimeType: 'text/csv')], fileNameOverrides: ['statement_${widget.partyId}.csv']));
         }
 
-        Widget check(String label, bool on, VoidCallback tap) => FilterChip(
-              label: Text(label, style: const TextStyle(color: Colors.black87, fontSize: 12)),
-              selected: on,
-              backgroundColor: Colors.white,
-              selectedColor: C.hl,
-              onSelected: (_) => set(tap),
-            );
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('طباعة التقرير PDF', textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 16)),
-          content: SizedBox(
-            width: 300,
-            child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('فرز حسب طريقة الدفع', style: TextStyle(color: Colors.black87, fontSize: 13)),
-                Wrap(spacing: 6, children: [
-                  check('الكل', methods.isEmpty, methods.clear),
-                  for (var i = 0; i < _payNames.length; i++)
-                    check(_payNames[i], methods.contains(i), () => methods.contains(i) ? methods.remove(i) : methods.add(i)),
-                ]),
-                const SizedBox(height: 8),
-                GradBtn('عرض التقرير PDF', width: double.infinity, onTap: () => make(preview: true)),
-                const SizedBox(height: 6),
-                GradBtn('مشاركة التقرير PDF', width: double.infinity, onTap: () => make(preview: false)),
-                const SizedBox(height: 6),
-                GradBtn('مشاركة التقرير كصورة', width: double.infinity, onTap: () => make(preview: false, image: true)),
-                const SizedBox(height: 6),
-                GradBtn('فرز العمليات حسب: ${newestFirst ? 'الأحدث أولًا' : 'الأقدم أولًا'}', width: double.infinity, onTap: () {
-                  setState(() => newestFirst = !newestFirst);
-                  set(() {});
-                }),
+        Future<void> confirmation(bool preview, [bool image = false]) => PdfService.report('مصادقة حساب $who: ${party['name']}', const ['العملة', 'الرصيد'],
+            [for (final x in currencies) [x, money(balanceIn(party, x, Prefs.currency))]], preview: preview, image: image);
+
+        Widget pick(String label, bool on, VoidCallback tap) =>
+            Expanded(child: Padding(padding: const EdgeInsets.all(3), child: GradBtn(label, height: 34, outlined: true, on: on, onTap: () => set(tap))));
+        Widget actions(String title, Future<void> Function(bool, [bool]) run, bool sheet) => Column(children: [
+              const SizedBox(height: 10),
+              Text(title, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              const SizedBox(height: 6),
+              Row(children: [
+                if (!sheet) Expanded(child: GradBtn('فتح', height: 34, onTap: () => run(true))),
+                const SizedBox(width: 5),
+                Expanded(child: GradBtn('مشاركة', height: 34, onTap: () => run(false))),
+                const SizedBox(width: 5),
+                if (!sheet) Expanded(child: GradBtn('كصورة', height: 34, onTap: () => run(false, true))),
               ]),
-            ),
-          ),
-          actionsAlignment: MainAxisAlignment.spaceEvenly,
-          actions: [
-            GradBtn('رجوع', red: true, onTap: () => Navigator.pop(c)),
-            GradBtn('حسنًا', onTap: () => Navigator.pop(c)),
-          ],
-        );
+            ]);
+
+        return BlurDialog(title: 'تقرير $who', children: [
+          Row(children: [pick('PDF', !excel, () => excel = false), pick('إكسل', excel, () => excel = true)]),
+          Row(children: [pick('${merge ? '☑' : '☐'} جمع العملات في كشف واحد', merge, () => merge = !merge)]),
+          actions('كشف حساب $who ${excel ? 'إكسل' : 'PDF'}', statement, excel),
+          if (!excel) actions('مصادقة الحساب', confirmation, false),
+        ]);
       }),
     );
   }
@@ -453,6 +443,24 @@ class _PartyStatementState extends State<PartyStatement> {
         actions: [
           if (all.length > 1)
             IconButton(tooltip: 'تغيير العملة', icon: const Icon(Icons.currency_exchange), onPressed: () => setState(() => currency = all[(all.indexOf(currency) + 1) % all.length])),
+          PopupMenuButton<int>(
+            icon: const Icon(Icons.filter_list),
+            onSelected: (v) {
+              setState(() {
+                if (v == 4) {
+                  newestFirst = !newestFirst;
+                } else {
+                  payFilter = v < 0 ? null : v;
+                }
+              });
+              if (v != 4) toast(context, 'تم عرض العمليات حسب نوع الدفع : ${v < 0 ? 'الكل' : _payNames[v]}');
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: -1, child: Text('الكل')),
+              for (var i = 0; i < _payNames.length; i++) PopupMenuItem(value: i, child: Text(_payNames[i])),
+              PopupMenuItem(value: 4, child: Text(newestFirst ? 'الأقدم أولًا' : 'الأحدث أولًا')),
+            ],
+          ),
           IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: printDialog),
         ],
       ),

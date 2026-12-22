@@ -32,6 +32,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   var slot = 1; // 1 = the main currency
   int? boxId = boxes.isEmpty ? null : boxes.first['_id'] as int;
   var method = 0;
+  var tried = false;
   final shown = nextVoucherNumber(kind);
   final amount = TextEditingController();
   final rate = TextEditingController(text: '1');
@@ -47,27 +48,12 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
           for (final s in const [2, 3])
             if (chosen!['cur$s'] != null) (s, '${chosen!['cur$s']}'),
       ];
-      Widget check(String label, int v) => InkWell(
-            onTap: () => set(() => method = v),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(color: method == v ? const Color(0xFFCFE6FA) : Colors.white, border: Border.all(color: Colors.black26), borderRadius: BorderRadius.circular(8)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(method == v ? Icons.check_box : Icons.check_box_outline_blank, size: 16, color: C.blue2),
-                const SizedBox(width: 4),
-                Text(label, style: const TextStyle(color: Colors.black87, fontSize: 12)),
-              ]),
-            ),
+      Widget check(String label, int v) => Expanded(
+            child: Padding(padding: const EdgeInsets.all(2), child: GradBtn(label, height: 34, outlined: true, on: method == v, onTap: () => set(() => method = v))),
           );
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Text('${voucherTitle(kind, receipt)}:', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 16)),
-        content: SizedBox(
-          width: 300,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (shown != null) Text('رقم السند: $shown', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+      return BlurDialog(
+        title: '${voucherTitle(kind, receipt)}${chosen == null ? '' : ': ${chosen!['name']}'}',
+        children: [
               Autocomplete<Map<String, Object?>>(
                 initialValue: TextEditingValue(text: '${chosen?['name'] ?? ''}'),
                 displayStringForOption: (o) => '${o['name']}',
@@ -85,7 +71,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                   onChanged: (v) {
                     if (chosen != null && v != chosen!['name']) set(() => chosen = null);
                   },
-                  decoration: InputDecoration(hintText: 'ابحث باسم $who', hintStyle: const TextStyle(color: Colors.black38, fontSize: 13), filled: true, fillColor: C.field, isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none)),
+                  decoration: InputDecoration(hintText: 'ابحث باسم $who', hintStyle: const TextStyle(color: Colors.black38, fontSize: 13), filled: true, fillColor: C.field, isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none)),
                 ),
                 optionsViewBuilder: (_, onSel, opts) => Align(
                   alignment: Alignment.topRight,
@@ -110,16 +96,16 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                 ),
               const SizedBox(height: 8),
               Row(children: [
-                Text(receipt ? 'إضافة إلى : ' : 'خصم من : ', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                Text(receipt ? 'إضافة إلى : ' : 'خصم من : ', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                 Expanded(
                   child: chosen == null
-                      ? Text('اختر $who اولًا', style: const TextStyle(color: Colors.black87, fontSize: 12))
+                      ? Text('اختر $who اولًا', style: const TextStyle(color: Colors.white, fontSize: 12))
                       : DropdownButton<int>(
                           value: boxId,
                           isExpanded: true,
                           isDense: true,
-                          dropdownColor: Colors.white,
-                          style: const TextStyle(color: Colors.black87, fontSize: 13),
+                          dropdownColor: C.blue2,
+                          style: const TextStyle(color: Colors.white, fontSize: 13),
                           items: [for (final b in boxes) DropdownMenuItem(value: b['_id'] as int, child: Text('${b['name']}'))],
                           onChanged: (v) => set(() => boxId = v),
                         ),
@@ -129,8 +115,8 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                 DropdownButton<int>(
                   value: slot,
                   isExpanded: true,
-                  dropdownColor: Colors.white,
-                  style: const TextStyle(color: Colors.black87, fontSize: 13),
+                  dropdownColor: C.blue2,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
                   items: [for (final x in currencies) DropdownMenuItem(value: x.$1, child: Text(x.$2))],
                   onChanged: (v) => set(() {
                     slot = v!;
@@ -138,25 +124,29 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                   }),
                 ),
               const SizedBox(height: 6),
-              WField(c: amount, hint: 'المبلغ', number: true, center: true),
+              WField(c: amount, hint: 'المبلغ بال${slot == 1 ? Prefs.currency : chosen!['cur$slot']}', number: true, center: true, error: tried && num0(amount.text) <= 0),
               if (slot != 1) ...[
                 const SizedBox(height: 6),
                 WField(c: rate, hint: 'سعر الصرف', number: true, center: true),
-                Text('سعر الصرف إلى ${Prefs.currency}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black45, fontSize: 11)),
+                Text('سعر الصرف إلى ${Prefs.currency}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54, fontSize: 11)),
               ],
               const SizedBox(height: 6),
               WField(c: notes, hint: 'البيان', center: true),
               const SizedBox(height: 8),
-              Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [check('دفع نقدي', 0), check('بطاقة/شبكة', 1), check('تحويل بنكي', 2)]),
-            ]),
-          ),
-        ),
-        actionsAlignment: MainAxisAlignment.spaceEvenly,
+              Text('${DateTime.now().day}-${DateTime.now().month}-${DateTime.now().year}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              const SizedBox(height: 6),
+              const Text('طريقة الدفع', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              Row(children: [check('دفع نقدي', 0), check('بطاقة/شبكة', 1), check('تحويل بنكي', 2)]),
+        ],
         actions: [
           GradBtn('إلغاء', red: true, onTap: () => Navigator.pop(c, false)),
           GradBtn(receipt ? 'قبض' : 'صرف', onTap: () {
             if (chosen == null) return toast(c, 'اختر $who اولًا');
-            if (num0(amount.text) <= 0) return toast(c, 'أدخل المبلغ');
+            if (num0(amount.text) <= 0) {
+              set(() => tried = true);
+              shakeRequired();
+              return;
+            }
             if (boxId == null) return toast(c, 'اختر الصندوق');
             if (slot != 1 && num0(rate.text) <= 0) return toast(c, 'أدخل سعر الصرف');
             Navigator.pop(c, true);
