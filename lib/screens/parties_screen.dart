@@ -38,6 +38,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
   String currency = Prefs.currency;
   String q = '';
   int sort = 0;
+  DateTimeRange? period;
 
   bool get client => widget.kind == Kind.sale;
 
@@ -59,7 +60,13 @@ class _PartiesScreenState extends State<PartiesScreen> {
     }
   }
 
-  List<Map<String, Object?>> get shown => sortParties(rows.where((p) => '${p['name']}'.contains(q)).toList(), sort);
+  List<Map<String, Object?>> get shown => sortParties(rows.where((p) => '${p['name']}'.contains(q) && inPeriod(p['lastTransaction'])).toList(), sort);
+
+  bool inPeriod(Object? iso) {
+    if (period == null) return true;
+    final t = DateTime.tryParse('${iso ?? ''}');
+    return t != null && !t.isBefore(period!.start) && t.isBefore(period!.end.add(const Duration(days: 1)));
+  }
 
   Future<void> report({required bool preview, bool image = false}) => PdfService.report(
         '${client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين'} ($currency)',
@@ -75,38 +82,27 @@ class _PartiesScreenState extends State<PartiesScreen> {
   void filter() => showDialog(
         context: context,
         builder: (c) => StatefulBuilder(
-          builder: (c, set) => AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            title: Text('فرز ${client ? 'العملاء' : 'الموردين'} حسب :', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 16)),
-            content: SizedBox(
-              width: 300,
-              child: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  for (var i = 0; i < partySorts.length; i++)
-                    InkWell(
-                      onTap: () {
-                        set(() {});
-                        setState(() => sort = i);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(children: [
-                          Icon(sort == i ? Icons.radio_button_checked : Icons.radio_button_off, size: 20, color: sort == i ? C.blue2 : Colors.black45),
-                          const SizedBox(width: 8),
-                          Text(partySorts[i], style: const TextStyle(color: Colors.black87, fontSize: 13)),
-                        ]),
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  GradBtn('عرض التقرير PDF', width: double.infinity, onTap: () => report(preview: true)),
-                  const SizedBox(height: 6),
-                  GradBtn('مشاركة التقرير PDF', width: double.infinity, onTap: () => report(preview: false)),
-                  const SizedBox(height: 6),
-                  GradBtn('حفظ ومشاركة كصورة', width: double.infinity, onTap: () => report(preview: false, image: true)),
-                ]),
-              ),
-            ),
+          builder: (c, set) => BlurDialog(
+            title: 'فرز ${client ? 'العملاء' : 'الموردين'} حسب :',
+            children: [
+              for (var i = 0; i < partySorts.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GradBtn(partySorts[i], width: double.infinity, height: 34, outlined: true, on: sort == i, onTap: () {
+                    setState(() => sort = i);
+                    set(() {});
+                  }),
+                ),
+              Text(client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين', style: const TextStyle(color: Colors.white38, fontSize: 12)),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(child: GradBtn('فتح', height: 40, onTap: () => report(preview: true))),
+                const SizedBox(width: 6),
+                Expanded(child: GradBtn('مشاركة', height: 40, onTap: () => report(preview: false))),
+              ]),
+              const SizedBox(height: 10),
+              GradBtn('مشاركة كصورة', width: double.infinity, height: 40, onTap: () => report(preview: false, image: true)),
+            ],
           ),
         ),
       );
@@ -160,19 +156,34 @@ class _PartiesScreenState extends State<PartiesScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, onChanged: (v) => setState(() => q = v)),
         ),
-        const SizedBox(height: 8),
-        THead(['آخر تعامل', client ? 'العميل' : 'المورّد', 'المبلغ المتبقي'], flex: const [2, 3, 2]),
+        PeriodBar(onChanged: (r) => setState(() => period = r)),
+        THead(['آخر تعامل', client ? 'العميل' : 'المورد', 'الإجمالي', ''], flex: const [2, 3, 2, 2]),
         Expanded(
           child: ListView.builder(
             itemCount: list.length,
             itemBuilder: (_, i) {
               final p = list[i];
               final bal = balanceIn(p, currency, Prefs.currency);
+              final phone = '${p['phone'] ?? ''}'.trim();
+              final address = '${p['address'] ?? ''}'.trim();
+              final today = _day(p['lastTransaction']) == _day(DateTime.now().toIso8601String());
               return TRow([
-                Text(_day(p['lastTransaction'])),
-                Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(money(bal), style: TextStyle(fontWeight: FontWeight.bold, color: bal > 0 ? Colors.red : Colors.green.shade800)),
-              ], flex: const [2, 3, 2], index: i, onTap: () async {
+                Text(today ? 'اليوم' : p['lastTransaction'] == null ? '' : _day(p['lastTransaction']), style: const TextStyle(fontSize: 11)),
+                Column(children: [
+                  Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  if (address.isNotEmpty) Text(address, style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                ]),
+                Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(6)),
+                  child: Text(money(bal), style: TextStyle(color: bal > 0 ? Colors.red : Colors.black87)),
+                ),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  InkWell(onTap: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)), child: const Icon(Icons.phone, size: 20)),
+                  InkWell(onTap: phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}'), mode: LaunchMode.externalApplication), child: const Icon(Icons.chat, size: 20, color: Colors.green)),
+                ]),
+              ], flex: const [2, 3, 2, 2], index: i, onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
                 load();
               });
@@ -438,43 +449,55 @@ class _PartyStatementState extends State<PartyStatement> {
     final all = currencies;
     return Scaffold(
       appBar: AppBar(
-        title: Text('${party['name'] ?? ''}'),
+        title: Text('${client ? 'العميل' : 'المورد'} ${party['name'] ?? ''}'),
         actions: [
           if (all.length > 1)
             IconButton(tooltip: 'تغيير العملة', icon: const Icon(Icons.currency_exchange), onPressed: () => setState(() => currency = all[(all.indexOf(currency) + 1) % all.length])),
-          IconButton(tooltip: 'طباعة', icon: const Icon(Icons.picture_as_pdf), onPressed: printDialog),
+          IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: printDialog),
         ],
       ),
       body: Column(children: [
-        Container(
-          margin: const EdgeInsets.all(6),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
-          child: Text('${client ? 'المتبقي عليه' : 'المتبقي له'}: ${money(balance)} $currency',
-              style: TextStyle(color: balance > 0 ? Colors.red : Colors.green.shade800, fontWeight: FontWeight.bold)),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(children: [
+            GradBtn(voucherTitle(widget.kind, client), height: 34, onTap: () => voucher(client)),
+            const Spacer(),
+            const Text('إجمالي الرصيد : ', style: TextStyle(fontSize: 13)),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+              child: Text('${money(balance)} $currency', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+            ),
+          ]),
         ),
-        PeriodBar(onChanged: (r) => setState(() => range = r)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: WField(hint: 'البحث بواسطة البيان', center: true, onChanged: (v) => setState(() => q = v)),
+          child: WField(hint: 'البحث بالبيان/الرقم', center: true, onChanged: (v) => setState(() => q = v)),
         ),
-        const SizedBox(height: 6),
-        const THead(['العملية', 'المبلغ', 'الإجمالي بعد العملية', 'التاريخ', 'البيان'], flex: [2, 2, 2, 2, 3]),
+        PeriodBar(onChanged: (r) => setState(() => range = r)),
+        THead([
+          'التاريخ',
+          'الرقم',
+          'البيان',
+          'له\n${money(list.fold<double>(0, (a, e) => a + ((e['forHim'] as num?) ?? 0)))}',
+          'عليه\n${money(list.fold<double>(0, (a, e) => a + ((e['onHim'] as num?) ?? 0)))}',
+        ], flex: const [3, 2, 3, 2, 2]),
         Expanded(
-          child: ListView.builder(
-            itemCount: list.length,
-            itemBuilder: (_, i) {
-              final e = list[i];
-              final v = change(e);
-              return TRow([
-                Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), color: v > 0 ? const Color(0xFFF08A8A) : const Color(0xFF8EE08E), child: Text(v > 0 ? 'إضافة' : 'خصم')),
-                Text(money(v.abs())),
-                Text(money(after(e))),
-                Text(_day(e['time']), style: const TextStyle(fontSize: 10)),
-                Text(describe(e), style: const TextStyle(fontSize: 11)),
-              ], flex: const [2, 2, 2, 2, 3], index: i);
-            },
-          ),
+          child: list.isEmpty
+              ? const Center(child: Text('لا توجد حركات في الحساب', style: TextStyle(fontWeight: FontWeight.bold)))
+              : ListView.builder(
+                  itemCount: list.length,
+                  itemBuilder: (_, i) {
+                    final e = list[i];
+                    return TRow([
+                      Text(_day(e['time']), style: const TextStyle(fontSize: 11)),
+                      Text('${e['billnum'] ?? '-'}'),
+                      Text('${e['process']}${(e['notes'] ?? '').toString().isEmpty ? '' : ' : ${e['notes']}'}', style: const TextStyle(fontSize: 11)),
+                      Text(money((e['forHim'] as num?) ?? 0), style: const TextStyle(color: Colors.green)),
+                      Text(money((e['onHim'] as num?) ?? 0), style: const TextStyle(color: Colors.red)),
+                    ], flex: const [3, 2, 3, 2, 2], index: i);
+                  },
+                ),
         ),
         if (!client)
           Padding(
@@ -484,11 +507,7 @@ class _PartyStatementState extends State<PartyStatement> {
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(8),
-            child: Row(children: [
-              Expanded(child: GradBtn(voucherTitle(widget.kind, true), height: 42, onTap: () => voucher(true))),
-              const SizedBox(width: 8),
-              Expanded(child: GradBtn(voucherTitle(widget.kind, false), height: 42, onTap: () => voucher(false))),
-            ]),
+            child: Center(child: GradBtn(voucherTitle(widget.kind, !client), height: 38, onTap: () => voucher(!client))),
           ),
         ),
       ]),
