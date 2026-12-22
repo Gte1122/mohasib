@@ -351,13 +351,13 @@ class PdfService {
   }
 
   /// Generic table report as PDF (used by the report screens).
-  static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false, String note = ''}) async {
+  static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false, String note = '', bool roll = false, bool printer = false}) async {
     final (font, bold) = await PdfFontService.cairo();
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
+      pageFormat: roll ? const PdfPageFormat(80 * PdfPageFormat.mm, 297 * PdfPageFormat.mm) : PdfPageFormat.a4,
       textDirection: pw.TextDirection.rtl,
-      margin: const pw.EdgeInsets.all(24),
+      margin: pw.EdgeInsets.all(roll ? 6 : 24),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
         _letterhead(),
@@ -380,7 +380,9 @@ class PdfService {
       ],
     ));
     final bytes = await doc.save();
-    if (image) {
+    if (printer) {
+      await Thermal.printPdf(bytes);
+    } else if (image) {
       await for (final page in Printing.raster(bytes, pages: [0], dpi: 150)) {
         final png = await page.toPng();
         await SharePlus.instance.share(ShareParams(files: [XFile.fromData(png, mimeType: 'image/png')], fileNameOverrides: ['report.png']));

@@ -1,3 +1,4 @@
+import 'purchase_orders_screen.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'serial_picker.dart';
@@ -352,7 +353,7 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
 Future<String> quoteDialog(BuildContext context, {required bool sale, required int number, required List<Line> lines, required String notes}) async {
   final note = TextEditingController(text: notes);
   final title = sale ? 'إنشاء عرض سعر' : 'إنشاء أمر شراء';
-  Future<void> make({required bool preview, bool image = false}) async {
+  Future<void> make({bool preview = false, bool image = false, bool roll = false, bool printer = false}) async {
     if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
     await PdfService.report(
       '${sale ? 'عرض سعر' : 'أمر شراء رقم $number'}${note.text.trim().isEmpty ? '' : '\n${note.text.trim()}'}',
@@ -363,41 +364,58 @@ Future<String> quoteDialog(BuildContext context, {required bool sale, required i
       ],
       preview: preview,
       image: image,
+      roll: roll || printer,
+      printer: printer,
     );
   }
 
+  const faint = TextStyle(color: Colors.white54, fontSize: 12);
+  Widget three(bool roll) => Row(children: [
+        Expanded(child: GradBtn('فتح', onTap: () => make(preview: true, roll: roll))),
+        const SizedBox(width: 6),
+        Expanded(child: GradBtn('مشاركة', onTap: () => make(roll: roll))),
+        const SizedBox(width: 6),
+        Expanded(child: GradBtn('مشاركة كصورة', onTap: () => make(image: true, roll: roll))),
+      ]);
   await showDialog(
     context: context,
-    builder: (c) => AlertDialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      title: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 16)),
-      content: SingleChildScrollView(
+    builder: (c) => Dialog(
+      backgroundColor: C.bg,
+      insetPadding: const EdgeInsets.all(16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(14),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          GradBtn('استعراض كملف PDF', width: double.infinity, onTap: () => make(preview: true)),
-          const SizedBox(height: 8),
-          GradBtn('مشاركة كملف PDF', width: double.infinity, onTap: () => make(preview: false)),
-          const SizedBox(height: 8),
-          GradBtn('حفظ كصورة ومشاركة', width: double.infinity, onTap: () => make(preview: false, image: true)),
-          const SizedBox(height: 8),
+          Text(title, style: const TextStyle(color: Colors.white, fontSize: 18)),
+          const SizedBox(height: 10),
+          Text(sale ? 'عرض سعر A4' : 'طباعة أمر الشراء PDF', style: faint),
+          const SizedBox(height: 4),
+          three(false),
           if (sale) ...[
-            GradBtn('طباعة بواسطة الطابعة', width: double.infinity, onTap: () => make(preview: true)),
             const SizedBox(height: 8),
+            const Text('عرض سعر للطابعة الحرارية', style: faint),
+            const SizedBox(height: 4),
+            three(true),
+            IconButton(
+              iconSize: 34,
+              icon: const Icon(Icons.print, color: Colors.white),
+              onPressed: () async {
+                try {
+                  await make(printer: true);
+                } catch (_) {
+                  if (c.mounted) fail(c, 'الطابعة غير متصلة');
+                }
+              },
+            ),
           ],
-          if (sale && Prefs.b('printLastSale')) ...[
-            GradBtn('طباعة آخر فاتورة مبيعات', width: double.infinity, onTap: () async {
-              if (!await PdfService.printLastSale() && c.mounted) toast(c, 'لا توجد فواتير مبيعات بعد');
-            }),
-            const SizedBox(height: 8),
-          ],
+          const SizedBox(height: 8),
           WField(c: note, hint: 'ملاحظات الفاتورة', center: true),
+          if (!sale) ...[
+            const SizedBox(height: 10),
+            GradBtn('الانتقال لطلبات الشراء', width: double.infinity, onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const PurchaseOrdersScreen()))),
+          ],
         ]),
       ),
-      actionsAlignment: MainAxisAlignment.spaceEvenly,
-      actions: [
-        GradBtn('رجوع', red: true, onTap: () => Navigator.pop(c)),
-        GradBtn('حسنًا', onTap: () => Navigator.pop(c)),
-      ],
     ),
   );
   return note.text.trim();

@@ -85,9 +85,25 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     return sale ? 'فاتورة مبيعات' : 'فاتورة مشتريات';
   }
 
+  /// Unsaved invoices, kept while the app is running.
+  static final drafts = <String, (List<Line>, String)>{};
+  String get draftKey => '${widget.kind}_${widget.isReturn}';
+  bool scanning = false;
+
+  @override
+  void dispose() {
+    if (widget.editing == null) drafts[draftKey] = ([...lines], invCur);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    final draft = drafts[draftKey];
+    if (widget.editing == null && draft != null) {
+      lines.addAll(draft.$1);
+      invCur = draft.$2;
+    }
     if (widget.initial != null) lines.add(widget.initial!);
     if (widget.editing != null) loadOld();
     load();
@@ -477,6 +493,21 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 
   Future<bool> serialsOk() async {
+    if (sale && !widget.isReturn && widget.editing == null && Prefs.b('blockOutOfStock')) {
+      final d = await Db.get();
+      final asked = <int, double>{};
+      for (final l in lines) {
+        final id = l.productId;
+        if (id == null) continue;
+        asked[id] = (asked[id] ?? 0) + (l.qty + l.bonus) * l.factor;
+        final r = await d.query('products', where: '_id = ?', whereArgs: [id]);
+        if (r.isEmpty || r.first['isServProd'] == 1) continue;
+        if (asked[id]! > ((r.first['quantity'] as num?) ?? 0) + 1e-6) {
+          if (mounted) blockToast(context, 'الكمية بالمخزن لا تكفي للصنف "${l.name}"');
+          return false;
+        }
+      }
+    }
     if (Prefs.b('prodSerial')) {
       final d = await Db.get();
       for (final l in lines) {
@@ -612,7 +643,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final typing = Prefs.b('showTotalTopKeys') && MediaQuery.viewInsetsOf(context).bottom > 0;
     final buttonLabel = widget.isReturn ? 'إتمام إضافة فاتورة المردود' : (sale ? 'إتمام عملية البيع' : 'إتمام عملية الشراء');
     return PopScope(
-      canPop: lines.isEmpty || leaveArmed,
+      canPop: widget.editing == null || lines.isEmpty || leaveArmed,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         setState(() => leaveArmed = true);
@@ -672,6 +703,12 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         ],
       ),
       body: _layout(wide, [
+        if (scanning)
+          InlineScanner(onCode: (v) {
+            search.text = v;
+            submitSearch(v);
+            setState(() {});
+          }),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -684,11 +721,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         Padding(
           padding: const EdgeInsets.all(6),
           child: Row(children: [
-            ScanButton(onCode: (v) {
-              search.text = v;
-              submitSearch(v);
-              setState(() {});
-            }),
+            IconButton(tooltip: 'قراءة الباركود بالكاميرا', icon: const Icon(Icons.qr_code_scanner), onPressed: () => setState(() => scanning = !scanning)),
             IconButton(
               tooltip: sale ? 'إضافة عميل للفاتورة' : 'إضافة مورد للفاتورة',
               icon: Icon(Icons.contact_page, color: invPartyId == null ? Colors.white : Colors.lightGreenAccent),

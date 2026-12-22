@@ -80,3 +80,43 @@ class _ScanPageState extends State<_ScanPage> with SingleTickerProviderStateMixi
         ]),
       );
 }
+
+/// The camera as a strip inside the screen; keeps scanning until it is removed.
+class InlineScanner extends StatefulWidget {
+  final void Function(String code) onCode;
+  const InlineScanner({super.key, required this.onCode});
+  @override
+  State<InlineScanner> createState() => _InlineScannerState();
+}
+
+class _InlineScannerState extends State<InlineScanner> {
+  final ctl = MobileScannerController();
+  String last = '';
+  DateTime at = DateTime(0);
+  @override
+  void dispose() {
+    ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 150,
+        width: double.infinity,
+        child: Stack(children: [
+          MobileScanner(
+            controller: ctl,
+            onDetect: (cap) {
+              final v = cap.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
+              final now = DateTime.now();
+              if (v == null || v.isEmpty || (v == last && now.difference(at).inSeconds < 2)) return;
+              last = v;
+              at = now;
+              SoundService.scan();
+              widget.onCode(v);
+            },
+          ),
+          IconButton(icon: const Icon(Icons.bolt, color: Colors.white), onPressed: ctl.toggleTorch),
+        ]),
+      );
+}
