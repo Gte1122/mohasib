@@ -66,18 +66,107 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
 
   bool matches(Map<String, Object?> p) => '${p['name']} ${p['barcode'] ?? ''}'.toLowerCase().contains(q.toLowerCase());
 
-  Widget counter(String label, int n, Color bg, Color color) => Expanded(
-        child: Container(
-          margin: const EdgeInsets.all(4),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
-          child: Row(children: [
-            Text('$n', style: TextStyle(color: color, fontSize: 19, fontWeight: FontWeight.w800)),
-            const SizedBox(width: 8),
-            Flexible(child: Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12))),
-          ]),
-        ),
+  Widget counter(String label, int n, Color bg, Color color, {bool stacked = true}) {
+    final number = Text('$n', style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.w800));
+    final text = Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 11));
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.all(4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+        child: stacked
+            ? Column(mainAxisSize: MainAxisSize.min, children: [number, text])
+            : Row(mainAxisAlignment: MainAxisAlignment.center, children: [number, const SizedBox(width: 8), Flexible(child: text)]),
+      ),
+    );
+  }
+
+  Widget tabs(int expired, int lowCount) {
+    Widget item(int i, String name, int n, Color color) => Expanded(
+          child: GestureDetector(
+            onTap: () => setState(() => tab = i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              decoration: BoxDecoration(color: tab == i ? C.blue : Colors.transparent, borderRadius: BorderRadius.circular(12)),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Flexible(child: Text(name, style: TextStyle(color: tab == i ? Colors.white : Colors.white60, fontSize: 12, fontWeight: FontWeight.bold))),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  decoration: BoxDecoration(color: tab == i ? color : Colors.white12, borderRadius: BorderRadius.circular(9)),
+                  child: Text('$n', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                ),
+              ]),
+            ),
+          ),
+        );
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [item(0, 'قريبة الانتهاء', expired, C.red), item(1, 'عند الحد الأدنى', lowCount, Colors.orange)]),
+    );
+  }
+
+  /// Value at cost of what is about to spoil, one line per currency.
+  Widget atRisk(List<Map<String, Object?>> items) {
+    final totals = <String, double>{};
+    for (final x in items) {
+      final cur = '${x['currency'] ?? ''}'.isEmpty ? Prefs.currency : '${x['currency']}';
+      totals[cur] = (totals[cur] ?? 0) + ((x['buyprice'] as num?) ?? 0) * ((x['quantity'] as num?) ?? 0);
+    }
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 18),
+        const SizedBox(width: 6),
+        const Expanded(child: Text('قيمة معرضة للتلف (بتكلفة الشراء)', style: TextStyle(color: Colors.white70, fontSize: 11))),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          for (final e in totals.entries) Text('${money(e.value)} ${e.key}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+        ]),
+      ]),
+    );
+  }
+
+  Widget header(String text, Color color) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Row(children: [Icon(Icons.circle, size: 8, color: color), const SizedBox(width: 6), Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold))]),
       );
+
+  Widget expiryCard(Map<String, Object?> p) {
+    const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    final left = daysLeft(p)!;
+    final date = DateTime.tryParse('${p['expairy']}');
+    final when = date == null ? '${p['expairy']}' : '${date.day} ${months[date.month - 1]}';
+    final color = left <= 0 ? C.red : (left <= 7 ? Colors.orange : C.teal);
+    return card(
+      p,
+      '${money(p['quantity'] as num)} ${p['unit'] ?? ''} · ${p['storageN'] ?? ''} · ${left <= 0 ? 'انتهت' : 'تنتهي'} $when',
+      Colors.white60,
+      level: 0,
+      action: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: color.withAlpha(50), borderRadius: BorderRadius.circular(10)),
+        child: Text(left < 0 ? 'منذ ${-left} أيام' : (left == 0 ? 'اليوم' : 'بعد $left يوم'), style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
+      ),
+    );
+  }
+
+  /// The expiry rows, grouped by how close they are.
+  List<Widget> expiryRows(List<Map<String, Object?>> items) {
+    final groups = [
+      ('منتهية', C.red, [for (final p in items) if (daysLeft(p)! <= 0) p]),
+      ('خلال 7 أيام', Colors.orange, [for (final p in items) if (daysLeft(p)! > 0 && daysLeft(p)! <= 7) p]),
+      ('لاحقًا', C.teal, [for (final p in items) if (daysLeft(p)! > 7) p]),
+    ];
+    return [
+      for (final (name, color, list) in groups)
+        if (list.isNotEmpty) ...[header(name, color), for (final p in list) expiryCard(p)],
+    ];
+  }
 
   /// Search box with the number field of the tab next to it.
   Widget filters(TextEditingController number, String prefKey, {Widget? sort}) => Padding(
@@ -87,7 +176,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
           const SizedBox(width: 8),
           SizedBox(
               width: 80,
-              child: WField(c: number, number: true, center: true, onChanged: (v) {
+              child: WField(c: number, number: true, center: true, hint: prefKey == 'expiryDays' ? 'الأيام' : 'الحد', onChanged: (v) {
                 setState(() {});
                 if (int.tryParse(v) != null) Prefs.setI(prefKey, int.parse(v));
               })),
@@ -170,44 +259,36 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
       title: 'تنبيهات المخزون',
       actions: [IconButton(tooltip: 'شرح', icon: const Icon(Icons.help_outline), onPressed: help)],
       body: Column(children: [
-        if (expiry) Segments(['قريبة الانتهاء', 'عند الحد الأدنى (${low.length})'], tab, (i) => setState(() => tab = i)),
+        if (expiry) tabs(dated.where((p) => daysLeft(p)! <= 0).length, low.length),
         if (tab == 0) ...[
           Row(children: [
             counter('منتهية', dated.where((p) => daysLeft(p)! <= 0).length, darkRed, C.red),
             counter('خلال 7 أيام', within(7), darkOrange, Colors.orange),
-            counter('خلال 30 يوماً', within(30), C.card, C.teal),
+            counter('خلال ${num0(days.text) > 0 ? num0(days.text).toInt() : 30} يومًا', within(num0(days.text) > 0 ? num0(days.text).toInt() : 30), C.card, C.teal),
           ]),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Text(
-                'قيمة معرضة للتلف (بتكلفة الشراء): ${{
-                  for (final x in expiring) '${x['currency'] ?? ''}'
-                }.map((cur) => '${money(expiring.where((x) => '${x['currency'] ?? ''}' == cur).fold<double>(0, (t, x) => t + ((x['buyprice'] as num?) ?? 0) * ((x['quantity'] as num?) ?? 0)))} ${cur.isEmpty ? Prefs.currency : cur}').join(' · ')}',
-                style: const TextStyle(color: Colors.orange, fontSize: 12)),
-          ),
+          atRisk(expiring),
           filters(days, 'expiryDays'),
           Expanded(
             child: expiring.isEmpty
-                ? const Center(child: Text('لا توجد أصناف تنتهي خلال الفترة', style: TextStyle(color: Colors.white70)))
-                : ListView(children: [
-                    for (final p in expiring)
-                      card(p, daysLeft(p)! <= 0 ? 'منتهي - ${p['expairy']}' : 'باقي ${daysLeft(p)} يوم - ${p['expairy']}', daysLeft(p)! <= 0 ? C.red : Colors.orange),
-                  ]),
+                ? const Center(child: Text('لا توجد أصناف تنتهي ضمن الأيام المحددة', style: TextStyle(color: Colors.white70)))
+                : ListView(children: expiryRows(expiring)),
           ),
         ] else ...[
           Row(children: [
-            counter('نفدت تماماً', low.where((p) => qtyOf(p) <= 0).length, darkRed, C.red),
-            counter('عند الحد أو تحته', low.where((p) => qtyOf(p) > 0).length, darkOrange, Colors.orange),
+            counter('نفدت تماماً', low.where((p) => qtyOf(p) <= 0).length, darkRed, C.red, stacked: false),
+            counter('عند الحد أو تحته', low.where((p) => qtyOf(p) > 0).length, darkOrange, Colors.orange, stacked: false),
           ]),
           filters(limit, 'minLimit', sort: Prefs.b('multiUnits') ? IconButton(icon: const Icon(Icons.filter_list), onPressed: pickUnit) : null),
           Expanded(
-            child: ListView.builder(
+            child: shown.isEmpty
+                ? const Center(child: Text('لا توجد أصناف ضمن الحد المحدد', style: TextStyle(color: Colors.white70)))
+                : ListView.builder(
               itemCount: shown.length,
               itemBuilder: (_, i) {
                 final p = shown[i];
                 final out = qtyOf(p) <= 0;
                 final max = limitOf(p);
-                return card(p, out ? 'نفد' : 'المتوفر: ${money(qtyOf(p))} · ${cover(p)}', out ? C.red : Colors.orange,
+                return card(p, out ? 'نفد · ${p['storageN'] ?? ''}' : 'المتوفر: ${money(qtyOf(p))} · ${cover(p)}', out ? C.red : Colors.orange,
                     level: max <= 0 ? 0 : qtyOf(p) / max,
                     action: GradBtn(ordered.contains('${p['name']}') ? 'في الطلبات ✓' : 'طلب شراء', height: 34, outlined: ordered.contains('${p['name']}'), onTap: () => order(p)));
               },

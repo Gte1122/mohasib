@@ -17,10 +17,10 @@ class AppTheme {
     ('Expo', AppAssets.fontExpo),
   ];
 
-  /// The chosen family, Almarai when nothing or something unknown is saved.
+  /// The chosen family, Expo when nothing or something unknown is saved.
   static String get uiFamily {
     final saved = Prefs.s('uiFont');
-    return uiFonts.any((f) => f.$2 == saved) ? saved : AppAssets.fontAlmarai;
+    return uiFonts.any((f) => f.$2 == saved) ? saved : AppAssets.fontExpo;
   }
 }
 
