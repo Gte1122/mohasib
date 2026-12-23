@@ -72,7 +72,7 @@ jobs:
             echo "::warning::KEYSTORE_B64 secret is not set; this APK is signed with a temporary key"
           fi
       # keep downloaded libraries between builds, so they are fetched once
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches

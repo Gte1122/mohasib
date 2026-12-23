@@ -295,7 +295,7 @@ class _PrintSettingsState extends State<PrintSettings> {
         child: Row(children: [
           const Expanded(child: Text('اختر الإجراء المطلوب لملفات PDF', style: TextStyle(color: Colors.black87, fontSize: 13))),
           DropdownButton<String>(
-            value: Prefs.s('pdfAction', 'print'),
+            value: Prefs.s('pdfAction', 'open'),
             dropdownColor: Colors.white,
             style: const TextStyle(color: Colors.black87, fontSize: 12),
             items: const [DropdownMenuItem(value: 'print', child: Text('طباعة مباشرة')), DropdownMenuItem(value: 'open', child: Text('فتح الملف'))],

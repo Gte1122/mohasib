@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'app_assets.dart';
 
 /// Fonts for the generated PDF files, kept apart from the UI fonts: Cairo for the text and
@@ -13,15 +12,14 @@ class PdfFontService {
 
   static Future<pw.Font> _load(String path) async => pw.Font.ttf(await rootBundle.load(path));
 
-  /// (regular, bold). Falls back to the Google download only when the bundled files are missing.
+  /// (regular, bold). Falls back to the bundled Expo, never to a download.
   static Future<(pw.Font, pw.Font)> cairo() async {
+    _expo ??= await _load(AppAssets.pdfExpo);
     try {
       _regular ??= await _load(AppAssets.pdfCairoRegular);
       _bold ??= await _load(AppAssets.pdfCairoBold);
-      _expo ??= await _load(AppAssets.pdfExpo);
     } catch (_) {
-      _regular = await PdfGoogleFonts.cairoRegular();
-      _bold = await PdfGoogleFonts.cairoBold();
+      _regular = _bold = _expo;
     }
     return (_regular!, _bold!);
   }

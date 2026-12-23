@@ -287,11 +287,12 @@ class PdfService {
         // printer out of reach: fall through to the system print dialog
       }
     }
-    // "فتح الملف": hand the file to another app instead of the print dialog
-    if (Prefs.s('pdfAction', 'print') == 'open') {
-      return Printing.sharePdf(bytes: await invoice(kind, invId, roll: roll), filename: 'invoice_$invId.pdf').then((_) {});
+    // by default the file opens in a PDF app; the print screen only when chosen
+    if (Prefs.s('pdfAction', 'open') == 'print') {
+      await Printing.layoutPdf(onLayout: (_) => invoice(kind, invId, roll: roll));
+      return;
     }
-    await Printing.layoutPdf(onLayout: (_) => invoice(kind, invId, roll: roll));
+    await openWithApp(await invoice(kind, invId, roll: roll), 'invoice_$invId.pdf', pdfMime);
   }
 
   /// The newest sales invoice; false when there is none yet.
@@ -304,14 +305,18 @@ class PdfService {
     return true;
   }
 
+  /// The paper chosen for the printer: a 58 or 80 mm roll, or A4.
+  static PdfPageFormat get reportPaper => Thermal.a4 ? PdfPageFormat.a4 : PdfPageFormat((Thermal.wide ? 80 : 58) * PdfPageFormat.mm, 297 * PdfPageFormat.mm);
+  static double get reportMargin => Thermal.a4 ? 24 : 6;
+
   /// A report with statistic boxes and any number of tables. Cells are given right to left.
   static Future<Uint8List> sections(String title, List<(String, String)> stats, List<(String?, List<String>, List<List<String>>)> tables) async {
     final (font, bold) = await PdfFontService.cairo();
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
+      pageFormat: reportPaper,
       textDirection: pw.TextDirection.rtl,
-      margin: const pw.EdgeInsets.all(24),
+      margin: pw.EdgeInsets.all(reportMargin),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
         _letterhead(),
@@ -355,9 +360,9 @@ class PdfService {
     final (font, bold) = await PdfFontService.cairo();
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(pw.MultiPage(
-      pageFormat: roll ? const PdfPageFormat(80 * PdfPageFormat.mm, 297 * PdfPageFormat.mm) : PdfPageFormat.a4,
+      pageFormat: roll ? const PdfPageFormat(80 * PdfPageFormat.mm, 297 * PdfPageFormat.mm) : reportPaper,
       textDirection: pw.TextDirection.rtl,
-      margin: pw.EdgeInsets.all(roll ? 6 : 24),
+      margin: pw.EdgeInsets.all(roll ? 6 : reportMargin),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
         _letterhead(),
@@ -454,6 +459,6 @@ class PdfService {
         doc.addPage(pw.Page(pageFormat: PdfPageFormat(w * mm, h * mm, marginAll: 0), build: (_) => label()));
       }
     }
-    await Printing.layoutPdf(onLayout: (_) async => doc.save());
+    await openWithApp(await doc.save(), 'barcode.pdf', pdfMime);
   }
 }
