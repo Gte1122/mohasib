@@ -38,6 +38,12 @@ class C {
 }
 
 ThemeData appTheme() => ThemeData(
+      // the few fields not built with WField get the same short, rounded shape
+      inputDecorationTheme: InputDecorationTheme(
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+      ),
       useMaterial3: true,
       brightness: Brightness.dark,
       fontFamily: AppTheme.uiFamily,
@@ -204,7 +210,7 @@ class WField extends StatelessWidget {
   final VoidCallback? onTap;
   /// Short field with bold text.
   final bool dense;
-  const WField({super.key, this.dense = false, this.onTap, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false});
+  const WField({super.key, this.dense = true, this.onTap, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false});
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (label != null) Padding(padding: const EdgeInsets.only(bottom: 4, top: 8), child: Text(label!, style: const TextStyle(fontSize: 12, color: Colors.white70))),

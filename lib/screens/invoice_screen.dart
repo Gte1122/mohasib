@@ -782,7 +782,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                       textAlign: TextAlign.center,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       style: const TextStyle(color: Colors.black87, fontSize: 12),
-                      decoration: const InputDecoration(isDense: true, filled: true, fillColor: C.field, border: InputBorder.none, contentPadding: EdgeInsets.symmetric(vertical: 6)),
+                      decoration: const InputDecoration(isDense: true, filled: true, fillColor: C.field, border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)), borderSide: BorderSide.none), contentPadding: EdgeInsets.symmetric(vertical: 6)),
                       onChanged: (v) => setState(() {
                         final base = listPrice[l] ?? 0;
                         // «السعر حسب الكمية»: the typed amount sets the quantity instead of the price

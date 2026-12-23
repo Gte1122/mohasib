@@ -267,7 +267,37 @@ class _StockMoveScreenState extends State<StockMoveScreen> {
   /// An item in another currency can only replace what is already in the list.
   Future<void> offerReplace(Map<String, Object?> p, double qty, String message) async {
     SoundService.play(AppSound.softBlock);
-    if (!await navyDialog(context, 'تنبيه', ok: 'استبدال الأصناف', cancel: 'رجوع', content: Text(message, textAlign: TextAlign.center)) || !mounted) return;
+    // a dialog, so the card shows above the open item window
+    final replace = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.transparent,
+      builder: (c) => Dialog(
+        alignment: Alignment.bottomCenter,
+        insetPadding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+        backgroundColor: const Color(0xFFC62828),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            IconButton.filled(style: IconButton.styleFrom(backgroundColor: Colors.white24), icon: const Icon(Icons.close, color: Colors.white), onPressed: () => Navigator.pop(c, false)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('تنبيه', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                Text(message, style: const TextStyle(color: Colors.white, fontSize: 13)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              style: TextButton.styleFrom(backgroundColor: Colors.white, foregroundColor: C.blue, shape: const StadiumBorder()),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('استبدال الأصناف؟', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (replace != true || !mounted) return;
     setState(lines.clear);
     setQty(p, qty);
   }

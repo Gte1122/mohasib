@@ -41,6 +41,13 @@ class MohasibApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         theme: appTheme(),
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          return MediaQuery(
+            data: mq.copyWith(boldText: true, textScaler: TextScaler.linear(mq.textScaler.scale(1) * 1.06)),
+            child: child!,
+          );
+        },
         home: const LockGate(child: HomeScreen()),
       );
 }
