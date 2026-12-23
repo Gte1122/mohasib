@@ -1,3 +1,4 @@
+import '../dates.dart';
 import 'purchase_orders_screen.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -244,7 +245,7 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               Expanded(child: Container(alignment: Alignment.center, padding: const EdgeInsets.symmetric(vertical: 10), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(14)), child: Text(value, style: white))),
             ]),
           );
-      final date = DateTime.tryParse(expiry ?? '${p?['expairy'] ?? ''}');
+      final date = parseDay(expiry ?? '${p?['expairy'] ?? ''}');
       Future<void> pickDate() async {
         final d = await showDatePicker(context: c, initialDate: date ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
         if (d != null) set(() => expiry = d.toIso8601String().substring(0, 10));

@@ -1,3 +1,4 @@
+import 'dates.dart';
 import 'package:flutter/services.dart';
 import 'db.dart';
 import 'prefs.dart';
@@ -55,7 +56,7 @@ Future<List<Alert>> loadAlerts({DateTime? now}) async {
 
   if (Prefs.b('showExpiry')) {
     for (final p in await d.query('products', where: "expairy IS NOT NULL AND expairy != '' AND quantity > 0", orderBy: 'expairy')) {
-      final end = DateTime.tryParse('${p['expairy']}');
+      final end = parseDay('${p['expairy']}');
       if (end == null) continue;
       final days = end.difference(DateTime(today.year, today.month, today.day)).inDays;
       if (days > Prefs.i('expiryDays', 30)) continue;

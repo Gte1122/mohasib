@@ -1,3 +1,4 @@
+import '../dates.dart';
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../prefs.dart';
@@ -47,7 +48,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
   }
 
   int? daysLeft(Map<String, Object?> p) {
-    final end = DateTime.tryParse('${p['expairy'] ?? ''}');
+    final end = parseDay('${p['expairy'] ?? ''}');
     final now = DateTime.now();
     return end?.difference(DateTime(now.year, now.month, now.day)).inDays;
   }
@@ -139,7 +140,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
   Widget expiryCard(Map<String, Object?> p) {
     const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
     final left = daysLeft(p)!;
-    final date = DateTime.tryParse('${p['expairy']}');
+    final date = parseDay('${p['expairy']}');
     final when = date == null ? '${p['expairy']}' : '${date.day} ${months[date.month - 1]}';
     final color = left <= 0 ? C.red : (left <= 7 ? Colors.orange : C.teal);
     return card(

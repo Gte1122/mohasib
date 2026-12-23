@@ -1,3 +1,4 @@
+import '../dates.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -446,7 +447,7 @@ class _ProductFormState extends State<ProductForm> {
   Widget get mark => Padding(padding: const EdgeInsets.all(10), child: Text(symbol, style: const TextStyle(color: C.teal, fontWeight: FontWeight.bold)));
 
   Future<void> pickDate() async {
-    final init = DateTime.tryParse(c['expairy']!.text) ?? DateTime.now();
+    final init = parseDay(c['expairy']!.text) ?? DateTime.now();
     final d = await showDatePicker(context: context, initialDate: init, firstDate: DateTime(2000), lastDate: DateTime(2100), helpText: 'اختيار التاريخ', cancelText: 'الإلغاء', confirmText: 'حسنًا');
     if (d != null) setState(() => c['expairy']!.text = d.toIso8601String().substring(0, 10));
   }
