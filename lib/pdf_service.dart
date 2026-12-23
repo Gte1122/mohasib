@@ -19,14 +19,17 @@ import 'widgets.dart';
 /// Builds an A4 invoice PDF. Arabic font is fetched via `printing` (needs internet on first use).
 class PdfService {
   // ---------- report format (chosen in "تنسيق تقارير PDF") ----------
-  static PdfColor get _accent => PdfColor.fromInt(Prefs.i('pdfColor', 0xFF3FA9C9));
+  /// Thermal printers print black only; set by each builder.
+  static bool _mono = false;
+  static PdfColor get _accent => _mono ? PdfColors.black : PdfColor.fromInt(Prefs.i('pdfColor', 0xFF3FA9C9));
   static PdfColor get _tint {
+    if (_mono) return PdfColors.white;
     final c = _accent;
     return PdfColor(c.red + (1 - c.red) * .85, c.green + (1 - c.green) * .85, c.blue + (1 - c.blue) * .85);
   }
 
   static pw.BoxDecoration? get _headFill => Prefs.b('pdfFillHeader', true) ? pw.BoxDecoration(color: _accent) : null;
-  static PdfColor get _headText => Prefs.b('pdfFillHeader', true) ? PdfColors.white : _accent;
+  static PdfColor get _headText => _mono ? PdfColors.black : Prefs.b('pdfFillHeader', true) ? PdfColors.white : _accent;
   static pw.TableBorder get _border => Prefs.b('pdfLines')
       ? pw.TableBorder.all(color: PdfColors.grey600)
       : pw.TableBorder(top: pw.BorderSide(color: _accent), bottom: pw.BorderSide(color: _accent));
@@ -73,6 +76,11 @@ class PdfService {
 
   /// A4 by default, or a 58mm receipt when [roll] is set.
   static Future<Uint8List> invoice(Kind kind, int invId, {bool roll = false, double? rollMm, bool dispatch = false}) async {
+    if (!roll && !dispatch && !Thermal.a4) {
+      roll = true;
+      rollMm = Thermal.wide ? 80 : null;
+    }
+    _mono = roll;
     final d = await Db.get();
     final inv = (await d.query(kind.invTable, where: '_id = ?', whereArgs: [invId])).first;
     final lines = await d.query(kind.transTable, where: 'invoice_id = ?', whereArgs: [invId]);
@@ -305,21 +313,34 @@ class PdfService {
     return true;
   }
 
+  static pw.Page _flow({required PdfPageFormat pageFormat, required pw.TextDirection textDirection, required pw.EdgeInsets margin, required int maxPages, required pw.BuildCallback header, required pw.BuildCallback footer, required pw.BuildListCallback build}) {
+    if (pageFormat.width >= PdfPageFormat.a4.width) {
+      return pw.MultiPage(pageFormat: pageFormat, textDirection: textDirection, margin: margin, maxPages: maxPages, header: header, footer: footer, build: build);
+    }
+    return pw.Page(
+      pageFormat: PdfPageFormat(pageFormat.width, double.infinity),
+      textDirection: textDirection,
+      margin: margin,
+      build: (c) => pw.Column(mainAxisSize: pw.MainAxisSize.min, crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [header(c), ...build(c), footer(c)]),
+    );
+  }
+
   /// The paper chosen for the printer: a 58 or 80 mm roll, or A4.
   static PdfPageFormat get reportPaper => Thermal.a4 ? PdfPageFormat.a4 : PdfPageFormat((Thermal.wide ? 80 : 58) * PdfPageFormat.mm, 297 * PdfPageFormat.mm);
   static double get reportMargin => Thermal.a4 ? 24 : 6;
 
   /// A report with statistic boxes and any number of tables. Cells are given right to left.
   static Future<Uint8List> sections(String title, List<(String, String)> stats, List<(String?, List<String>, List<List<String>>)> tables) async {
+    _mono = !Thermal.a4;
     final (font, bold) = await PdfFontService.cairo();
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
-    doc.addPage(pw.MultiPage(
+    doc.addPage(_flow(
       pageFormat: reportPaper,
       textDirection: pw.TextDirection.rtl,
       margin: pw.EdgeInsets.all(reportMargin),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
-        _letterhead(),
+        _letterhead(roll: _mono),
         pw.Center(child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _accent))),
         pw.SizedBox(height: 6),
       ]),
@@ -357,15 +378,16 @@ class PdfService {
 
   /// Generic table report as PDF (used by the report screens).
   static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false, String note = '', bool roll = false, bool printer = false}) async {
+    _mono = roll || !Thermal.a4;
     final (font, bold) = await PdfFontService.cairo();
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
-    doc.addPage(pw.MultiPage(
+    doc.addPage(_flow(
       pageFormat: roll ? const PdfPageFormat(80 * PdfPageFormat.mm, 297 * PdfPageFormat.mm) : reportPaper,
       textDirection: pw.TextDirection.rtl,
       margin: pw.EdgeInsets.all(roll ? 6 : reportMargin),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
-        _letterhead(),
+        _letterhead(roll: _mono),
         pw.Center(child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _accent))),
         pw.SizedBox(height: 6),
       ]),

@@ -493,6 +493,15 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     if (mounted && fresh.isNotEmpty) addProduct(fresh.first);
   }
 
+  bool emptyTried = false;
+
+  /// No items yet: the search field turns red and shakes.
+  void needItems() {
+    setState(() => emptyTried = true);
+    shakeRequired();
+    toast(context, 'أضف صنفًا واحدًا على الأقل');
+  }
+
   Future<bool> serialsOk() async {
     if (sale && !widget.isReturn && widget.editing == null && Prefs.b('blockOutOfStock')) {
       final d = await Db.get();
@@ -525,7 +534,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 
   Future<void> checkout() async {
-    if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+    if (lines.isEmpty) return needItems();
     if (!await serialsOk()) return;
     boxes = await listBoxes(); // may have changed from the dialog's + last time
     if (!mounted) return;
@@ -540,7 +549,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   /// البيع السريع: cash into the first box, no dialog.
   Future<void> quickSale() async {
-    if (lines.isEmpty) return toast(context, 'أضف صنفًا واحدًا على الأقل');
+    if (lines.isEmpty) return needItems();
     if (boxes.isEmpty) return toast(context, 'اختر الصندوق');
     if (!await serialsOk()) return;
     await save(_PayResult(boxes.first['_id'] as int, totals.total, 0, null, null, null, const []));
@@ -729,7 +738,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               onPressed: pickParty,
             ),
             Expanded(
-              child: WField(
+              child: Shake(on: emptyTried && lines.isEmpty, child: WField(
+                error: emptyTried && lines.isEmpty,
                 c: search,
                 focus: searchFocus,
                 autofocus: Prefs.b('extScanner'),
@@ -739,7 +749,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 suffix: search.text.isEmpty ? null : IconButton(icon: const Icon(Icons.close, size: 16, color: Colors.black54), onPressed: () => setState(search.clear)),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: submitSearch,
-              ),
+              )),
             ),
             IconButton(tooltip: 'عرض الأصناف بالصور', icon: const Icon(Icons.photo_library), onPressed: openPicker),
             IconButton(tooltip: 'إضافة صنف جديد', icon: const Icon(Icons.add_business_outlined), onPressed: addNewProduct),
@@ -1075,7 +1085,10 @@ class _PaymentDialogState extends State<PaymentDialog> {
   }
 
   double get paidV => mode == 2 ? num0(first.text) : num0(paid.text);
-  double get remain => (widget.total - paidV).clamp(0, double.infinity).toDouble();
+  double get remain {
+    final left = widget.total - paidV;
+    return left < 0.01 ? 0 : left;
+  }
   double get instAmount {
     final n = num0(count.text);
     return n <= 0 ? 0 : remain / n;
