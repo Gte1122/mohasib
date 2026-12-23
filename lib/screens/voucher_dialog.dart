@@ -35,6 +35,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   var tried = false;
   DateTime? date;
   final shown = nextVoucherNumber(kind);
+  final numberCtl = TextEditingController(text: shown == null ? '' : '$shown');
   final amount = TextEditingController();
   final rate = TextEditingController(text: '1');
   final notes = TextEditingController();
@@ -125,6 +126,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                   }),
                 ),
               const SizedBox(height: 6),
+              if (shown != null) WField(c: numberCtl, label: 'رقم السند', number: true, center: true),
               WField(c: amount, hint: 'المبلغ بال${slot == 1 ? Prefs.currency : chosen!['cur$slot']}', number: true, center: true, error: tried && num0(amount.text) <= 0),
               if (slot != 1) ...[
                 const SizedBox(height: 6),
@@ -166,10 +168,11 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   if (ok != true) return;
   final id = chosen!['_id'] as int;
   final value = num0(amount.text);
-  final number = nextVoucherNumber(kind);
+  // a number typed by hand wins; the sequence then continues from the highest one
+  final number = shown == null ? null : (int.tryParse(numberCtl.text.trim()) ?? shown);
   await Svc.voucher(kind, id,
       receipt: receipt, amount: value, boxId: boxId!, slot: slot, rate: slot == 1 ? 1 : num0(rate.text), notes: notes.text.trim(), payMeth: method, number: number, date: date);
-  if (number != null) await Prefs.setI(kind == Kind.sale ? 'clientVoucher' : 'supplierVoucher', number);
+  if (number != null && number >= shown!) await Prefs.setI(kind == Kind.sale ? 'clientVoucher' : 'supplierVoucher', number);
   if (context.mounted) toast(context, 'تم حفظ السند');
   await notifyVoucher(kind, id, value, slot, receipt: receipt);
 }

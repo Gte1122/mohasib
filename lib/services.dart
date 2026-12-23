@@ -245,6 +245,7 @@ class Svc {
 
   static Future<int> saveInvoice({
     required Kind kind,
+    int? number, // typed by hand; otherwise the next in sequence
     required bool isReturn,
     int? partyId,
     String? partyName,
@@ -326,7 +327,10 @@ class Svc {
       }
 
       final c = await t.rawQuery('SELECT COALESCE(MAX(invoiceNum),0)+1 AS n FROM ${kind.invTable}');
-      final invNum = keepNumber ?? (c.first['n'] as num).toInt();
+      // never below the number set in the numbering settings, and after the highest used
+      final next = (c.first['n'] as num).toInt();
+      final start = Prefs.i(kind == Kind.sale ? 'saleStart' : 'buyStart', 10000);
+      final invNum = number ?? keepNumber ?? (next > start ? next : start);
       // the tax inside an inclusive price is not profit
       double netOf(Line l) => InvoiceTotals.netOf(l, taxPercent, taxIncluded);
       double lineProfit(Line l) => l.price * l.qty * netOf(l) - l.cost * (l.qty + l.bonus);

@@ -160,7 +160,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       currencies = cur;
       rates = rt;
       final m = (n.first['m'] as num).toInt();
-      number = widget.editing == null ? (m == 0 ? start : m + 1) : widget.editing!['invoiceNum'] as int;
+      number = typedNumber ?? (widget.editing == null ? (m + 1 > start ? m + 1 : start) : widget.editing!['invoiceNum'] as int);
+      numberCtl.text = '$number';
     });
   }
 
@@ -494,6 +495,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 
   bool emptyTried = false;
+  final numberCtl = TextEditingController();
+  int? typedNumber; // set when the invoice number was edited by hand
 
   /// No items yet: the search field turns red and shakes.
   void needItems() {
@@ -503,6 +506,13 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 
   Future<bool> serialsOk() async {
+    if (typedNumber != null && typedNumber != widget.editing?['invoiceNum']) {
+      final used = typedNumber! > 0 ? await (await Db.get()).query(kind.invTable, where: 'invoiceNum = ?', whereArgs: [typedNumber]) : null;
+      if (used == null || used.isNotEmpty) {
+        if (mounted) blockToast(context, used == null ? 'أدخل رقم فاتورة صحيحًا' : 'رقم الفاتورة $typedNumber مستخدم من قبل');
+        return false;
+      }
+    }
     if (sale && !widget.isReturn && widget.editing == null && Prefs.b('blockOutOfStock')) {
       final d = await Db.get();
       final asked = <int, double>{};
@@ -575,6 +585,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     try {
       final id = await Svc.saveInvoice(
         kind: kind,
+        number: typedNumber,
         isReturn: widget.isReturn,
         partyId: res.partyId,
         partyName: res.partyName,
@@ -592,6 +603,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         payMeth: res.method,
         installments: [for (final (d, a) in res.installments) (d, a * f)],
       );
+      typedNumber = null;
       if (!mounted) return;
       if (widget.editing != null) {
         toast(context, 'تم تعديل الفاتورة');
@@ -673,7 +685,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                   child: FittedBox(fit: BoxFit.scaleDown, child: Text('الإجمالي : ${money(t.total)}', style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold, fontSize: 24))),
                 ),
               )
-            : Row(mainAxisSize: MainAxisSize.min, children: [
+            : FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(title),
           if (sale && !widget.isReturn && widget.editing == null && Prefs.taxEnabled) ...[
             const SizedBox(width: 8),
@@ -693,16 +705,22 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             ),
           ],
           const SizedBox(width: 10),
-          Container(
-            width: 70,
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            decoration: BoxDecoration(border: Border.all(color: Colors.white54), borderRadius: BorderRadius.circular(18)),
-            child: Text('$number', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)),
+          SizedBox(
+            width: 92,
+            child: TextField(
+              controller: numberCtl,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              decoration: InputDecoration(filled: false, contentPadding: const EdgeInsets.symmetric(vertical: 5), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Colors.white54)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Colors.white54))),
+              onChanged: (v) {
+                typedNumber = int.tryParse(v) ?? 0;
+                number = typedNumber!;
+              },
+            ),
           ),
-        ]),
+        ])),
         actions: [
-          if (sale && !widget.isReturn && widget.editing == null && Prefs.b('quickSale', true))
-            IconButton(tooltip: 'بيع نقدي سريع', icon: const Icon(Icons.bolt), onPressed: quickSale),
           IconButton(
             tooltip: sale ? 'إنشاء عرض سعر' : 'إنشاء أمر شراء',
             icon: const Icon(Icons.receipt_long_outlined),
