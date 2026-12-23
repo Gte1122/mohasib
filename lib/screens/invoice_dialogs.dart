@@ -22,6 +22,9 @@ Future<void> productPicker(
   BuildContext context,
   List<Map<String, Object?>> products, {
   required bool buy,
+  String? title, // for screens other than invoices
+  String? badge,
+  String? totalLabel,
   required void Function(Map<String, Object?>) onPick,
   required double Function(Map<String, Object?>) qtyOf,
   required String Function(Map<String, Object?>) unitOf,
@@ -122,10 +125,10 @@ Future<void> productPicker(
               Container(width: 46, height: 46, decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.inventory_2_outlined, color: Colors.white)),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('اختر الصنف', style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.bold)),
+                Text(title ?? 'اختر الصنف', style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.bold)),
                 Text('كل المخازن · ${products.length} أصناف', style: const TextStyle(color: Colors.black54, fontSize: 12)),
               ])),
-              Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5), decoration: BoxDecoration(color: C.hl, borderRadius: BorderRadius.circular(16)), child: Text(buy ? 'مشتريات' : 'مبيعات', style: const TextStyle(color: ink, fontSize: 12))),
+              Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5), decoration: BoxDecoration(color: C.hl, borderRadius: BorderRadius.circular(16)), child: Text(badge ?? (buy ? 'مشتريات' : 'مبيعات'), style: const TextStyle(color: ink, fontSize: 12))),
             ]),
           ),
           Padding(
@@ -151,7 +154,7 @@ Future<void> productPicker(
             decoration: const BoxDecoration(color: Color(0xFF0B4A6F), borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
             child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('إجمالي الفاتورة · ${t.count} أصناف', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Text('${totalLabel ?? 'إجمالي الفاتورة'} · ${t.count} أصناف', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                 Text('${money(t.total)} ${Prefs.currency}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
               ])),
               GestureDetector(

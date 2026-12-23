@@ -9,10 +9,11 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'product_screens.dart';
 import 'report_widgets.dart';
+import 'invoice_dialogs.dart';
 
 const moveKinds = {'issue': 'صرف مخزني', 'supply': 'توريد مخزني', 'damage': 'إتلاف الأصناف', 'transfer': 'تحويل مخزني'};
 
-Color _kindColor(String k) => k == 'supply' ? C.green : (k == 'transfer' ? C.blue2 : C.red);
+Color _kindColor(String k) => switch (k) { 'supply' => C.green, 'transfer' => const Color(0xFFF2A900), 'damage' => const Color(0xFFA1887F), _ => C.red };
 
 String _storeText(Map<String, Object?> r) {
   final from = r['fromStore'], to = r['toStore'];
@@ -86,7 +87,7 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (choose) ...[
                 label(transfer || kind == 'issue' ? 'من المخزن :' : 'إلى المخزن :'),
-                PillDrop(value: a, items: stores, hint: transfer ? 'اختر مخزن' : 'مخزن كل صنف', onChanged: (v) => set(() => a = v)),
+                PillDrop(value: a, items: stores, hint: 'اختر مخزن', onChanged: (v) => set(() => a = v)),
               ],
               if (transfer) ...[
                 label('إلى المخزن :'),
@@ -106,6 +107,7 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
       ),
     );
     if (ok != true || !mounted) return;
+    if (choose && !transfer && a == null) return fail(context, 'اختر مخزن');
     if (transfer && (a == null || b == null || a == b)) return fail(context, 'اختر مخزنين مختلفين');
     await Navigator.push(
       context,
@@ -125,8 +127,8 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
             for (final (k, icon) in [
               ('issue', Icons.outbox),
               ('supply', Icons.move_to_inbox),
-              ('damage', Icons.delete_forever),
               if (Prefs.b('multiStore')) ('transfer', Icons.swap_horiz),
+              ('damage', Icons.delete_forever),
             ])
               Padding(padding: const EdgeInsets.only(bottom: 10), child: Material(color: Colors.transparent, child: GradBtn(moveKinds[k]!, icon: icon, width: 190, height: 44, onTap: () => Navigator.pop(c, k)))),
           ]),
@@ -175,7 +177,7 @@ class _StoreMovesScreenState extends State<StoreMovesScreen> {
     final shown = [for (final o in ops) if (matches(o)) o];
     return AppPage(
       title: 'العمليات المخزنية',
-      fab: FloatingActionButton(backgroundColor: C.blue2, onPressed: menu, child: const Icon(Icons.swap_vert, color: Colors.white)),
+      fab: FloatingActionButton(backgroundColor: C.blue2, onPressed: menu, child: const Icon(Icons.swap_horiz, color: Colors.white)),
       body: Column(children: [
         searchField('البحث بالبيان/الرقم/العملية', (v) => setState(() => q = v)),
         PeriodBar(onChanged: (r) {
@@ -262,7 +264,21 @@ class _StockMoveScreenState extends State<StockMoveScreen> {
   double get cost => lines.fold(0, (a, l) => a + l.qty * l.price);
 
   /// Sets the quantity of a product in the list; zero removes it.
+  /// An item in another currency can only replace what is already in the list.
+  Future<void> offerReplace(Map<String, Object?> p, double qty, String message) async {
+    SoundService.play(AppSound.softBlock);
+    if (!await navyDialog(context, 'تنبيه', ok: 'استبدال الأصناف', cancel: 'رجوع', content: Text(message, textAlign: TextAlign.center)) || !mounted) return;
+    setState(lines.clear);
+    setQty(p, qty);
+  }
+
   bool setQty(Map<String, Object?> p, double qty) {
+    String currencyOf(Map<String, Object?> x) => '${x['currency'] ?? ''}'.isEmpty ? Prefs.currency : '${x['currency']}';
+    final other = damage ? lines.where((l) => l.productId != p['_id']).firstOrNull : null;
+    if (qty > 0 && other != null && currencyOf(p) != currencyOf(productOf(other))) {
+      offerReplace(p, qty, 'لا يمكن إضافة ${p['name']}: لأن عملة الصنف (${currencyOf(p)}) تختلف عن عملة فاتورة الإتلاف (${currencyOf(productOf(other))})');
+      return false;
+    }
     if (takes && qty > available(p) + 1e-6) {
       fail(context, available(p) <= 0 ? 'لا يمكن إضافة الصنف بسبب نفاد الكمية' : 'الكمية بالمخزن لا تكفي');
       return false;
@@ -332,85 +348,19 @@ class _StockMoveScreenState extends State<StockMoveScreen> {
   }
 
   /// Picture grid with a − / + counter on every product.
-  Future<void> picker() async {
-    final d = await Db.get();
-    final cats = [for (final r in await d.query('product_category', orderBy: '_id')) '${r['name']}'];
-    if (!mounted) return;
-    String? cat;
-    var q = '';
+  Future<void> picker() {
     final name = damage ? 'للإتلاف' : (supply ? 'للتوريد' : (widget.kind == 'issue' ? 'للصرف' : 'للتحويل'));
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFFF2F5F8),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (c) => StatefulBuilder(builder: (c, set) {
-        final shown = products.where((p) => (cat == null || p['category'] == cat) && '${p['name']}'.toLowerCase().contains(q.toLowerCase())).toList();
-        return SizedBox(
-          height: MediaQuery.of(c).size.height * .86,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(children: [
-              Text('اختر صنف $name', style: const TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.bold)),
-              Text('${shown.length} صنف', style: const TextStyle(color: Colors.black54, fontSize: 12)),
-              const SizedBox(height: 8),
-              WField(hint: 'ابحث عن صنف', center: true, fill: Colors.white, onChanged: (v) => set(() => q = v)),
-              if (cats.isNotEmpty)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(children: [
-                    for (final x in cats)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-                        child: ChoiceChip(
-                          label: Text(x, style: const TextStyle(color: Colors.black87, fontSize: 12)),
-                          selected: cat == x,
-                          backgroundColor: Colors.white,
-                          selectedColor: C.hl,
-                          onSelected: (on) => set(() => cat = on ? x : null),
-                        ),
-                      ),
-                  ]),
-                ),
-              const SizedBox(height: 6),
-              Expanded(
-                child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: .66, crossAxisSpacing: 8, mainAxisSpacing: 8),
-                  itemCount: shown.length,
-                  itemBuilder: (_, i) {
-                    final p = shown[i];
-                    final img = '${p['image'] ?? ''}';
-                    final n = qtyIn(p);
-                    Widget button(IconData icon, double to) => InkWell(
-                          onTap: () {
-                            setQty(p, to);
-                            set(() {});
-                          },
-                          child: Padding(padding: const EdgeInsets.all(4), child: Icon(icon, size: 22, color: C.blue)),
-                        );
-                    return Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: n > 0 ? C.blue2 : Colors.black12)),
-                      child: Column(children: [
-                        Expanded(child: img.isNotEmpty && File(img).existsSync() ? Image.file(File(img), fit: BoxFit.contain, cacheWidth: 200) : const Icon(Icons.inventory_2_outlined, size: 44, color: C.blue2)),
-                        Text('${p['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 12, fontWeight: FontWeight.bold)),
-                        Text(available(p) <= 0 ? 'نفد' : money(p['buyprice'] as num), style: TextStyle(color: available(p) <= 0 ? C.red : C.blue, fontSize: 11)),
-                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          button(Icons.add_circle, n + 1),
-                          Text(money(n), style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-                          button(Icons.remove_circle, n - 1),
-                        ]),
-                      ]),
-                    );
-                  },
-                ),
-              ),
-              if (damage) Padding(padding: const EdgeInsets.all(6), child: Text('تكلفة الأصناف التالفة · ${lines.length} صنف / ${money(cost)}', style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold, fontSize: 13))),
-              GradBtn('تم', width: double.infinity, height: 44, onTap: () => Navigator.pop(c)),
-            ]),
-          ),
-        );
-      }),
+    return productPicker(
+      context, products,
+      buy: true,
+      title: 'اختر صنف $name',
+      badge: damage ? 'إتلاف' : (supply ? 'توريد' : (widget.kind == 'issue' ? 'صرف' : 'تحويل')),
+      totalLabel: damage ? 'تكلفة الأصناف التالفة' : 'إجمالي العملية',
+      onPick: addOne,
+      qtyOf: qtyIn,
+      unitOf: (p) => '${p['unit'] ?? ''}',
+      onStep: (p, d) => setQty(p, qtyIn(p) + d),
+      totals: () => (count: lines.length, total: cost),
     );
   }
 
