@@ -39,12 +39,43 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
     final since = DateTime.now().subtract(const Duration(days: 30)).toIso8601String();
     final sales = await d.rawQuery("SELECT prodId, SUM(quantity) q FROM product_traffic WHERE process = 'المبيعات' AND isArchived = 0 AND time >= ? GROUP BY prodId", [since]);
     final orders = await d.query('purchase_orders', columns: ['productName']);
+    final split = await loadLots(r);
     if (!mounted) return;
     setState(() {
       products = r;
+      lots = split;
       sold = {for (final x in sales) if (x['prodId'] != null) x['prodId'] as int: (x['q'] as num?)?.toDouble() ?? 0};
       ordered = {for (final x in orders) '${x['productName']}'};
     });
+  }
+
+  /// The stock on hand split into dated lots. What is left is taken to be from the newest
+  /// purchases; anything beyond them (opening stock) keeps the product's date, per store.
+  List<Map<String, Object?>> lots = [];
+
+  Future<List<Map<String, Object?>>> loadLots(List<Map<String, Object?>> items) async {
+    final d = await Db.get();
+    final bought = await d.query('buyinvoicestrans', where: 'returnedinvoice = 0 AND isArchived = 0', orderBy: '_id DESC');
+    final stock = await d.query('product_stock', where: 'qty > 0');
+    final out = <Map<String, Object?>>[];
+    for (final p in items) {
+      var left = (p['quantity'] as num).toDouble();
+      void take(double q, Object? date, Object? store) {
+        final part = q < left ? q : left;
+        if (part <= 0) return;
+        left -= part;
+        out.add({...p, 'quantity': part, 'expairy': date ?? p['expairy'], 'storageN': store ?? p['storageN']});
+      }
+
+      for (final b in bought.where((b) => b['product_id'] == p['_id'])) {
+        take((((b['quantity'] as num?) ?? 0) + ((b['bonus'] as num?) ?? 0)) * ((b['unitQty'] as num?) ?? 1).toDouble(), b['expiry'], b['storageName']);
+      }
+      for (final s in stock.where((s) => s['prodId'] == p['_id'])) {
+        take((s['qty'] as num).toDouble(), null, s['storage']);
+      }
+      take(left, null, null);
+    }
+    return out;
   }
 
   int? daysLeft(Map<String, Object?> p) {
@@ -249,7 +280,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
   @override
   Widget build(BuildContext context) {
     final expiry = Prefs.b('showExpiry');
-    final dated = [for (final p in products) if (daysLeft(p) != null && (p['quantity'] as num) > 0) p];
+    final dated = [for (final p in lots) if (daysLeft(p) != null && (p['quantity'] as num) > 0) p];
     final expiring = [for (final p in dated) if (daysLeft(p)! <= num0(days.text) && matches(p)) p]..sort((a, b) => daysLeft(a)!.compareTo(daysLeft(b)!));
     final low = [for (final p in products) if (qtyOf(p) <= limitOf(p)) p]..sort((a, b) => qtyOf(a).compareTo(qtyOf(b)));
     int within(int n) => dated.where((p) => daysLeft(p)! > 0 && daysLeft(p)! <= n).length;

@@ -59,6 +59,7 @@ class Db {
             ('buyinvoices', 'origInv INTEGER'),
             ('products', 'unit1Qty REAL'),
             ('saleinvoicestrans', 'serials TEXT'),
+            ('buyinvoicestrans', 'expiry TEXT'),
             ('buyinvoicestrans', 'serials TEXT'),
             ('store_moves', 'opNo INTEGER'),
             ('store_moves', 'cost REAL'),

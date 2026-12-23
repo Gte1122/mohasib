@@ -344,7 +344,14 @@ class Svc {
       });
 
       for (final l in lines) {
+        // every purchase is a lot of its own, dated by what was typed or else by the product
+        String? lotExpiry = l.expiry;
+        if (!sale && lotExpiry == null && l.productId != null) {
+          final have = await t.query('products', columns: ['expairy'], where: '_id = ?', whereArgs: [l.productId]);
+          if (have.isNotEmpty) lotExpiry = have.first['expairy'] as String?;
+        }
         await t.insert(kind.transTable, {
+          if (!sale) 'expiry': lotExpiry,
           'prodBarcode': l.barcode, 'unitName': l.unit, 'unitQty': l.factor, 'returnedinvoice': isReturn ? 1 : 0,
           'isArchived': 0, 'brandname': l.name, 'quantity': l.qty, 'price': l.price,
           'profit': sale ? lineProfit(l) : 0, 'bonus': l.bonus, 'total': l.total, 'time': time,
