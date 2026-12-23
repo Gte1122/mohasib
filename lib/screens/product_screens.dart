@@ -427,6 +427,15 @@ class _ProductFormState extends State<ProductForm> {
     return v.isEmpty ? unitName : v;
   }
 
+  /// Units of a saved product are shown but cannot be changed here.
+  Widget locked(Widget w) => isNew
+      ? w
+      : GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => blockToast(context, 'لا يمكن تعديل وحدة الصنف أو كميتها من شاشة التعديل'),
+          child: AbsorbPointer(child: w),
+        );
+
   Widget lbl(String t, TextEditingController ctl, {bool number = false, bool ro = false, String? hint, Widget? suffix, VoidCallback? onTap}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [label(t), WField(c: ctl, number: number, readOnly: ro, hint: hint, center: true, suffix: suffix, onTap: onTap)]);
 
@@ -771,6 +780,7 @@ class _ProductFormState extends State<ProductForm> {
             lbl('سعر البيع - جملة$u', c['price_1']!, number: true, hint: 'ادخل سعر البيع الثاني', suffix: mark),
             lbl('سعر البيع - حد أدنى للسعر$u', c['price_2']!, number: true, hint: 'ادخل سعر البيع الثالث', suffix: mark),
             if (sUnits) ...[
+              for (final w in <Widget>[
               const SizedBox(height: 10),
               // one row: the switch, and beside it "add a unit" until a first unit is chosen
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -808,6 +818,7 @@ class _ProductFormState extends State<ProductForm> {
                   Expanded(child: unitCount('unit3')),
                 ]),
               ],
+            ]) locked(w),
             ],
             lbl('الكمية المتوفرة في المخزن${named ? ' (بال$first)' : ''}', c['quantity']!, number: true, hint: 'ادخل الكمية كرصيد افتتاحي ان وجدت',
                 ro: !isNew, onTap: isNew ? null : () => blockToast(context, 'لتعديل الكمية استخدم فاتورة مشتريات، أو «توريد مخزني» من شاشة المخزن ← العمليات المخزنية')),

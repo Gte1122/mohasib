@@ -4,6 +4,7 @@ import '../db.dart';
 import '../prefs.dart';
 import '../services.dart';
 import '../scanner.dart';
+import '../sound_service.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'product_screens.dart';
@@ -266,6 +267,7 @@ class _StockMoveScreenState extends State<StockMoveScreen> {
       fail(context, available(p) <= 0 ? 'لا يمكن إضافة الصنف بسبب نفاد الكمية' : 'الكمية بالمخزن لا تكفي');
       return false;
     }
+    if (qty > qtyIn(p)) SoundService.scan(); // the same add sound as the invoices
     final i = lines.indexWhere((l) => l.productId == p['_id']);
     setState(() {
       if (qty <= 0) {

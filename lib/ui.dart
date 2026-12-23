@@ -253,8 +253,73 @@ class PeriodBar extends StatefulWidget {
 class _PeriodBarState extends State<PeriodBar> {
   int tab = 0;
   DateTime day = DateTime.now();
+  DateTime from = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime to = DateTime(DateTime.now().year, DateTime.now().month + 1, 0);
 
-  void emit([DateTimeRange? custom]) {
+  String dmy(DateTime d) => '${d.day}-${d.month}-${d.year}';
+
+  Future<DateTime?> askDate(DateTime initial) => showDatePicker(context: context, initialDate: initial, firstDate: DateTime(2000), lastDate: DateTime(2100), locale: const Locale('ar'));
+
+  Future<void> pickDay() async {
+    final d = await askDate(day);
+    if (d == null || !mounted) return;
+    setState(() => day = d);
+    emit();
+  }
+
+  Future<void> pickMonth() async {
+    var year = day.year;
+    final d = await showDialog<DateTime>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Dialog(
+          backgroundColor: C.bg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                IconButton(icon: const Icon(Icons.chevron_right, color: Colors.white), onPressed: () => set(() => year--)),
+                Text('$year', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                IconButton(icon: const Icon(Icons.chevron_left, color: Colors.white), onPressed: () => set(() => year++)),
+              ]),
+              for (var r = 0; r < 4; r++)
+                Row(children: [
+                  for (var m = r * 3; m < r * 3 + 3; m++)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: GradBtn(monthNames[m], outlined: !(year == day.year && m + 1 == day.month), on: year == day.year && m + 1 == day.month, onTap: () => Navigator.pop(c, DateTime(year, m + 1, 1))),
+                      ),
+                    ),
+                ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (d == null || !mounted) return;
+    setState(() => day = d);
+    emit();
+  }
+
+  Future<void> pickRange(bool start) async {
+    final d = await askDate(start ? from : to);
+    if (d == null || !mounted) return;
+    setState(() {
+      // keep from <= to
+      if (start) {
+        from = d;
+        if (to.isBefore(d)) to = d;
+      } else {
+        to = d;
+        if (from.isAfter(d)) from = d;
+      }
+    });
+    emit();
+  }
+
+  void emit() {
     switch (tab) {
       case 0:
         widget.onChanged(null);
@@ -266,18 +331,11 @@ class _PeriodBarState extends State<PeriodBar> {
         widget.onChanged(DateTimeRange(start: DateTime(day.year, day.month, 1), end: DateTime(day.year, day.month + 1, 0)));
         break;
       default:
-        if (custom != null) widget.onChanged(custom);
+        widget.onChanged(DateTimeRange(start: from, end: to));
     }
   }
 
-  Future<void> select(int i) async {
-    if (i == 3) {
-      final r = await showDateRangePicker(context: context, firstDate: DateTime(2000), lastDate: DateTime(2100), locale: const Locale('ar'));
-      if (r == null) return;
-      setState(() => tab = 3);
-      emit(r);
-      return;
-    }
+  void select(int i) {
     setState(() => tab = i);
     emit();
   }
@@ -313,7 +371,7 @@ class _PeriodBarState extends State<PeriodBar> {
               emit();
             },
           ),
-          Text(tab == 1 ? '${day.day}-${day.month}-${day.year}' : "${day.month}-${day.year} '${monthNames[day.month - 1]}'", style: const TextStyle(fontSize: 14)),
+          GradBtn(tab == 1 ? '${dmy(day)}${dmy(day) == dmy(DateTime.now()) ? ' (اليوم)' : ''}' : '${monthNames[day.month - 1]} ${day.year}', onTap: tab == 1 ? pickDay : pickMonth),
           IconButton(
             icon: const Icon(Icons.chevron_left),
             onPressed: () {
@@ -321,14 +379,16 @@ class _PeriodBarState extends State<PeriodBar> {
               emit();
             },
           ),
-          TextButton(
-            onPressed: () {
-              setState(() => day = DateTime.now());
-              emit();
-            },
-            child: Text(tab == 1 ? 'اليوم' : 'هذا الشهر', style: const TextStyle(fontSize: 12)),
-          ),
         ]),
+      if (tab == 3)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(children: [
+            Expanded(child: GradBtn(dmy(from), onTap: () => pickRange(true))),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('إلى', style: TextStyle(color: Colors.white))),
+            Expanded(child: GradBtn(dmy(to), onTap: () => pickRange(false))),
+          ]),
+        ),
     ]);
   }
 }
