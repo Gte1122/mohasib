@@ -1,3 +1,4 @@
+import 'companies_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../alerts.dart';
@@ -117,10 +118,13 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: C.card,
         child: SafeArea(
           child: ListView(children: [
-            const ListTile(
-              leading: CircleAvatar(backgroundColor: Colors.white12, child: Icon(Icons.person, color: Colors.white)),
-              title: Text('المحاسب', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              subtitle: CurrentUser(),
+            ListTile(
+              onTap: () async {
+                if (await allowed(context, 'عرض الإعدادات') && context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const CompaniesScreen()));
+              },
+              leading: const CircleAvatar(backgroundColor: Colors.white12, child: Icon(Icons.person, color: Colors.white)),
+              title: Text(Prefs.companies[Prefs.company] ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              subtitle: const CurrentUser(),
             ),
             const Divider(height: 1, color: Colors.white24),
             Builder(builder: (_) => Prefs.b('ratesInDrawer') ? const DrawerRates() : const SizedBox.shrink()),

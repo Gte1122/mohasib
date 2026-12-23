@@ -87,7 +87,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   /// Unsaved invoices, kept while the app is running.
   static final drafts = <String, (List<Line>, String)>{};
-  String get draftKey => '${widget.kind}_${widget.isReturn}';
+  String get draftKey => '${Prefs.company}_${widget.kind}_${widget.isReturn}';
   bool scanning = false;
 
   @override

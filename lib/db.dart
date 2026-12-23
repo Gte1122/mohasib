@@ -1,3 +1,4 @@
+import 'prefs.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -6,8 +7,9 @@ import 'package:sqflite/sqflite.dart';
 class Db {
   static Database? _db;
 
-  static Future<String> filePath() async =>
-      p.join(await getDatabasesPath(), 'mohasib.db');
+  static String _file(String company) => company.isEmpty ? 'mohasib.db' : 'mohasib_$company.db';
+  static Future<String> filePath() async => p.join(await getDatabasesPath(), _file(Prefs.company));
+  static Future<void> deleteCompany(String id) async => deleteDatabase(p.join(await getDatabasesPath(), _file(id)));
 
   static Future<Database> get() async =>
       _db ??= await openDatabase(

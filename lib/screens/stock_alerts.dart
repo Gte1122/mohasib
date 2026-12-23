@@ -177,6 +177,14 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
             counter('خلال 7 أيام', within(7), darkOrange, Colors.orange),
             counter('خلال 30 يوماً', within(30), C.card, C.teal),
           ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Text(
+                'قيمة معرضة للتلف (بتكلفة الشراء): ${{
+                  for (final x in expiring) '${x['currency'] ?? ''}'
+                }.map((cur) => '${money(expiring.where((x) => '${x['currency'] ?? ''}' == cur).fold<double>(0, (t, x) => t + ((x['buyprice'] as num?) ?? 0) * ((x['quantity'] as num?) ?? 0)))} ${cur.isEmpty ? Prefs.currency : cur}').join(' · ')}',
+                style: const TextStyle(color: Colors.orange, fontSize: 12)),
+          ),
           filters(days, 'expiryDays'),
           Expanded(
             child: expiring.isEmpty

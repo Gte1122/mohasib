@@ -78,7 +78,7 @@ class AlertBellState extends State<AlertBell> {
   int count = 0;
 
   Future<void> load() async {
-    final n = (await loadAlerts()).length;
+    final n = (await loadAlerts()).where((a) => a.kind == AlertKind.stock || a.kind == AlertKind.expiry).length;
     if (mounted) setState(() => count = n);
   }
 
@@ -90,10 +90,10 @@ class AlertBellState extends State<AlertBell> {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: 'الإشعارات',
-        icon: Badge(label: Text('$count'), child: const Icon(Icons.notifications)),
+        tooltip: 'تنبيهات المخزون',
+        icon: Badge(isLabelVisible: count > 0, backgroundColor: Colors.red, label: Text(count > 99 ? '+99' : '$count'), child: const Icon(Icons.notifications)),
         onPressed: () async {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => const AlertsScreen()));
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const StockAlertsScreen()));
           load();
         },
       );
