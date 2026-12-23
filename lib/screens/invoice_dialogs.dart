@@ -206,7 +206,7 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
       }
 
       Widget round(IconData icon, Color color, double d) => IconButton(onPressed: () => step(d), icon: CircleAvatar(radius: 14, backgroundColor: color, child: Icon(icon, color: Colors.white, size: 18)));
-      Widget mark() => Padding(padding: const EdgeInsets.all(10), child: Text(sym, style: const TextStyle(color: C.blue, fontWeight: FontWeight.bold)));
+      Widget mark() => Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: Text(sym, style: const TextStyle(color: Color(0xFF00ACC1), fontWeight: FontWeight.bold)));
       Widget row(String label, Widget field, {VoidCallback? onTap, bool on = false}) => Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Row(children: [
@@ -221,7 +221,7 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               Expanded(child: field),
             ]),
           );
-      Widget priceField() => WField(c: price, number: true, center: true, readOnly: priceLocked, suffix: mark(), onChanged: (_) => set(() {}));
+      Widget priceField() => WField(dense: true, c: price, number: true, center: true, readOnly: priceLocked, suffix: mark(), onChanged: (_) => set(() {}));
       // the price in the product's own currency, when the invoice uses another one
       Widget converted() => rate > 0 && rate != 1
           ? Align(
@@ -273,10 +273,10 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               Text('الكمية بالـ$unit', style: white),
               const Spacer(),
               round(Icons.remove, C.red2, -1),
-              SizedBox(width: 72, child: WField(c: qty, number: true, center: true, onChanged: (_) => set(() {}))),
+              SizedBox(width: 72, child: WField(dense: true, c: qty, number: true, center: true, onChanged: (_) => set(() {}))),
               round(Icons.add, C.green, 1),
             ]),
-            if (Prefs.b('bonus', true)) row('البونص', WField(c: bonus, number: true, center: true, hint: '0')),
+            if (Prefs.b('bonus', true)) row('البونص', WField(dense: true, c: bonus, number: true, center: true, hint: '0')),
             if (useSerial) ...[
               const SizedBox(height: 10),
               GradBtn('إضغط لتحديد الرقم التسلسلي (${serials.length})', width: double.infinity, onTap: () async {
@@ -289,7 +289,7 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               for (final (i, label) in const ['سعر تجزئة', 'سعر جملة', 'حد أدنى للسعر'].indexed) ...[
                 row(
                   label,
-                  i == picked ? priceField() : WField(c: TextEditingController(text: plain(tierValue(columns[i]).toDouble())), readOnly: true, center: true, suffix: mark()),
+                  i == picked ? priceField() : WField(dense: true, c: TextEditingController(text: plain(tierValue(columns[i]).toDouble())), readOnly: true, center: true, suffix: mark()),
                   on: i == picked,
                   onTap: priceLocked || tierValue(columns[i]) <= 0 ? null : () => set(() {
                         picked = i;
@@ -308,7 +308,7 @@ Future<bool?> editLineDialog(BuildContext context, Line l, Map<String, Object?>?
               row(
                 'تاريخ إنتهاء الصنف',
                 Row(children: [
-                  Expanded(child: WField(c: TextEditingController(text: date == null ? '' : '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}'), readOnly: true, center: true, onTap: pickDate)),
+                  Expanded(child: WField(dense: true, c: TextEditingController(text: date == null ? '' : '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}'), readOnly: true, center: true, onTap: pickDate)),
                   IconButton(onPressed: pickDate, icon: const Icon(Icons.calendar_month, color: Colors.white)),
                 ]),
                 onTap: pickDate,

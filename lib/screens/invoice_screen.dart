@@ -300,6 +300,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         l.price = prices[l]!.$1;
         l.cost = prices[l]!.$2;
         listPrice[l] = l.price;
+        l.rev++;
       }
       discount.clear();
     });

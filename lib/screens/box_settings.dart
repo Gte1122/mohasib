@@ -276,7 +276,7 @@ class DrawerRates extends StatefulWidget {
 }
 
 class _DrawerRatesState extends State<DrawerRates> {
-  List<String> foreign = []; // currencies of the boxes other than the main one
+  List<((String, String), String, double?)> rows = [];
   final fields = <String, TextEditingController>{};
   final changed = <String>{};
 
@@ -287,52 +287,48 @@ class _DrawerRatesState extends State<DrawerRates> {
   }
 
   Future<void> load() async {
-    final used = {for (final b in await listBoxes(all: true)) boxCurrency(b)}..remove(Prefs.currency);
-    final saved = {for (final r in await (await Db.get()).query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
+    final r = await loadRates();
     if (!mounted) return;
     setState(() {
-      foreign = used.toList();
-      for (final c in foreign) {
-        final r = saved[c];
-        // 1 is the stored «never entered»: the field stays empty
-        fields[c] = TextEditingController(text: r == null || r <= 0 || r == 1 ? '' : money(r).replaceAll(',', ''));
+      rows = r;
+      for (final (p, _, v) in rows) {
+        fields[pairKey(p.$1, p.$2)] = TextEditingController(text: v == null ? '' : money(v).replaceAll(',', ''));
       }
     });
   }
 
-  Future<void> save(String c) async {
-    final v = num0(fields[c]!.text).toDouble();
+  Future<void> save((String, String) p, String big) async {
+    final k = pairKey(p.$1, p.$2);
+    final v = num0(fields[k]!.text).toDouble();
     if (v <= 0) return;
-    await storeRate((c, Prefs.currency), c, v);
-    if (!mounted) return;
-    setState(() => changed.remove(c));
-    toast(context, 'تم حفظ أسعار الصرف');
+    await storeRate(p, big, v);
+    changed.remove(k);
+    await load(); // derived pairs follow the new rate
+    if (mounted) toast(context, 'تم حفظ أسعار الصرف');
   }
 
   @override
-  Widget build(BuildContext context) => foreign.isEmpty
+  Widget build(BuildContext context) => rows.isEmpty
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('أسعار الصرف', style: TextStyle(color: Colors.white70, fontSize: 11)),
-            for (final c in foreign)
+            for (final (p, big, _) in rows)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Row(children: [
-                  Text('1 $c = ', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                  Expanded(child: WField(c: fields[c], number: true, center: true, onChanged: (_) => setState(() => changed.add(c)), onSubmitted: (_) => save(c))),
-                  const SizedBox(width: 4),
-                  Text(currencySymbol(Prefs.currency), style: const TextStyle(color: C.blue2, fontWeight: FontWeight.bold)),
-                  if (changed.contains(c)) IconButton(icon: const Icon(Icons.check, color: Colors.green), onPressed: () => save(c)),
+                  Text('1 $big = ', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                  Expanded(child: WField(dense: true, c: fields[pairKey(p.$1, p.$2)], number: true, center: true, onChanged: (_) => setState(() => changed.add(pairKey(p.$1, p.$2))), onSubmitted: (_) => save(p, big))),
+                  const SizedBox(width: 6),
+                  SizedBox(width: 28, child: Text(currencySymbol(big == p.$1 ? p.$2 : p.$1), style: const TextStyle(color: Color(0xFF26C6DA), fontWeight: FontWeight.bold))),
+                  if (changed.contains(pairKey(p.$1, p.$2))) IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.check, color: Colors.green), onPressed: () => save(p, big)),
                 ]),
               ),
           ]),
         );
 }
 
-/// «أسعار الصرف» between the main currency and the other box currencies.
-/// currencies.rate keeps the value of one unit in the main currency.
 class RatesScreen extends StatefulWidget {
   const RatesScreen({super.key});
   @override

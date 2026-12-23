@@ -202,7 +202,9 @@ class WField extends StatelessWidget {
   /// A required field left empty: red border and red hint.
   final bool error;
   final VoidCallback? onTap;
-  const WField({super.key, this.onTap, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false});
+  /// Short field with bold text.
+  final bool dense;
+  const WField({super.key, this.dense = false, this.onTap, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false});
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (label != null) Padding(padding: const EdgeInsets.only(bottom: 4, top: 8), child: Text(label!, style: const TextStyle(fontSize: 12, color: Colors.white70))),
@@ -219,7 +221,7 @@ class WField extends StatelessWidget {
           onSubmitted: onSubmitted,
           textAlign: center ? TextAlign.center : TextAlign.start,
           keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-          style: const TextStyle(color: Colors.black87, fontSize: 14),
+          style: TextStyle(color: Colors.black87, fontSize: 14, fontWeight: dense ? FontWeight.bold : FontWeight.normal),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(color: error ? C.red : Colors.black38, fontSize: 13),
@@ -227,7 +229,8 @@ class WField extends StatelessWidget {
             filled: true,
             fillColor: fill,
             isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: dense ? 7 : 11),
+            suffixIconConstraints: dense ? const BoxConstraints(minHeight: 30, minWidth: 36) : null,
             prefixIcon: prefix,
             suffixIcon: suffix,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
