@@ -424,26 +424,62 @@ class NumberingSettings extends StatefulWidget {
 }
 
 class _NumberingSettingsState extends State<NumberingSettings> {
-  late final c = {for (final k in ['clientVoucher', 'supplierVoucher', 'buyStart', 'saleStart']) k: TextEditingController(text: '${Prefs.i(k, k.endsWith('Voucher') ? 0 : 9999)}')};
+  late final c = {for (final k in ['clientVoucher', 'supplierVoucher', 'buyStart', 'saleStart']) k: TextEditingController(text: money(Prefs.i(k, k.endsWith('Voucher') ? 1 : 9999)))};
+
+  static OutlineInputBorder ring(Color color) => OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: color, width: 2));
+
+  Widget number(String key, String title, String help) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white12)),
+        child: Row(children: [
+          Text(title, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+          IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.help_outline, color: Colors.white70, size: 18),
+              onPressed: () => showDialog(context: context, builder: (_) => BlurDialog(title: title, children: [Text(help, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white))]))),
+          const Spacer(),
+          SizedBox(
+            width: 150,
+            child: TextField(
+              controller: c[key],
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.number,
+              style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold),
+              decoration: InputDecoration(isDense: true, filled: true, fillColor: C.field, contentPadding: const EdgeInsets.symmetric(vertical: 8), enabledBorder: ring(Colors.transparent), focusedBorder: ring(C.blue2)),
+              onChanged: (v) {
+                final n = int.tryParse(v.replaceAll(',', ''));
+                if (n != null) Prefs.setI(key, n);
+              },
+            ),
+          ),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'إعدادات ترقيم السندات والفواتير',
-        bottom: saveBar(context, () async {
-          for (final e in c.entries) {
-            await Prefs.setI(e.key, int.tryParse(e.value.text) ?? (e.key.endsWith('Voucher') ? 0 : 9999));
-          }
-        }),
         body: ListView(children: [
-          SettingToggle('ترقيم سندات القبض والصرف تلقائيًا', 'لزيادة أرقام السندات للعملاء والموردين بشكل تلقائي بعد كل عملية', Prefs.b('autoVoucher'), (v) async {
-            await Prefs.setB('autoVoucher', v);
-            setState(() {});
-          }),
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white12)),
+            child: SwitchListTile(
+              value: Prefs.b('autoVoucher'),
+              activeTrackColor: C.blue2,
+              title: const Text('ترقيم سندات القبض والصرف تلقائيًا', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+              subtitle: const Text('لزيادة أرقام السندات للعملاء والموردين بشكل تلقائي بعد كل عملية', style: TextStyle(color: Colors.white70, fontSize: 11)),
+              onChanged: (v) async {
+                await Prefs.setB('autoVoucher', v);
+                setState(() {});
+              },
+            ),
+          ),
           if (Prefs.b('autoVoucher')) ...[
-            NumSetting('رقم سند العميل', null, c['clientVoucher']!, (v) => Prefs.setI('clientVoucher', int.tryParse(v) ?? 0)),
-            NumSetting('رقم سند المورد', null, c['supplierVoucher']!, (v) => Prefs.setI('supplierVoucher', int.tryParse(v) ?? 0)),
+            number('clientVoucher', 'رقم سند العميل', 'رقم أول سند للعملاء، وتزيد السندات التالية عليه تلقائيًا.'),
+            number('supplierVoucher', 'رقم سند المورد', 'رقم أول سند للموردين، وتزيد السندات التالية عليه تلقائيًا.'),
           ],
-          NumSetting('رقم فاتورة المشتريات', null, c['buyStart']!, (v) => Prefs.setI('buyStart', int.tryParse(v) ?? 9999)),
-          NumSetting('رقم فاتورة المبيعات', null, c['saleStart']!, (v) => Prefs.setI('saleStart', int.tryParse(v) ?? 9999)),
+          number('buyStart', 'رقم فاتورة المشتريات', 'آخر رقم فاتورة مشتريات، والفاتورة التالية تزيد عليه.'),
+          number('saleStart', 'رقم فاتورة المبيعات', 'آخر رقم فاتورة مبيعات، والفاتورة التالية تزيد عليه.'),
         ]),
       );
 }

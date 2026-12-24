@@ -188,7 +188,7 @@ class _PartyFormState extends State<PartyForm> {
             label('الإسم بالكامل'),
             Row(children: [
               Expanded(child: WField(c: name, center: true, hint: 'اسم $who', error: tried && name.text.trim().isEmpty, onChanged: (_) => setState(() {}))),
-              IconButton(icon: const Icon(Icons.add_box, color: C.blue2), onPressed: fromContacts),
+              IconButton(tooltip: 'حفظ سريع', icon: const Icon(Icons.add_box, color: C.blue2), onPressed: save),
             ]),
             field('رقم الهاتف', phone, number: true),
             field('العنوان', address),

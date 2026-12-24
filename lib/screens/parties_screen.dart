@@ -383,11 +383,74 @@ class _PartyStatementState extends State<PartyStatement> {
 
   List<String> get currencies => [Prefs.currency, for (final s in const [2, 3]) if (party['cur$s'] != null) '${party['cur$s']}'];
 
+  /// A movement that only adds to the debt is a credit one; the rest moved money.
+  bool onCredit(Map<String, Object?> e) {
+    double v(String k) => ((e[k] as num?) ?? 0).toDouble();
+    return client ? v('onHim') > 0 && v('forHim') == 0 : v('forHim') > 0 && v('onHim') == 0;
+  }
+
+  void contactAndFilter() {
+    final who = client ? 'العميل' : 'المورد';
+    final phone = '${party['phone'] ?? ''}'.trim();
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    Widget contact(IconData icon, Color color, Uri uri) => IconButton(
+        iconSize: 34,
+        icon: Icon(icon, color: color),
+        onPressed: phone.isEmpty ? () => toast(context, 'لا يوجد رقم هاتف') : () => launchUrl(uri, mode: LaunchMode.externalApplication));
+    showDialog(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => BlurDialog(
+          title: 'تواصل مع $who',
+          children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              contact(Icons.sms, Colors.amber, Uri(scheme: 'sms', path: phone)),
+              contact(Icons.chat, Colors.green, Uri.parse('https://wa.me/$digits')),
+              contact(Icons.phone, Colors.lightBlueAccent, Uri(scheme: 'tel', path: phone)),
+            ]),
+            const SizedBox(height: 10),
+            const Text('الفرز حسب نوع العملية', style: TextStyle(color: Colors.white)),
+            const SizedBox(height: 8),
+            Row(children: [
+              for (final (name, value) in const [('الكل', null), ('نقدا', 0), ('آجل', 1)])
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: GradBtn(name, height: 36, outlined: true, on: payFilter == value, onTap: () {
+                      setState(() => payFilter = value);
+                      set(() {});
+                    }),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              const Text('ترتيب العمليات : ', style: TextStyle(color: Colors.white)),
+              Expanded(
+                child: DropdownButton<bool>(
+                  value: newestFirst,
+                  isExpanded: true,
+                  dropdownColor: C.blue2,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  items: const [DropdownMenuItem(value: true, child: Text('الأحدث أولًا')), DropdownMenuItem(value: false, child: Text('الأقدم أولًا'))],
+                  onChanged: (v) {
+                    setState(() => newestFirst = v!);
+                    set(() {});
+                  },
+                ),
+              ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Map<String, Object?>> get shown {
     final from = range?.start.toIso8601String(), to = range?.end.add(const Duration(days: 1)).toIso8601String();
     final list = ledger.where((e) {
       final time = '${e['time']}';
-      return (payFilter == null || e['payMeth'] == payFilter) &&
+      return (payFilter == null || (payFilter == 1) == onCredit(e)) &&
           ('${e['currency'] ?? Prefs.currency}') == currency &&
           (from == null || (time.compareTo(from) >= 0 && time.compareTo(to!) < 0)) &&
           '${e['process']} ${e['notes'] ?? ''}'.contains(q);
@@ -445,8 +508,19 @@ class _PartyStatementState extends State<PartyStatement> {
           await SharePlus.instance.share(ShareParams(files: [XFile.fromData(utf8.encode('\uFEFF$csv'), mimeType: 'text/csv')], fileNameOverrides: ['statement_${widget.partyId}.csv']));
         }
 
-        Future<void> confirmation(bool preview, [bool image = false]) => PdfService.report('مصادقة حساب $who: ${party['name']}', const ['العملة', 'الرصيد'],
-            [for (final x in currencies) [x, money(balanceIn(party, x, Prefs.currency))]], preview: preview, image: image);
+        Future<void> confirmation(bool preview, [bool image = false]) {
+          final rows = [
+            for (final x in currencies)
+              [money(balanceIn(party, x, Prefs.currency).abs()), x, (balanceIn(party, x, Prefs.currency) >= 0) == client ? 'الرصيد عليكم' : 'الرصيد لكم']
+          ];
+          final today = DateTime.now();
+          return PdfService.report('مصادقة الأرصدة - $who: ${party['name']}', const ['المبلغ', 'العملة', 'البيان'], rows,
+              note: 'تحية طيبة وبعد،\nنرجو مطابقة الرصيد أعلاه المسجل لدينا حتى تاريخ ${today.day}/${today.month}/${today.year} والمصادقة عليه.\n'
+                  'يعد الرصيد صحيحا إذا لم يصلنا اعتراض خلال خمسة عشر يوما.\n\n'
+                  'مدير الحسابات: ....................        عن ${party['name']}: ....................\n'
+                  'التوقيع: ....................        التوقيع: ....................',
+              preview: preview, image: image);
+        }
 
         Widget pick(String label, bool on, VoidCallback tap) =>
             Expanded(child: Padding(padding: const EdgeInsets.all(3), child: GradBtn(label, height: 34, outlined: true, on: on, onTap: () => set(tap))));
@@ -508,24 +582,7 @@ class _PartyStatementState extends State<PartyStatement> {
         actions: [
           if (all.length > 1)
             IconButton(tooltip: 'تغيير العملة', icon: const Icon(Icons.currency_exchange), onPressed: () => setState(() => currency = all[(all.indexOf(currency) + 1) % all.length])),
-          PopupMenuButton<int>(
-            icon: const Icon(Icons.filter_list),
-            onSelected: (v) {
-              setState(() {
-                if (v == 4) {
-                  newestFirst = !newestFirst;
-                } else {
-                  payFilter = v < 0 ? null : v;
-                }
-              });
-              if (v != 4) toast(context, 'تم عرض العمليات حسب نوع الدفع : ${v < 0 ? 'الكل' : _payNames[v]}');
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: -1, child: Text('الكل')),
-              for (var i = 0; i < _payNames.length; i++) PopupMenuItem(value: i, child: Text(_payNames[i])),
-              PopupMenuItem(value: 4, child: Text(newestFirst ? 'الأقدم أولًا' : 'الأحدث أولًا')),
-            ],
-          ),
+          IconButton(tooltip: 'تواصل وفرز', icon: const Icon(Icons.filter_list), onPressed: contactAndFilter),
           IconButton(tooltip: 'طباعة', icon: const Icon(Icons.print), onPressed: printDialog),
         ],
       ),
