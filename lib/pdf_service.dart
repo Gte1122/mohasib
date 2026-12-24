@@ -76,10 +76,6 @@ class PdfService {
 
   /// A4 by default, or a 58mm receipt when [roll] is set.
   static Future<Uint8List> invoice(Kind kind, int invId, {bool roll = false, double? rollMm, bool dispatch = false}) async {
-    if (!roll && !dispatch && !Thermal.a4) {
-      roll = true;
-      rollMm = Thermal.wide ? 80 : null;
-    }
     _mono = roll;
     final d = await Db.get();
     final inv = (await d.query(kind.invTable, where: '_id = ?', whereArgs: [invId])).first;
@@ -273,7 +269,7 @@ class PdfService {
 
   static Future<void> share(Kind kind, int invId) async {
     final bytes = await invoice(kind, invId);
-    await Printing.sharePdf(bytes: bytes, filename: 'invoice_$invId.pdf');
+    await Printing.sharePdf(bytes: bytes, filename: fileName('${kind == Kind.sale ? 'فاتورة_مبيعات' : 'فاتورة_مشتريات'} $invId', 'pdf'));
   }
 
   static Future<void> print(Kind kind, int invId, {bool roll = false}) async {
@@ -283,7 +279,7 @@ class PdfService {
       if (action == 'share') return share(kind, invId);
       if (action == 'image') {
         await for (final page in Printing.raster(await invoice(kind, invId), dpi: 150)) {
-          await SharePlus.instance.share(ShareParams(files: [XFile.fromData(await page.toPng(), mimeType: 'image/png')], fileNameOverrides: ['invoice_$invId.png']));
+          await SharePlus.instance.share(ShareParams(files: [XFile.fromData(await page.toPng(), mimeType: 'image/png')], fileNameOverrides: [fileName('${kind == Kind.sale ? 'فاتورة_مبيعات' : 'فاتورة_مشتريات'} $invId', 'png')]));
         }
         return;
       }
@@ -300,7 +296,7 @@ class PdfService {
       await Printing.layoutPdf(onLayout: (_) => invoice(kind, invId, roll: roll));
       return;
     }
-    await openWithApp(await invoice(kind, invId, roll: roll), 'invoice_$invId.pdf', pdfMime);
+    await openWithApp(await invoice(kind, invId, roll: roll), fileName('${kind == Kind.sale ? 'فاتورة_مبيعات' : 'فاتورة_مشتريات'} $invId', 'pdf'), pdfMime);
   }
 
   /// The newest sales invoice; false when there is none yet.
@@ -325,19 +321,21 @@ class PdfService {
     );
   }
 
-  /// The paper chosen for the printer: a 58 or 80 mm roll, or A4.
-  static PdfPageFormat get reportPaper => Thermal.a4 ? PdfPageFormat.a4 : PdfPageFormat((Thermal.wide ? 80 : 58) * PdfPageFormat.mm, 297 * PdfPageFormat.mm);
-  static double get reportMargin => Thermal.a4 ? 24 : 6;
+  /// The roll chosen on the home screen, for the thermal printer exports.
+  static PdfPageFormat get rollPaper => PdfPageFormat((Thermal.wide ? 80 : 58) * PdfPageFormat.mm, 297 * PdfPageFormat.mm);
+
+  /// A file name from a report's own title and number.
+  static String fileName(String title, String ext) => '${title.trim().replaceAll(RegExp(r'[\\/:*?"<>|()\s]+'), '_')}.$ext';
 
   /// A report with statistic boxes and any number of tables. Cells are given right to left.
-  static Future<Uint8List> sections(String title, List<(String, String)> stats, List<(String?, List<String>, List<List<String>>)> tables) async {
-    _mono = !Thermal.a4;
+  static Future<Uint8List> sections(String title, List<(String, String)> stats, List<(String?, List<String>, List<List<String>>)> tables, {bool roll = false}) async {
+    _mono = roll;
     final (font, bold) = await PdfFontService.cairo();
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(_flow(
-      pageFormat: reportPaper,
+      pageFormat: roll ? rollPaper : PdfPageFormat.a4,
       textDirection: pw.TextDirection.rtl,
-      margin: pw.EdgeInsets.all(reportMargin),
+      margin: pw.EdgeInsets.all(roll ? 6 : 24),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
         _letterhead(roll: _mono),
@@ -378,13 +376,13 @@ class PdfService {
 
   /// Generic table report as PDF (used by the report screens).
   static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false, String note = '', bool roll = false, bool printer = false}) async {
-    _mono = roll || !Thermal.a4;
+    _mono = roll;
     final (font, bold) = await PdfFontService.cairo();
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(_flow(
-      pageFormat: roll ? const PdfPageFormat(80 * PdfPageFormat.mm, 297 * PdfPageFormat.mm) : reportPaper,
+      pageFormat: roll ? rollPaper : PdfPageFormat.a4,
       textDirection: pw.TextDirection.rtl,
-      margin: pw.EdgeInsets.all(roll ? 6 : reportMargin),
+      margin: pw.EdgeInsets.all(roll ? 6 : 24),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
         _letterhead(roll: _mono),
@@ -412,13 +410,13 @@ class PdfService {
     } else if (image) {
       await for (final page in Printing.raster(bytes, pages: [0], dpi: 150)) {
         final png = await page.toPng();
-        await SharePlus.instance.share(ShareParams(files: [XFile.fromData(png, mimeType: 'image/png')], fileNameOverrides: ['report.png']));
+        await SharePlus.instance.share(ShareParams(files: [XFile.fromData(png, mimeType: 'image/png')], fileNameOverrides: [fileName(title, 'png')]));
         break;
       }
     } else if (preview) {
-      await openWithApp(bytes, 'report.pdf', pdfMime);
+      await openWithApp(bytes, fileName(title, 'pdf'), pdfMime);
     } else {
-      await Printing.sharePdf(bytes: bytes, filename: 'report.pdf');
+      await Printing.sharePdf(bytes: bytes, filename: fileName(title, 'pdf'));
     }
   }
 

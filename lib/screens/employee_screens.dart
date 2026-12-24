@@ -112,8 +112,10 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
     final now = DateTime.now();
     var sum = 0.0;
     final all = <_Line>[];
+    ids.clear();
     for (final r in trans) {
       final t = DateTime.parse('${r['time']}');
+      ids[t] = r['_id'] as int;
       final m = ((r['money'] as num?) ?? 0).toDouble();
       if (t.year == now.year && t.month == now.month) sum += m;
       final note = '${r['notes'] ?? ''}';
@@ -123,7 +125,11 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
       all.add((time: DateTime.parse('${r['inTime']}'), text: 'تسجيل حضور', money: 0, color: Colors.green));
       if (r['outTime'] != null) all.add((time: DateTime.parse('${r['outTime']}'), text: 'تسجيل انصراف', money: 0, color: Colors.orange));
     }
-    final created = DateTime.tryParse('${emp['created'] ?? ''}');
+    // accounts saved before the creation date was kept: the oldest movement stands for it
+    var created = DateTime.tryParse('${emp['created'] ?? ''}');
+    for (final l in all) {
+      if (emp['created'] == null && (created == null || l.time.isBefore(created))) created = l.time;
+    }
     if (created != null) all.add((time: created, text: 'تم إضافة الحساب', money: 0, color: null));
     all.sort((a, b) => b.time.compareTo(a.time));
     if (mounted) {
@@ -203,9 +209,12 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
     if (report && mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeReport(emp: emp)));
   }
 
+  /// Movement numbers by time, to name the voucher and its file.
+  final ids = <DateTime, int>{};
+
   void printVoucher(_Line l) => printReport(
         context,
-        () => ReportDoc('${l.money == 0 ? l.text : l.money < 0 ? 'سند قبض' : 'سند صرف'} ${emp['name']}', sections: [
+        () => ReportDoc('${l.money == 0 ? l.text : l.money < 0 ? 'سند قبض' : 'سند صرف'} ${ids[l.time] ?? 0} ${emp['name']}', sections: [
           ReportSection(['البيان', 'القيمة'], [
             ['التاريخ', '${_day(l.time)} ${_clock(l.time)}'],
             ['الحساب', '${emp['name']}'],
@@ -267,12 +276,12 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
         Expanded(
           child: ListView.builder(
             itemCount: list.length,
-            itemBuilder: (_, i) => TRow([
+            itemBuilder: (_, i) => MediaQuery(data: MediaQuery.of(context).copyWith(boldText: false, textScaler: TextScaler.noScaling), child: TRow([
               Text(whenText(list[i].time), style: const TextStyle(fontSize: 10)),
               Text(list[i].text, style: TextStyle(fontSize: 12, color: list[i].color)),
               amount(list[i].money, list[i].money < 0, const Color(0xFF8EE08E)),
               amount(list[i].money, list[i].money > 0, const Color(0xFFF4A7A0)),
-            ], index: i, divider: true, onTap: () => printVoucher(list[i])),
+            ], index: i, divider: true, onTap: () => printVoucher(list[i]))),
           ),
         ),
       ]),

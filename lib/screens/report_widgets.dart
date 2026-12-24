@@ -1,3 +1,4 @@
+import '../thermal.dart';
 import 'package:flutter/material.dart';
 import '../stat_cards.dart';
 import 'package:printing/printing.dart';
@@ -51,6 +52,16 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widg
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (header != null) header,
               ExportChoices(excel: excel, onExcel: (v) => set(() => excel = v), label: label ?? (excel ? 'تقرير إكسل' : 'تقرير PDF'), onAction: (a) => Navigator.pop(c, a)),
+              if (!excel) ...[
+                const SizedBox(height: 10),
+                const Text('مستند للطابعة الحرارية', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                const SizedBox(height: 8),
+                Row(children: [
+                  for (final (name, a) in const [('فتح', 'roll_open'), ('مشاركة', 'roll_share'), ('مشاركة كصورة', 'roll_image')])
+                    Expanded(child: Padding(padding: const EdgeInsets.all(3), child: FittedBox(fit: BoxFit.scaleDown, child: GradBtn(name, height: 44, onTap: () => Navigator.pop(c, a))))),
+                ]),
+                IconButton(iconSize: 40, icon: const Icon(Icons.print, color: Colors.white), onPressed: () => Navigator.pop(c, 'roll_print')),
+              ],
               if (footer != null) footer,
             ]),
           ),
@@ -59,6 +70,8 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widg
     ),
   );
   if (action == null || !context.mounted) return;
+  final roll = action.startsWith('roll_');
+  final act = roll ? action.substring(5) : action;
   showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -84,26 +97,30 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widg
     if (excel) {
       final bytes = xlsxBytes(doc.asSheet);
       done();
-      if (action == 'open') {
-        await openWithApp(bytes, 'report.xlsx', xlsxMime);
+      if (act == 'open') {
+        await openWithApp(bytes, PdfService.fileName(doc.title, 'xlsx'), xlsxMime);
       } else {
-        await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: xlsxMime)], fileNameOverrides: ['report.xlsx']));
+        await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: xlsxMime)], fileNameOverrides: [PdfService.fileName(doc.title, 'xlsx')]));
       }
     } else {
-      final bytes = await PdfService.sections(doc.title, doc.stats, [for (final s in doc.sections) (s.title, s.head, s.rows)]);
-      if (action == 'image') {
+      final bytes = await PdfService.sections(doc.title, doc.stats, [for (final s in doc.sections) (s.title, s.head, s.rows)], roll: roll);
+      final named = PdfService.fileName(doc.title, 'pdf');
+      if (act == 'print') {
+        done();
+        await Thermal.printPdf(bytes);
+      } else if (act == 'image') {
         final files = <XFile>[];
         await for (final page in Printing.raster(bytes, dpi: 130)) {
           files.add(XFile.fromData(await page.toPng(), mimeType: 'image/png'));
         }
         done();
-        await SharePlus.instance.share(ShareParams(files: files, fileNameOverrides: [for (var i = 0; i < files.length; i++) 'report_${i + 1}.png']));
+        await SharePlus.instance.share(ShareParams(files: files, fileNameOverrides: [for (var i = 0; i < files.length; i++) PdfService.fileName('${doc.title} ${i + 1}', 'png')]));
       } else {
         done();
-        if (action == 'open') {
-          await openWithApp(bytes, 'report.pdf', pdfMime);
+        if (act == 'open') {
+          await openWithApp(bytes, named, pdfMime);
         } else {
-          await Printing.sharePdf(bytes: bytes, filename: 'report.pdf');
+          await Printing.sharePdf(bytes: bytes, filename: named);
         }
       }
     }

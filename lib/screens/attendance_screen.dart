@@ -41,16 +41,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   /// Checked in and not yet out; a day-old open record counts as forgotten.
   bool present(Map<String, Object?>? r) => r != null && r['outTime'] == null && DateTime.now().difference(DateTime.parse('${r['inTime']}')).inHours < 24;
 
-  Future<bool> ask(String title, List<Widget> body, String ok) async =>
+  Future<bool> ask(String title, List<Widget> body, String ok, {Color? color}) async =>
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
+          title: Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, color: color, fontWeight: FontWeight.bold)),
           content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: body)),
           actionsAlignment: MainAxisAlignment.center,
           actions: [
             GradBtn('رجوع', red: true, width: 100, onTap: () => Navigator.pop(c, false)),
-            GradBtn(ok, width: 120, onTap: () => Navigator.pop(c, true)),
+            color == null
+                ? GradBtn(ok, width: 120, onTap: () => Navigator.pop(c, true))
+                : FilledButton(style: FilledButton.styleFrom(backgroundColor: color), onPressed: () => Navigator.pop(c, true), child: Text(ok, style: const TextStyle(color: Colors.white))),
           ],
         ),
       ) ==
@@ -89,7 +91,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           const SizedBox(height: 14),
         ],
         Text('هل تريد تسجيل ${out ? 'الانصراف' : 'الحضور'} الآن؟'),
-      ], out ? 'تسجيل الانصراف' : 'تسجيل الحضور');
+      ], out ? 'تسجيل الانصراف' : 'تسجيل الحضور', color: out ? const Color(0xFFE07A2E) : const Color(0xFF2E9D46));
       if (!sure) return;
       final d = await Db.get();
       final day = now.toIso8601String().substring(0, 10);
@@ -122,7 +124,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         leading: CircleAvatar(backgroundColor: color.withAlpha(30), child: Text(name.isEmpty ? '' : name.characters.first, style: TextStyle(color: color, fontWeight: FontWeight.bold))),
         title: Text(name, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
         subtitle: Text(status, style: TextStyle(color: color, fontSize: 12)),
-        trailing: const Icon(Icons.chevron_left, color: Colors.black45),
+        trailing: FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: present(r) ? const Color(0xFFE07A2E) : const Color(0xFF2E9D46)),
+          onPressed: () => record(emp),
+          child: Text(present(r) ? 'انصراف' : 'حضور', style: const TextStyle(color: Colors.white)),
+        ),
       ),
     );
   }
