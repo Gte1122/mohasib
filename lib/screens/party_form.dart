@@ -41,6 +41,7 @@ class _PartyFormState extends State<PartyForm> {
   @override
   void initState() {
     super.initState();
+    loadUsed();
     Db.get().then((d) => d.query('currencies', orderBy: '_id')).then((r) {
       if (mounted) setState(() => currencies = [for (final c in r) if (c['name'] != Prefs.currency) '${c['name']}']);
     });
@@ -57,6 +58,35 @@ class _PartyFormState extends State<PartyForm> {
     } catch (_) {
       if (mounted) toast(context, 'تعذر فتح جهات الاتصال');
     }
+  }
+
+  /// Names and phones already taken, for the live check under the fields.
+  Set<String> usedNames = {}, usedPhones = {};
+
+  Future<void> loadUsed() async {
+    final d = await Db.get();
+    final r = await d.query(widget.kind.partyTable, where: '(isArchived IS NULL OR isArchived = 0) AND _id != ?', whereArgs: [p?['_id'] ?? -1]);
+    if (!mounted) return;
+    setState(() {
+      usedNames = {for (final x in r) '${x['name'] ?? ''}'.trim()};
+      usedPhones = {for (final x in r) '${x['phone'] ?? ''}'.trim()}..remove('');
+    });
+  }
+
+  /// A labelled field that turns green with a tick when free, red when taken.
+  Widget checked(TextEditingController c, Set<String> used, {String? hint, bool number = false, bool required = false}) {
+    final v = c.text.trim();
+    final taken = used.contains(v);
+    return WField(
+      c: c,
+      center: true,
+      number: number,
+      hint: hint,
+      error: taken || (required && tried && v.isEmpty),
+      ok: v.isNotEmpty && !taken,
+      prefix: v.isEmpty ? null : Icon(taken ? Icons.close : Icons.check, size: 18, color: taken ? C.red : C.green),
+      onChanged: (_) => setState(() {}),
+    );
   }
 
   Future<void> save() async {
@@ -113,6 +143,7 @@ class _PartyFormState extends State<PartyForm> {
       on2 = on3 = false;
       tried = saving = false;
     });
+    await loadUsed();
     await AppFeedback.success(context, 'تم حفظ بيانات ${client ? 'العميل' : 'المورد'}');
   }
 
@@ -187,10 +218,11 @@ class _PartyFormState extends State<PartyForm> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             label('الإسم بالكامل'),
             Row(children: [
-              Expanded(child: WField(c: name, center: true, hint: 'اسم $who', error: tried && name.text.trim().isEmpty, onChanged: (_) => setState(() {}))),
+              Expanded(child: checked(name, usedNames, hint: 'اسم $who', required: true)),
               IconButton(tooltip: 'حفظ سريع', icon: const Icon(Icons.add_box, color: C.blue2), onPressed: save),
             ]),
-            field('رقم الهاتف', phone, number: true),
+            label('رقم الهاتف'),
+            checked(phone, usedPhones, number: true),
             field('العنوان', address),
             if (p == null) ...[
               currencyCard('العملة الأولى', on1, (v) => setState(() {

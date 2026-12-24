@@ -207,10 +207,12 @@ class WField extends StatelessWidget {
   final bool autofocus;
   /// A required field left empty: red border and red hint.
   final bool error;
+  /// Green outline: the value was checked and is free to use.
+  final bool ok;
   final VoidCallback? onTap;
   /// Short field with bold text.
   final bool dense;
-  const WField({super.key, this.dense = true, this.onTap, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false});
+  const WField({super.key, this.dense = true, this.onTap, this.c, this.hint, this.label, this.number = false, this.center = false, this.readOnly = false, this.lines = 1, this.prefix, this.suffix, this.onChanged, this.onSubmitted, this.fill = C.field, this.focus, this.autofocus = false, this.error = false, this.ok = false});
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (label != null) Padding(padding: const EdgeInsets.only(bottom: 4, top: 8), child: Text(label!, style: const TextStyle(fontSize: 12, color: Colors.white70))),
@@ -231,7 +233,8 @@ class WField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(color: error ? C.red : Colors.black38, fontSize: 13),
-            enabledBorder: error ? OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: C.red, width: 1.5)) : null,
+            enabledBorder: error || ok ? OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: error ? C.red : C.green, width: 2)) : null,
+            focusedBorder: error || ok ? OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: error ? C.red : C.green, width: 2)) : null,
             filled: true,
             fillColor: fill,
             isDense: true,

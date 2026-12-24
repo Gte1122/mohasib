@@ -41,6 +41,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   var slot = 1; // 1 = the main currency
   int? boxId = boxes.isEmpty ? null : boxes.first['_id'] as int;
   var method = 0;
+  var showMethods = true;
   var tried = false;
   DateTime? date;
   final shown = await nextVoucherNumber(kind);
@@ -60,12 +61,12 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
             if (chosen!['cur$s'] != null) (s, '${chosen!['cur$s']}'),
       ];
       Widget check(String label, int v) => Expanded(
-            child: Padding(padding: const EdgeInsets.all(2), child: GradBtn(label, height: 34, outlined: true, on: method == v, onTap: () => set(() => method = v))),
+            child: Padding(padding: const EdgeInsets.all(2), child: FittedBox(fit: BoxFit.scaleDown, child: GradBtn(label, height: 36, outlined: true, on: method == v, onTap: () => set(() => method = v)))),
           );
       return BlurDialog(
         title: '${voucherTitle(kind, receipt)}${chosen == null ? '' : ': ${chosen!['name']}'}',
         children: [
-              Autocomplete<Map<String, Object?>>(
+              if (party == null) Autocomplete<Map<String, Object?>>(
                 initialValue: TextEditingValue(text: '${chosen?['name'] ?? ''}'),
                 displayStringForOption: (o) => '${o['name']}',
                 optionsBuilder: (v) => parties.where((p) => '${p['name']}'.contains(v.text)),
@@ -96,7 +97,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                   ),
                 ),
               ),
-              if (chosen != null)
+              if (party == null && chosen != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
@@ -107,19 +108,24 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                 ),
               const SizedBox(height: 8),
               Row(children: [
-                Text(receipt ? 'إضافة إلى : ' : 'خصم من : ', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Text(receipt ? 'إضافة لـ: ' : 'خصم من: ', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                 Expanded(
-                  child: chosen == null
-                      ? Text('اختر $who اولًا', style: const TextStyle(color: Colors.white, fontSize: 12))
-                      : DropdownButton<int>(
-                          value: boxId,
-                          isExpanded: true,
-                          isDense: true,
-                          dropdownColor: C.blue2,
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
-                          items: [for (final b in boxes) DropdownMenuItem(value: b['_id'] as int, child: Text('${b['name']}'))],
-                          onChanged: (v) => set(() => boxId = v),
-                        ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(gradient: const LinearGradient(colors: [C.blue, C.blue2]), border: Border.all(color: Colors.white54), borderRadius: BorderRadius.circular(22)),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: boxId,
+                        isExpanded: true,
+                        isDense: true,
+                        iconEnabledColor: Colors.white,
+                        dropdownColor: C.blue2,
+                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                        items: [for (final b in boxes) DropdownMenuItem(value: b['_id'] as int, child: Center(child: Text('${b['name']}')))],
+                        onChanged: (v) => set(() => boxId = v),
+                      ),
+                    ),
+                  ),
                 ),
               ]),
               if (currencies.length > 1)
@@ -135,8 +141,8 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                   }),
                 ),
               const SizedBox(height: 6),
-              if (shown != null) WField(c: numberCtl, label: 'رقم السند', number: true, center: true),
-              WField(c: amount, hint: 'المبلغ بال${slot == 1 ? Prefs.currency : chosen!['cur$slot']}', number: true, center: true, error: tried && num0(amount.text) <= 0),
+              WField(c: amount, hint: 'المبلغ بال${slot == 1 ? Prefs.currency : chosen!['cur$slot']}', number: true, center: true, suffix: const Icon(Icons.monetization_on, color: Colors.blueGrey), error: tried && num0(amount.text) <= 0),
+              if (shown != null) ...[const SizedBox(height: 6), WField(c: numberCtl, hint: 'رقم السند', number: true, center: true)],
               if (slot != 1) ...[
                 const SizedBox(height: 6),
                 WField(c: rate, hint: 'سعر الصرف', number: true, center: true),
@@ -146,7 +152,10 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
               WField(c: notes, hint: 'البيان', center: true),
               const SizedBox(height: 8),
               Center(
-                child: GradBtn('${(date ?? DateTime.now()).day}-${(date ?? DateTime.now()).month}-${(date ?? DateTime.now()).year}', height: 32, width: 140, onTap: () async {
+                child: GradBtn(() {
+                  final t = date ?? DateTime.now();
+                  return '${t.day}-${t.month}-${t.year}   ${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'ص' : 'م'}';
+                }(), height: 36, width: 220, onTap: () async {
                   final day = await showDatePicker(context: c, initialDate: date ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime.now());
                   if (day == null) return;
                   final now = DateTime.now();
@@ -154,8 +163,14 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                 }),
               ),
               const SizedBox(height: 6),
-              const Text('طريقة الدفع', style: TextStyle(color: Colors.white70, fontSize: 12)),
-              Row(children: [check('دفع نقدي', 0), check('بطاقة/شبكة', 1), check('تحويل بنكي', 2)]),
+              InkWell(
+                onTap: () => set(() => showMethods = !showMethods),
+                child: Row(children: [
+                  Icon(showMethods ? Icons.expand_less : Icons.expand_more, color: Colors.white70, size: 20),
+                  const Text('طريقة الدفع', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                ]),
+              ),
+              if (showMethods) Row(children: [check('دفع نقدي', 0), check('بطاقة/شبكة', 1), check('تحويل بنكي', 2)]),
         ],
         actions: [
           GradBtn('إلغاء', red: true, onTap: () => Navigator.pop(c, false)),

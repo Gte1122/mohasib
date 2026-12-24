@@ -1,3 +1,4 @@
+import 'home_icons.dart';
 import '../xlsx.dart';
 import '../open_file.dart';
 import '../app_feedback.dart';
@@ -143,23 +144,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
         actions: [
           IconButton(tooltip: 'فرز', icon: const Icon(Icons.filter_alt), onPressed: filter),
           IconButton(tooltip: 'تغيير العملة', icon: const Icon(Icons.currency_exchange), onPressed: nextCurrency),
-          IconButton(
-            tooltip: client ? 'عرض العملاء' : 'عرض الموردين',
-            icon: const Icon(Icons.people_alt_outlined),
-            onPressed: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyDirectory(kind: widget.kind)));
-              load();
-            },
-          ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: C.blue,
-        onPressed: () async {
-          await _addParty(context, widget.kind);
-          load();
-        },
-        child: const Icon(Icons.person_add, color: Colors.white),
       ),
       body: Column(children: [
         Padding(
@@ -176,7 +161,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, onChanged: (v) => setState(() => q = v)),
+          child: searchBox(client ? 'العميل' : 'المورد', (v) => setState(() => q = v)),
         ),
         PeriodBar(onChanged: (r) => setState(() => period = r)),
         THead(['آخر تعامل', client ? 'العميل' : 'المورد', 'الإجمالي', ''], flex: const [2, 3, 2, 2]),
@@ -202,8 +187,8 @@ class _PartiesScreenState extends State<PartiesScreen> {
                   child: Text(money(bal), style: TextStyle(color: bal > 0 ? Colors.red : Colors.black87)),
                 ),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                  InkWell(onTap: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)), child: const Icon(Icons.phone, size: 20)),
-                  InkWell(onTap: phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}'), mode: LaunchMode.externalApplication), child: const Icon(Icons.chat, size: 20, color: Colors.green)),
+                  InkWell(onTap: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)), child: const Icon(Icons.phone, size: 22, color: Colors.black87)),
+                  InkWell(onTap: phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}'), mode: LaunchMode.externalApplication), child: whatsappMark),
                 ]),
               ], flex: const [2, 3, 2, 2], index: i, onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
@@ -276,7 +261,7 @@ class _PartyDirectoryState extends State<PartyDirectory> {
       return AppPage(
         title: 'قائمة ${client ? 'العملاء' : 'الموردين'}',
         body: Column(children: [
-          Padding(padding: const EdgeInsets.all(8), child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, onChanged: (v) => setState(() => q = v))),
+          Padding(padding: const EdgeInsets.all(8), child: searchBox(client ? 'العميل' : 'المورد', (v) => setState(() => q = v))),
           Expanded(
             child: ListView(children: [
               for (final p in list) ...[
@@ -293,7 +278,7 @@ class _PartyDirectoryState extends State<PartyDirectory> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(8),
-          child: WField(hint: 'البحث باسم ${client ? 'العميل' : 'المورد'}', center: true, suffix: const Icon(Icons.search), onChanged: (v) => setState(() => q = v)),
+          child: searchBox(client ? 'العميل' : 'المورد', (v) => setState(() => q = v)),
         ),
         THead(['تعديل', 'بيانات ${client ? 'العميل' : 'المورد'}', 'رقم الهاتف', ''], flex: const [2, 4, 4, 1]),
         Expanded(
@@ -307,7 +292,7 @@ class _PartyDirectoryState extends State<PartyDirectory> {
                 onLongPress: () => remove(p),
                 child: TRow([
                   IconButton(
-                    icon: const Icon(Icons.edit, size: 18),
+                    icon: const Icon(Icons.edit, size: 22, color: Colors.black87),
                     onPressed: () async {
                       if (!await guard(context, lockKey) || !mounted) return;
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyForm(kind: widget.kind, party: p)));
@@ -318,14 +303,18 @@ class _PartyDirectoryState extends State<PartyDirectory> {
                     Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
                     if (address.isNotEmpty) Text(address, style: const TextStyle(fontSize: 11, color: Colors.black45)),
                   ]),
-                  TextButton.icon(
-                    icon: const Icon(Icons.phone, size: 14),
-                    label: Text(phone, maxLines: 1),
-                    onPressed: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)),
+                  InkWell(
+                    onTap: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(8)),
+                      child: Text(phone.isEmpty ? '📞' : '📞 $phone', textDirection: TextDirection.ltr, textAlign: TextAlign.center, maxLines: 1, style: const TextStyle(color: Colors.black87)),
+                    ),
                   ),
                   InkWell(
                     onTap: phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}'), mode: LaunchMode.externalApplication),
-                    child: const Icon(Icons.chat, color: Colors.green, size: 20),
+                    child: whatsappMark,
                   ),
                 ], flex: const [2, 4, 4, 1], index: i, onTap: () async {
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
@@ -338,6 +327,19 @@ class _PartyDirectoryState extends State<PartyDirectory> {
       ]),
     );
   }
+}
+
+final Widget whatsappMark = Image.asset('assets/images/whatsapp.png', width: 30, height: 30);
+
+/// The list screens' search: a dark box with a light outline.
+Widget searchBox(String who, ValueChanged<String> onChanged) {
+  final line = OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Colors.white54));
+  return TextField(
+    onChanged: onChanged,
+    textAlign: TextAlign.center,
+    style: const TextStyle(color: Colors.white),
+    decoration: InputDecoration(hintText: 'البحث باسم $who', hintStyle: const TextStyle(color: Colors.white60), filled: true, fillColor: C.card, prefixIcon: const Icon(Icons.search, color: Colors.white60), enabledBorder: line, focusedBorder: line),
+  );
 }
 
 const _payNames = ['دفع نقدي', 'بطاقة/شبكة', 'تحويل بنكي'];
@@ -686,7 +688,7 @@ class PartiesHub extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 36),
           decoration: BoxDecoration(color: Colors.white.withValues(alpha: .05), border: Border.all(color: Colors.white12), borderRadius: BorderRadius.circular(28)),
           child: Column(children: [
-            client ? const Icon(Icons.groups, size: 70, color: Colors.white) : Image.asset('assets/images/supplier_big.png', height: 88),
+            TileIcon(many, size: 88), // the home screen's own icon
             const SizedBox(height: 14),
             Text('إدارة $many', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
