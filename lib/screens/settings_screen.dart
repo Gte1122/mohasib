@@ -424,13 +424,13 @@ class NumberingSettings extends StatefulWidget {
 }
 
 class _NumberingSettingsState extends State<NumberingSettings> {
-  late final c = {for (final k in ['clientVoucher', 'supplierVoucher', 'buyStart', 'saleStart']) k: TextEditingController(text: '${Prefs.i(k, k.endsWith('Voucher') ? 0 : 10000)}')};
+  late final c = {for (final k in ['clientVoucher', 'supplierVoucher', 'buyStart', 'saleStart']) k: TextEditingController(text: '${Prefs.i(k, k.endsWith('Voucher') ? 0 : 9999)}')};
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'إعدادات ترقيم السندات والفواتير',
         bottom: saveBar(context, () async {
           for (final e in c.entries) {
-            await Prefs.setI(e.key, int.tryParse(e.value.text) ?? (e.key.endsWith('Voucher') ? 0 : 10000));
+            await Prefs.setI(e.key, int.tryParse(e.value.text) ?? (e.key.endsWith('Voucher') ? 0 : 9999));
           }
         }),
         body: ListView(children: [
@@ -442,8 +442,8 @@ class _NumberingSettingsState extends State<NumberingSettings> {
             NumSetting('رقم سند العميل', null, c['clientVoucher']!, (v) => Prefs.setI('clientVoucher', int.tryParse(v) ?? 0)),
             NumSetting('رقم سند المورد', null, c['supplierVoucher']!, (v) => Prefs.setI('supplierVoucher', int.tryParse(v) ?? 0)),
           ],
-          NumSetting('رقم فاتورة المشتريات', null, c['buyStart']!, (v) => Prefs.setI('buyStart', int.tryParse(v) ?? 10000)),
-          NumSetting('رقم فاتورة المبيعات', null, c['saleStart']!, (v) => Prefs.setI('saleStart', int.tryParse(v) ?? 10000)),
+          NumSetting('رقم فاتورة المشتريات', null, c['buyStart']!, (v) => Prefs.setI('buyStart', int.tryParse(v) ?? 9999)),
+          NumSetting('رقم فاتورة المبيعات', null, c['saleStart']!, (v) => Prefs.setI('saleStart', int.tryParse(v) ?? 9999)),
         ]),
       );
 }

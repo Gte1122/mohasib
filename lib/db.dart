@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'prefs.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -8,6 +9,23 @@ class Db {
   static Database? _db;
 
   static String _file(String company) => company.isEmpty ? 'mohasib.db' : 'mohasib_$company.db';
+  /// Writes the settings into the database so that a copy of the file carries them.
+  static Future<void> packPrefs() async {
+    final d = await get();
+    await d.execute('CREATE TABLE IF NOT EXISTS app_prefs (k TEXT PRIMARY KEY, v TEXT)');
+    await d.delete('app_prefs');
+    for (final e in Prefs.export().entries) {
+      await d.insert('app_prefs', {'k': e.key, 'v': jsonEncode(e.value)});
+    }
+  }
+
+  /// Applies the settings found in a restored file; older backups have none.
+  static Future<void> unpackPrefs() async {
+    final d = await get();
+    if ((await d.query('sqlite_master', where: "name = 'app_prefs'")).isEmpty) return;
+    await Prefs.restore({for (final r in await d.query('app_prefs')) '${r['k']}': jsonDecode('${r['v']}')});
+  }
+
   static Future<String> filePath() async => p.join(await getDatabasesPath(), _file(Prefs.company));
   static Future<void> deleteCompany(String id) async => deleteDatabase(p.join(await getDatabasesPath(), _file(id)));
 

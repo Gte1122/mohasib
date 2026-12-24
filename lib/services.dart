@@ -243,6 +243,22 @@ class Svc {
     return (bought - back).clamp(0, double.infinity).toDouble();
   }
 
+  static String _numberKey(Kind kind) => kind == Kind.sale ? 'saleStart' : 'buyStart';
+
+  /// One after the last number written in the numbering settings, skipping used ones.
+  static Future<int> nextNumber(DatabaseExecutor t, Kind kind) async {
+    var last = Prefs.i(_numberKey(kind), -1);
+    if (last < 0) {
+      final m = (await t.rawQuery('SELECT MAX(invoiceNum) m FROM ${kind.invTable}')).first['m'] as num?;
+      last = (m?.toInt() ?? 0) > 9999 ? m!.toInt() : 9999;
+    }
+    var n = last + 1;
+    while ((await t.query(kind.invTable, columns: ['_id'], where: 'invoiceNum = ?', whereArgs: [n], limit: 1)).isNotEmpty) {
+      n++;
+    }
+    return n;
+  }
+
   static Future<int> saveInvoice({
     required Kind kind,
     int? number, // typed by hand; otherwise the next in sequence
@@ -327,10 +343,11 @@ class Svc {
       }
 
       final c = await t.rawQuery('SELECT COALESCE(MAX(invoiceNum),0)+1 AS n FROM ${kind.invTable}');
-      // never below the number set in the numbering settings, and after the highest used
-      final next = (c.first['n'] as num).toInt();
-      final start = Prefs.i(kind == Kind.sale ? 'saleStart' : 'buyStart', 10000);
-      final invNum = number ?? keepNumber ?? (next > start ? next : start);
+      final invNum = number ?? keepNumber ?? await nextNumber(t, kind);
+      // the setting holds the last number used; a lower typed number leaves it alone
+      if (keepNumber == null && (number == null || invNum > Prefs.i(_numberKey(kind), -1))) {
+        await Prefs.setI(_numberKey(kind), invNum);
+      }
       // the tax inside an inclusive price is not profit
       double netOf(Line l) => InvoiceTotals.netOf(l, taxPercent, taxIncluded);
       double lineProfit(Line l) => l.price * l.qty * netOf(l) - l.cost * (l.qty + l.bonus);

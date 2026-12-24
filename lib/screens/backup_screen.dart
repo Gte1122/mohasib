@@ -28,6 +28,7 @@ class BackupScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: GradBtn('أخذ نسخة احتياطية ومشاركتها', height: 42, icon: Icons.backup, onTap: () async {
+                  await Db.packPrefs();
                   var path = await Db.filePath();
                   // the file name chosen in "إعدادات الفواتير"
                   final name = Prefs.s('driveName').replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
@@ -50,7 +51,7 @@ class BackupScreen extends StatelessWidget {
                   try {
                     await Db.close();
                     await File(src).copy(await Db.filePath());
-                    await Db.get();
+                    await Db.unpackPrefs();
                     if (context.mounted) await AppFeedback.success(context, 'تم استعادة البيانات بنجاح');
                   } catch (e) {
                     await Db.get();

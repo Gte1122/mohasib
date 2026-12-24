@@ -28,6 +28,23 @@ class Prefs {
     await _saveCompanies(companies..remove(id));
   }
 
+  /// The settings of the active company, to travel inside its backup file.
+  static Map<String, Object> export() => {
+        for (final k in _p.getKeys())
+          if (company.isEmpty ? !k.contains(':') && k != 'company' && k != 'companies' : k.startsWith('$company:'))
+            (company.isEmpty ? k : k.substring(company.length + 1)): _p.get(k)!,
+      };
+  static Future<void> restore(Map<String, Object?> values) async {
+    for (final e in values.entries) {
+      final k = _k(e.key), v = e.value;
+      if (v is bool) await _p.setBool(k, v);
+      if (v is int) await _p.setInt(k, v);
+      if (v is double) await _p.setDouble(k, v);
+      if (v is String) await _p.setString(k, v);
+      if (v is List) await _p.setStringList(k, v.cast<String>());
+    }
+  }
+
   /// Generic accessors used by the settings screens.
   static bool b(String k, [bool d = false]) => _p.getBool(_k('b_$k')) ?? d;
   static Future<void> setB(String k, bool v) => _p.setBool(_k('b_$k'), v);

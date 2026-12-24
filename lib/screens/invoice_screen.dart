@@ -150,8 +150,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final st = [for (final r in await d.query('product_storage', orderBy: '_id')) '${r['name']}'];
     final cur = [for (final r in await d.query('currencies', orderBy: '_id')) '${r['name']}'];
     final rt = {for (final r in await d.query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
-    final n = await d.rawQuery('SELECT COALESCE(MAX(invoiceNum),0) AS m FROM ${kind.invTable}');
-    final start = Prefs.i(sale ? 'saleStart' : 'buyStart', 10000);
+    if (!mounted) return;
+    final upcoming = await Svc.nextNumber(await Db.get(), kind);
     if (!mounted) return;
     setState(() {
       products = p;
@@ -159,8 +159,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       stores = st;
       currencies = cur;
       rates = rt;
-      final m = (n.first['m'] as num).toInt();
-      number = typedNumber ?? (widget.editing == null ? (m + 1 > start ? m + 1 : start) : widget.editing!['invoiceNum'] as int);
+      number = typedNumber ?? (widget.editing == null ? upcoming : widget.editing!['invoiceNum'] as int);
       numberCtl.text = '$number';
     });
   }
@@ -1275,7 +1274,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
           ]),
           Text('يظهر ${sale ? 'العملاء' : 'الموردين'} حسب عملة الصندوق المحدد', style: const TextStyle(fontSize: 9, color: Colors.white54)),
           const SizedBox(height: 4),
-          Autocomplete<Map<String, Object?>>(
+          Shake(on: tried && party == null && (mode != 0 || remain > 0.0001), child: Autocomplete<Map<String, Object?>>(
             // rebuilt after "new party" so the field shows the chosen name
             key: ValueKey(parties.length),
             initialValue: TextEditingValue(text: '${party?['name'] ?? ''}'),
@@ -1303,7 +1302,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
                 ),
               ),
             ),
-          ),
+          )),
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
             GradBtn('إلغاء', red: true, onTap: () => Navigator.pop(context)),
