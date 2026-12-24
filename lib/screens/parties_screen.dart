@@ -286,7 +286,11 @@ class _PartyDirectoryState extends State<PartyDirectory> {
             itemCount: list.length,
             itemBuilder: (_, i) {
               final p = list[i];
-              final phone = '${p['phone'] ?? ''}'.trim();
+              final phone = '${p['phone'] ?? ''}'.replaceAll(RegExp(r'\s'), '');
+              void openAccount() async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
+                load();
+              }
               final address = '${p['address'] ?? ''}'.trim();
               return GestureDetector(
                 onLongPress: () => remove(p),
@@ -299,13 +303,20 @@ class _PartyDirectoryState extends State<PartyDirectory> {
                       load();
                     },
                   ),
-                  Column(children: [
-                    Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    if (address.isNotEmpty) Text(address, style: const TextStyle(fontSize: 11, color: Colors.black45)),
-                  ]),
+                  InkWell(
+                    onTap: openAccount,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Column(children: [
+                        Text('${p['name']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                        if (address.isNotEmpty) Text(address, style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                      ]),
+                    ),
+                  ),
                   InkWell(
                     onTap: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)),
                     child: Container(
+                      width: double.infinity, // one size for short and long numbers
                       margin: const EdgeInsets.symmetric(horizontal: 4),
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(8)),
@@ -316,10 +327,7 @@ class _PartyDirectoryState extends State<PartyDirectory> {
                     onTap: phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}'), mode: LaunchMode.externalApplication),
                     child: whatsappMark,
                   ),
-                ], flex: const [2, 4, 4, 1], index: i, onTap: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
-                  load();
-                }),
+                ], flex: const [2, 4, 4, 1], index: i, divider: true, onTap: phone.isEmpty ? openAccount : () => launchUrl(Uri(scheme: 'tel', path: phone))),
               );
             },
           ),

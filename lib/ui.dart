@@ -422,15 +422,17 @@ class TRow extends StatelessWidget {
   final List<int>? flex;
   final int index;
   final VoidCallback? onTap;
-  const TRow(this.cells, {super.key, this.flex, this.index = 0, this.onTap});
+  /// A dark line under the row.
+  final bool divider;
+  const TRow(this.cells, {super.key, this.flex, this.index = 0, this.onTap, this.divider = false});
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
         child: Container(
-          color: index.isEven ? C.hl : Colors.white,
+          decoration: BoxDecoration(color: index.isEven ? C.hl : Colors.white, border: divider ? const Border(bottom: BorderSide(color: Colors.black87)) : null),
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
           child: DefaultTextStyle(
-            style: const TextStyle(color: Colors.black87, fontSize: 12),
+            style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(color: Colors.black87, fontSize: 13),
             textAlign: TextAlign.center,
             child: Row(children: [for (var i = 0; i < cells.length; i++) Expanded(flex: flex?[i] ?? 1, child: Center(child: cells[i]))]),
           ),
