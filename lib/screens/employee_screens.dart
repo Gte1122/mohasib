@@ -1,3 +1,4 @@
+import '../voucher_pdf.dart';
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../lock.dart';
@@ -116,6 +117,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
     for (final r in trans) {
       final t = DateTime.parse('${r['time']}');
       ids[t] = r['_id'] as int;
+      boxOf[t] = r['boxId'] as int?;
       final m = ((r['money'] as num?) ?? 0).toDouble();
       if (t.year == now.year && t.month == now.month) sum += m;
       final note = '${r['notes'] ?? ''}';
@@ -211,10 +213,22 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
 
   /// Movement numbers by time, to name the voucher and its file.
   final ids = <DateTime, int>{};
+  final boxOf = <DateTime, int?>{};
 
   void printVoucher(_Line l) => printReport(
         context,
-        () => ReportDoc('${l.money == 0 ? l.text : l.money < 0 ? 'سند قبض' : 'سند صرف'} ${ids[l.time] ?? 0} ${emp['name']}', sections: [
+        () => ReportDoc('${l.money == 0 ? l.text : l.money < 0 ? 'سند قبض' : 'سند صرف'} ${ids[l.time] ?? 0} ${emp['name']}', pdf: (roll) => voucherPdf(
+              title: l.money > 0 ? 'سند صرف' : 'سند قبض',
+              number: ids[l.time] ?? 0,
+              date: l.time,
+              account: '${emp['name']}',
+              box: '${boxOf[l.time] ?? '-'}',
+              amount: l.money.abs().toDouble(),
+              currency: '${emp['currency'] ?? ''}'.isEmpty ? Prefs.currency : '${emp['currency']}',
+              statement: l.text,
+              balance: lines.where((x) => !x.time.isAfter(l.time)).fold<double>(0, (t, x) => t + x.money),
+              roll: roll,
+            ), sections: [
           ReportSection(['البيان', 'القيمة'], [
             ['التاريخ', '${_day(l.time)} ${_clock(l.time)}'],
             ['الحساب', '${emp['name']}'],

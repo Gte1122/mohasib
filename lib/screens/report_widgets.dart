@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import '../thermal.dart';
 import 'package:flutter/material.dart';
 import '../stat_cards.dart';
@@ -21,7 +22,9 @@ class ReportDoc {
   final String title;
   final List<(String, String)> stats;
   final List<ReportSection> sections;
-  ReportDoc(this.title, {this.stats = const [], this.sections = const []});
+  /// A document with its own layout, instead of the table one.
+  final Future<Uint8List> Function(bool roll)? pdf;
+  ReportDoc(this.title, {this.stats = const [], this.sections = const [], this.pdf});
 
   List<List<String>> get asSheet => [
         [title],
@@ -58,7 +61,7 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widg
                 const SizedBox(height: 8),
                 Row(children: [
                   for (final (name, a) in const [('فتح', 'roll_open'), ('مشاركة', 'roll_share'), ('مشاركة كصورة', 'roll_image')])
-                    Expanded(child: Padding(padding: const EdgeInsets.all(3), child: FittedBox(fit: BoxFit.scaleDown, child: GradBtn(name, height: 44, onTap: () => Navigator.pop(c, a))))),
+                    Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: GradBtn(name, height: 44, width: double.infinity, onTap: () => Navigator.pop(c, a)))),
                 ]),
                 IconButton(iconSize: 40, icon: const Icon(Icons.print, color: Colors.white), onPressed: () => Navigator.pop(c, 'roll_print')),
               ],
@@ -103,7 +106,7 @@ Future<void> printReport(BuildContext context, ReportDoc Function() build, {Widg
         await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: xlsxMime)], fileNameOverrides: [PdfService.fileName(doc.title, 'xlsx')]));
       }
     } else {
-      final bytes = await PdfService.sections(doc.title, doc.stats, [for (final s in doc.sections) (s.title, s.head, s.rows)], roll: roll);
+      final bytes = doc.pdf != null ? await doc.pdf!(roll) : await PdfService.sections(doc.title, doc.stats, [for (final s in doc.sections) (s.title, s.head, s.rows)], roll: roll);
       final named = PdfService.fileName(doc.title, 'pdf');
       if (act == 'print') {
         done();
