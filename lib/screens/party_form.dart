@@ -1,3 +1,4 @@
+import '../app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import '../db.dart';
@@ -8,9 +9,11 @@ import '../widgets.dart';
 
 /// "تسجيل عميل / مورد جديد", or editing one. Pops with the party's id.
 class PartyForm extends StatefulWidget {
+  /// Opened from the menu: after saving, the form empties for the next one.
+  final bool stayOpen;
   final Kind kind;
   final Map<String, Object?>? party;
-  const PartyForm({super.key, required this.kind, this.party});
+  const PartyForm({super.key, this.stayOpen = false, required this.kind, this.party});
   @override
   State<PartyForm> createState() => _PartyFormState();
 }
@@ -100,7 +103,17 @@ class _PartyFormState extends State<PartyForm> {
       }
       return id;
     });
-    if (mounted) Navigator.pop(context, id);
+    if (!mounted) return;
+    if (!widget.stayOpen) return Navigator.pop(context, id);
+    setState(() {
+      for (final c in [name, phone, address, commercial, tax, notes, limit, balance, balance2, balance3]) {
+        c.clear();
+      }
+      cur2 = cur3 = null;
+      on2 = on3 = false;
+      tried = saving = false;
+    });
+    await AppFeedback.success(context, 'تم حفظ بيانات ${client ? 'العميل' : 'المورد'}');
   }
 
   Widget label(String t) => Padding(

@@ -1,3 +1,6 @@
+import '../xlsx.dart';
+import '../open_file.dart';
+import '../app_feedback.dart';
 import 'package:share_plus/share_plus.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -18,7 +21,7 @@ Future<List<Map<String, Object?>>> _parties(Kind k) async =>
 
 Future<void> _addParty(BuildContext context, Kind k) async {
   if (!await guard(context, 'lockAddParty') || !context.mounted) return;
-  await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyForm(kind: k)));
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyForm(kind: k, stayOpen: true)));
 }
 
 String _day(Object? iso) {
@@ -39,7 +42,9 @@ class _PartiesScreenState extends State<PartiesScreen> {
   List<String> currencies = [Prefs.currency];
   String currency = Prefs.currency;
   String q = '';
-  int sort = 0;
+  int sort = 0; // index in [sortNames]
+  bool excel = false;
+  static final sortNames = ['أعلى رصيد', 'أقل رصيد', ...partySorts.skip(3)];
   DateTimeRange? period;
 
   bool get client => widget.kind == Kind.sale;
@@ -62,7 +67,12 @@ class _PartiesScreenState extends State<PartiesScreen> {
     }
   }
 
-  List<Map<String, Object?>> get shown => sortParties(rows.where((p) => '${p['name']}'.contains(q) && inPeriod(p['lastTransaction'])).toList(), sort);
+  List<Map<String, Object?>> get shown {
+    final found = rows.where((p) => '${p['name']}'.contains(q) && inPeriod(p['lastTransaction'])).toList();
+    if (sort > 1) return sortParties(found, sort + 1);
+    double of(Map<String, Object?> p) => balanceIn(p, currency, Prefs.currency);
+    return found..sort((a, b) => sort == 0 ? of(b).compareTo(of(a)) : of(a).compareTo(of(b)));
+  }
 
   bool inPeriod(Object? iso) {
     if (period == null) return true;
@@ -70,16 +80,21 @@ class _PartiesScreenState extends State<PartiesScreen> {
     return t != null && !t.isBefore(period!.start) && t.isBefore(period!.end.add(const Duration(days: 1)));
   }
 
-  Future<void> report({required bool preview, bool image = false}) => PdfService.report(
-        '${client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين'} ($currency)',
-        ['آخر تعامل', client ? 'العميل' : 'المورد', 'المبلغ المتبقي'],
-        [
+  Future<void> report({required bool preview, bool image = false}) async {
+    final title = '${client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين'} ($currency)';
+    final header = <String>['آخر تعامل', client ? 'العميل' : 'المورد', 'المبلغ المتبقي'];
+    final table = <List<String>>[
           for (final p in shown) [_day(p['lastTransaction']), '${p['name']}', money(balanceIn(p, currency, Prefs.currency))],
           ['', 'الإجمالي', money(shown.fold<double>(0, (a, p) => a + balanceIn(p, currency, Prefs.currency)))],
-        ],
-        preview: preview,
-        image: image,
-      );
+        ];
+    if (!excel) return PdfService.report(title, header, table, preview: preview, image: image);
+    final bytes = xlsxBytes([header, ...table]);
+    if (preview) {
+      await openWithApp(bytes, 'report.xlsx', xlsxMime);
+    } else {
+      await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: xlsxMime)], fileNameOverrides: ['report.xlsx']));
+    }
+  }
 
   void filter() => showDialog(
         context: context,
@@ -87,14 +102,19 @@ class _PartiesScreenState extends State<PartiesScreen> {
           builder: (c, set) => BlurDialog(
             title: 'فرز ${client ? 'العملاء' : 'الموردين'} حسب :',
             children: [
-              for (var i = 0; i < partySorts.length; i++)
+              for (var i = 0; i < sortNames.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: GradBtn(partySorts[i], width: double.infinity, height: 34, outlined: true, on: sort == i, onTap: () {
+                  child: GradBtn(sortNames[i], width: double.infinity, height: 34, outlined: true, on: sort == i, onTap: () {
                     setState(() => sort = i);
                     set(() {});
                   }),
                 ),
+              Row(children: [
+                for (final (name, value) in const [('PDF', false), ('إكسل', true)])
+                  Expanded(child: Padding(padding: const EdgeInsets.all(3), child: GradBtn(name, height: 34, outlined: true, on: excel == value, onTap: () => set(() => excel = value)))),
+              ]),
+              const SizedBox(height: 6),
               Text(client ? 'المبالغ المتبقية عند العملاء' : 'المبالغ المتبقية للموردين', style: const TextStyle(color: Colors.white38, fontSize: 12)),
               const SizedBox(height: 8),
               Row(children: [
@@ -103,7 +123,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
                 Expanded(child: GradBtn('مشاركة', height: 40, onTap: () => report(preview: false))),
               ]),
               const SizedBox(height: 10),
-              GradBtn('مشاركة كصورة', width: double.infinity, height: 40, onTap: () => report(preview: false, image: true)),
+              if (!excel) GradBtn('مشاركة كصورة', width: double.infinity, height: 40, onTap: () => report(preview: false, image: true)),
             ],
           ),
         ),
@@ -246,6 +266,7 @@ class _PartyDirectoryState extends State<PartyDirectory> {
     if (!mounted || !await ask('حذف ${p['name']} ؟', 'في حالة حذف $who ${p['name']} سيتم حذف المبالغ المتبقية عليه وكشف حسابه.\nهل تريد حذف حساب $who؟')) return;
     await (await Db.get()).update(widget.kind.partyTable, {'isArchived': 1}, where: '_id = ?', whereArgs: [p['_id']]);
     load();
+    if (mounted) await AppFeedback.success(context, 'تم حذف $who');
   }
 
   @override

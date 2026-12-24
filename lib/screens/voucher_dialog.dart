@@ -14,9 +14,18 @@ String voucherTitle(Kind k, bool receipt) {
   return receipt ? 'سند قبض المورد' : 'سند صرف المورد';
 }
 
-/// The next automatic voucher number, or null when numbering is off.
-int? nextVoucherNumber(Kind k) =>
-    Prefs.b('autoVoucher') ? Prefs.i(k == Kind.sale ? 'clientVoucher' : 'supplierVoucher') + 1 : null;
+/// The next automatic voucher number, or null when numbering is off: the number
+/// in the numbering settings, or the first unused one after it.
+Future<int?> nextVoucherNumber(Kind k) async {
+  if (!Prefs.b('autoVoucher')) return null;
+  var n = Prefs.i(k == Kind.sale ? 'clientVoucher' : 'supplierVoucher');
+  if (n < 1) n = 1;
+  final d = await Db.get();
+  while ((await d.query(k.ledgerTable, columns: ['_id'], where: 'billnum = ? AND inv_id IS NULL', whereArgs: [n], limit: 1)).isNotEmpty) {
+    n++;
+  }
+  return n;
+}
 
 /// Voucher dialog. [party] is preselected when opened from an account statement.
 Future<void> voucherDialog(BuildContext context, Kind kind, {required bool receipt, Map<String, Object?>? party}) async {
@@ -34,7 +43,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   var method = 0;
   var tried = false;
   DateTime? date;
-  final shown = nextVoucherNumber(kind);
+  final shown = await nextVoucherNumber(kind);
   final numberCtl = TextEditingController(text: shown == null ? '' : '$shown');
   final amount = TextEditingController();
   final rate = TextEditingController(text: '1');
