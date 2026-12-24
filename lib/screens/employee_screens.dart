@@ -205,7 +205,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
 
   void printVoucher(_Line l) => printReport(
         context,
-        () => ReportDoc('${l.money < 0 ? 'سند قبض' : 'سند صرف'} ${emp['name']}', sections: [
+        () => ReportDoc('${l.money == 0 ? l.text : l.money < 0 ? 'سند قبض' : 'سند صرف'} ${emp['name']}', sections: [
           ReportSection(['البيان', 'القيمة'], [
             ['التاريخ', '${_day(l.time)} ${_clock(l.time)}'],
             ['الحساب', '${emp['name']}'],
@@ -261,7 +261,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
             ),
           ]),
         ),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: WField(hint: 'البحث بالبيان', center: true, onChanged: (v) => setState(() => q = v))),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: WField(hint: 'البحث بالبيان/الرقم', center: true, onChanged: (v) => setState(() => q = v))),
         PeriodBar(onChanged: (r) => setState(() => range = r)),
         const THead(['التاريخ', 'البيان', 'له', 'عليه']),
         Expanded(
@@ -272,7 +272,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
               Text(list[i].text, style: TextStyle(fontSize: 12, color: list[i].color)),
               amount(list[i].money, list[i].money < 0, const Color(0xFF8EE08E)),
               amount(list[i].money, list[i].money > 0, const Color(0xFFF4A7A0)),
-            ], index: i, onTap: list[i].money == 0 ? null : () => printVoucher(list[i])),
+            ], index: i, divider: true, onTap: () => printVoucher(list[i])),
           ),
         ),
       ]),

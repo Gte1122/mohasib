@@ -581,6 +581,15 @@ class Svc {
         final why = 'خسائر إتلاف${notes == null || notes.isEmpty ? '' : ': $notes'}';
         await t.insert('expenses', {'money': total, 'time': time, 'isArchived': 0, 'boxId': boxId, 'notes': why});
         await _box(t, boxId, -total, 'مصروف', why, time: time);
+        // the loss also shows in its own account among the employees and accounts
+        const account = 'تكلفة الأصناف التالفة';
+        final have = await t.query('employee', columns: ['_id'], where: 'isEmp = 0 AND name = ?', whereArgs: [account], limit: 1);
+        final accountId = have.isNotEmpty ? have.first['_id'] as int : await t.insert('employee', {'isEmp': 0, 'name': account, 'created': time});
+        // no second expense and no second cash movement: only the statement line
+        await t.insert('employeeTrans', {
+          'boxId': boxId, 'money': total, 'notes': 'إتلاف الأصناف رقم العملية $opNo${notes == null || notes.isEmpty ? '' : ' : $notes'}',
+          'isArchived': 0, 'time': time, 'isAbsent': 0, 'employeeId': accountId,
+        });
       }
     });
   }

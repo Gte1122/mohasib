@@ -108,7 +108,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 list[i]['isEmp'] == 0
                     ? const SizedBox.shrink()
                     : GradBtn(Prefs.i('currentEmp', 0) == list[i]['_id'] ? 'إلغاء التعيين' : 'تعيين', height: 30, onTap: () => assign(list[i])),
-              ], index: i, onTap: () async {
+              ], index: i, divider: true, onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeDetail(emp: list[i])));
                 load();
               }),
