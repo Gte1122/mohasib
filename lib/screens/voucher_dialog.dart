@@ -23,7 +23,7 @@ Widget tick(String name, bool on, VoidCallback tap) => GestureDetector(
       child: Container(
         margin: const EdgeInsets.only(top: 6),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(gradient: const LinearGradient(colors: [C.blue, C.blue2]), border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(gradient: on ? const LinearGradient(colors: [C.blue, C.blue2]) : null, border: Border.all(color: on ? Colors.white70 : C.blue), borderRadius: BorderRadius.circular(16)),
         child: Row(children: [
           Icon(on ? Icons.check_box : Icons.check_box_outline_blank, color: Colors.white, size: 20),
           const SizedBox(width: 8),
@@ -65,6 +65,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   final shown = await nextVoucherNumber(kind);
   final numberCtl = TextEditingController(text: shown == null ? '' : '$shown');
   final amount = TextEditingController();
+  final nameCtl = TextEditingController();
   final rate = TextEditingController(text: '1');
   final notes = TextEditingController();
   final who = kind.partyLabel;
@@ -84,36 +85,31 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
       return BlurDialog(
         title: '${voucherTitle(kind, receipt)}${chosen == null ? '' : ': ${chosen!['name']}'}',
         children: [
-              if (party == null) Autocomplete<Map<String, Object?>>(
-                initialValue: TextEditingValue(text: '${chosen?['name'] ?? ''}'),
-                displayStringForOption: (o) => '${o['name']}',
-                optionsBuilder: (v) => parties.where((p) => '${p['name']}'.contains(v.text)),
-                onSelected: (o) => set(() {
-                  chosen = o;
-                  slot = 1;
-                  rate.text = '1';
-                }),
-                fieldViewBuilder: (_, ctl, fn, __) => TextField(
-                  controller: ctl,
-                  focusNode: fn,
+              if (party == null)
+                TextField(
+                  controller: nameCtl,
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.black87),
-                  onChanged: (v) {
-                    if (chosen != null && v != chosen!['name']) set(() => chosen = null);
-                  },
+                  onChanged: (_) => set(() => chosen = null),
                   decoration: InputDecoration(hintText: 'ابحث باسم $who', hintStyle: const TextStyle(color: Colors.black38, fontSize: 13), filled: true, fillColor: C.field, isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none)),
                 ),
-                optionsViewBuilder: (_, onSel, opts) => Align(
-                  alignment: Alignment.topRight,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 200, maxWidth: 300),
-                      child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [for (final o in opts) tick('${o['name']}', false, () => onSel(o))]),
-                    ),
+              // names appear once a letter is typed, and push the fields down
+              if (party == null && chosen == null && nameCtl.text.trim().isNotEmpty)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  child: SingleChildScrollView(
+                    child: Column(children: [
+                      for (final o in parties.where((p) => '${p['name']}'.contains(nameCtl.text.trim())))
+                        tick('${o['name']}', false, () => set(() {
+                              chosen = o;
+                              nameCtl.text = '${o['name']}';
+                              slot = 1;
+                              rate.text = '1';
+                              FocusScope.of(c).unfocus();
+                            })),
+                    ]),
                   ),
                 ),
-              ),
               if (party == null && chosen != null) tick('${chosen!['name']}', true, () {}),
               if (party == null && chosen != null)
                 Padding(
