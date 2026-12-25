@@ -105,6 +105,31 @@ class PdfService {
     String qty(Map<String, Object?> l) =>
         '${money(l['quantity'] as num)}${((l['bonus'] as num?) ?? 0) > 0 ? ' +${money(l['bonus'] as num)}' : ''} ${l['unitName'] ?? ''}';
 
+    List<pw.Widget> taxRows() {
+      if (!sale && kind != Kind.buy) return const [];
+      final tax = ((inv['tax'] as num?) ?? 0).toDouble();
+      if (!Prefs.b('taxLines') || tax <= 0) return const [];
+      final sum = lines.fold<double>(0, (t, l) => t + ((l['total'] as num?) ?? 0));
+      if (sum <= 0) return const [];
+      pw.Widget row(List<String> v, {bool head = false}) => pw.Row(children: [
+            for (var i = 0; i < v.length; i++)
+              pw.Expanded(flex: i == 0 ? 3 : 2, child: pw.Text(v[i], textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: head ? pw.FontWeight.bold : null))),
+          ]);
+      final included = Prefs.b('taxIncluded');
+      return [
+        pw.SizedBox(height: 6),
+        pw.Text('بنود الضريبة', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
+        row(['الصنف', 'بدون ضريبة', 'الضريبة', 'المجموع'], head: true),
+        for (final l in lines)
+          () {
+            final value = ((l['total'] as num?) ?? 0).toDouble();
+            final share = tax * value / sum;
+            final net = included ? value - share : value;
+            return row(['${l['brandname']}', net.toStringAsFixed(2), share.toStringAsFixed(2), (net + share).toStringAsFixed(2)]);
+          }(),
+      ];
+    }
+
     List<pw.Widget> body() => [
           _letterhead(roll: roll),
           pw.SizedBox(height: 8),
@@ -147,6 +172,7 @@ class PdfService {
           if (((inv['tax'] as num?) ?? 0) > 0) pw.Text('الضريبة: ${moneyC(inv['tax'] as num)}'),
           pw.Text('إجمالي الفاتورة: ${moneyC(total)}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: roll ? 10 : 14)),
           pw.Text('المدفوع: ${moneyC(paid)}'),
+          ...taxRows(),
           if (sale && Prefs.b('taxQr') && ((inv['tax'] as num?) ?? 0) > 0)
             pw.Padding(
               padding: const pw.EdgeInsets.only(top: 6),
@@ -236,6 +262,7 @@ class PdfService {
         labeled('طريقة الدفع', meth),
         labeled('شروط الدفع', cash ? 'نقداً' : 'آجل'),
         if (sale) pw.Padding(padding: const pw.EdgeInsets.only(top: 5), child: pw.Center(child: pw.Text('نسبة الربح من المستهلك 0%', style: const pw.TextStyle(fontSize: 8.5)))),
+        ...taxRows(),
         if (sale && Prefs.b('taxQr') && tax > 0)
           pw.Padding(padding: const pw.EdgeInsets.only(top: 6), child: pw.Center(child: pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: taxQr(Prefs.shopName, Prefs.taxNumber, '${inv['time']}', total, tax), width: 80, height: 80))),
         if ((inv['notes'] ?? '').toString().isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: pw.Text('ملاحظات: ${inv['notes']}')),

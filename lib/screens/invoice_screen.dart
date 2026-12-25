@@ -68,7 +68,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Kind get kind => widget.kind;
   bool get sale => kind == Kind.sale;
   // «عادية» sales invoices carry no tax, «ضريبية» ones use the tax settings
-  late bool taxInvoice = Prefs.taxEnabled;
+  late bool taxInvoice = widget.editing == null ? Prefs.b('taxInvoiceDefault') : ((widget.editing!['tax'] as num?) ?? 0) > 0;
   double get taxPct => Prefs.taxEnabled && (!sale || taxInvoice) ? Prefs.taxPercent : 0;
 
   double get discountValue {
@@ -82,7 +82,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   String get title {
     if (widget.isReturn) return sale ? 'مردود مبيعات' : 'مردود مشتريات';
-    return sale ? 'فاتورة مبيعات' : 'فاتورة مشتريات';
+    return sale ? (Prefs.taxEnabled && taxInvoice ? 'فاتورة ضريبية' : 'فاتورة مبيعات') : 'فاتورة مشتريات';
   }
 
   /// Unsaved invoices, kept while the app is running.
@@ -738,10 +738,16 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           }),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          child: Row(textDirection: TextDirection.rtl, children: [
+            if (lines.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 14), child: Text('${lines.length}')),
+            InkWell(onTap: pickDate, child: Padding(padding: const EdgeInsets.all(4), child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.rtl, children: [
+              Text('${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'ص' : 'م'}', style: const TextStyle(fontSize: 13)),
+              const SizedBox(width: 10),
+              Text('${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}', textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 13)),
+            ]))),
+            const SizedBox(width: 8),
             InkWell(onTap: pickInvoiceCurrency, borderRadius: BorderRadius.circular(12), child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.arrow_drop_down, size: 16), Text(invCur, style: const TextStyle(fontSize: 12))]))),
-            InkWell(onTap: pickDate, child: Padding(padding: const EdgeInsets.all(4), child: Text('${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}  ${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'ص' : 'م'}', style: const TextStyle(fontSize: 13)))),
-            Text('${lines.length}'),
+            const Spacer(),
             if (multi && others.length > 1) InkWell(onTap: screensDialog, child: Padding(padding: const EdgeInsets.all(4), child: Text('شاشة ${cur + 1}', style: const TextStyle(fontSize: 13)))),
           ]),
         ),

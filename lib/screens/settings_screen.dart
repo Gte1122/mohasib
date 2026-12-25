@@ -368,51 +368,71 @@ class TaxSettings extends StatefulWidget {
 class _TaxSettingsState extends State<TaxSettings> {
   final pct = TextEditingController(text: '${Prefs.taxPercent}');
   final no = TextEditingController(text: Prefs.taxNumber);
+
+  Widget mark(String title, String help) => IconButton(
+      visualDensity: VisualDensity.compact,
+      icon: const Icon(Icons.help_outline, color: Colors.white70, size: 18),
+      onPressed: () => showDialog(context: context, builder: (_) => BlurDialog(title: title, children: [Text(help, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, height: 1.6))])));
+
+  Widget card(Widget child) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white12)),
+        child: child,
+      );
+
+  Widget option(String title, String sub, String help, bool value, Future<void> Function(bool) set) => card(Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [Flexible(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))), mark(title, help)]),
+            Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          ]),
+        ),
+        Switch(
+            value: value,
+            activeTrackColor: C.blue2,
+            onChanged: (v) async {
+              await set(v);
+              if (mounted) setState(() {});
+            }),
+      ]));
+
+  Widget input(String title, String help, TextEditingController c, void Function(String) save) => card(Row(children: [
+        Text(title, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+        mark(title, help),
+        const Spacer(),
+        SizedBox(width: 150, child: WField(c: c, center: true, number: true, onChanged: save)),
+      ]));
+
+  Future<void> applyToProducts() async {
+    if (!await appDialog(context, 'تعديل ضريبة الأصناف', content: Text('سيتم تعديل ضريبة كافة الأصناف إلى ${Prefs.taxPercent}%', textAlign: TextAlign.center))) return;
+    final d = await Db.get();
+    await d.update('products', {'isTaxed': 1, 'buyTaxed': 1, 'taxValue': Prefs.taxPercent});
+    if (mounted) toast(context, 'تم تعديل الضريبة');
+  }
+
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'إعدادات الضريبة',
-        bottom: saveBar(context, () async {
-          Prefs.taxPercent = num0(pct.text).toDouble();
-          Prefs.taxNumber = no.text.trim();
-        }),
         body: ListView(children: [
-          SettingToggle('تفعيل الضريبة على الفواتير', 'لإضافة قيمة الضريبة المضافة في فواتير المبيعات والمشتريات', Prefs.taxEnabled, (v) async {
+          option('تفعيل الضريبة على الفواتير', 'لإضافة قيمة الضريبة المضافة في فواتير المبيعات والمشتريات',
+              'يظهر في فاتورة المبيعات خيار «عادية» أو «ضريبية»، وتحسب الضريبة على فواتير المشتريات بالنسبة المحددة أدناه. عند إيقافه لا تضاف ضريبة لأي فاتورة.', Prefs.taxEnabled, (v) async {
             Prefs.taxEnabled = v;
-            setState(() {});
-            if (v && context.mounted) {
-              if (await appDialog(context, 'تعديل ضريبة الأصناف', content: const Text('هل تريد تعديل قيمة الضريبة المضافة لكافة الأصناف المتوفرة في المخزن إلى النسبة', textAlign: TextAlign.center))) {
-                final d = await Db.get();
-                await d.update('products', {'isTaxed': 1, 'buyTaxed': 1, 'taxValue': Prefs.taxPercent});
-              }
-            }
+            if (v) await applyToProducts();
           }),
           if (Prefs.taxEnabled) ...[
-            NumSetting('نسبة الضريبة %', null, pct, (v) => Prefs.taxPercent = num0(v)),
-            SettingToggle('السعر شامل الضريبة', 'سعر البيع والشراء المدخل يتضمن قيمة الضريبة', Prefs.b('taxIncluded'), (v) async {
-              await Prefs.setB('taxIncluded', v);
-              setState(() {});
-            }),
-            SettingToggle('طباعة QR code في الفاتورة', 'رمز الفاتورة الضريبية المبسطة في فواتير المبيعات', Prefs.b('taxQr'), (v) async {
-              await Prefs.setB('taxQr', v);
-              setState(() {});
-            }),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-              child: GradBtn('تعديل الضريبة لكافة الأصناف', height: 42, onTap: () async {
-                Prefs.taxPercent = num0(pct.text).toDouble();
-                if (!await appDialog(context, 'تعديل ضريبة الأصناف', content: Text('سيتم تعديل ضريبة كافة الأصناف إلى ${Prefs.taxPercent}%', textAlign: TextAlign.center))) return;
-                final d = await Db.get();
-                await d.update('products', {'isTaxed': 1, 'buyTaxed': 1, 'taxValue': Prefs.taxPercent});
-                if (context.mounted) toast(context, 'تم تعديل الضريبة');
-              }),
-            ),
+            option('السعر شامل الضريبة', 'سعر البيع والشراء المدخل يتضمن قيمة الضريبة',
+                'عند التفعيل يعتبر سعر الصنف شاملا للضريبة، فتستخرج قيمتها من السعر ولا يزيد إجمالي الفاتورة. وعند الإيقاف تضاف الضريبة فوق السعر.', Prefs.b('taxIncluded'), (v) => Prefs.setB('taxIncluded', v)),
+            option('طباعة بنود الضريبة للصنف بالفواتير', 'السعر بدون ضريبة وقيمتها والمجموع لكل صنف',
+                'يضاف أسفل الفاتورة المطبوعة جدول يبين لكل صنف قيمته قبل الضريبة، ومبلغ الضريبة، والمجموع بعدها.', Prefs.b('taxLines'), (v) => Prefs.setB('taxLines', v)),
+            option('طباعة QR code في الفاتورة', 'رمز الفاتورة الإلكترونية في فواتير المبيعات',
+                'يطبع رمز يحوي اسم المنشأة والرقم الضريبي ووقت الفاتورة وإجماليها وقيمة الضريبة، في فواتير المبيعات التي عليها ضريبة.', Prefs.b('taxQr'), (v) => Prefs.setB('taxQr', v)),
+            option('إصدار فواتير مبيعات ضريبية', 'تبدأ فاتورة المبيعات «ضريبية» بدلا من «عادية»',
+                'عند الإيقاف تبدأ كل فاتورة مبيعات عادية، ولا تصير ضريبية إلا باختيارك من أعلى الفاتورة. وعند التفعيل تبدأ بعنوان «فاتورة ضريبية». فعله إذا كانت المنشأة مسجلة في ضريبة القيمة المضافة. لا يؤثر على المشتريات.', Prefs.b('taxInvoiceDefault'), (v) => Prefs.setB('taxInvoiceDefault', v)),
+            input('الرقم الضريبي', 'رقم تسجيل المنشأة لدى الجهة الضريبية، ويظهر في رأس الفواتير المطبوعة وداخل رمز QR.', no, (v) => Prefs.taxNumber = v.trim()),
+            input('نسبة الضريبة %', 'النسبة المئوية لضريبة القيمة المضافة التي تحسب على الفواتير.', pct, (v) => Prefs.taxPercent = num0(v).toDouble()),
+            Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 12), child: GradBtn('تعديل الضريبة لكافة الأصناف', height: 42, onTap: applyToProducts)),
           ],
-          Container(
-            margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
-            child: WField(c: no, label: 'الرقم الضريبي للمنشأة', onChanged: (v) => Prefs.taxNumber = v),
-          ),
         ]),
       );
 }
