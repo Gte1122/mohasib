@@ -45,13 +45,26 @@ Future<void> notifySupplierInvoice(int supplierId, int invoiceId) => _invoice(Ki
 Future<void> notifyClientInvoice(int clientId, int invoiceId) => _invoice(Kind.sale, clientId, invoiceId, 'nSaleCash', 'nSaleCredit');
 
 /// Notice for a voucher ([slot] 1 = main currency).
-Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {required bool receipt}) async {
-  if (!Prefs.b(k == Kind.sale ? 'nClientVoucher' : 'nSupplierVoucher')) return;
+Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {required bool receipt, int? number, String note = '', DateTime? date}) async {
+  if (!Prefs.b(k == Kind.sale ? 'nClientVoucher' : 'nSupplierVoucher', true)) return;
   final d = await Db.get();
   final p = (await d.query(k.partyTable, where: '_id = ?', whereArgs: [partyId])).first;
   final currency = slot == 1 ? Prefs.currency : '${p['cur$slot']}';
   final balance = (p[slot == 1 ? 'totalremainOne' : 'bal$slot'] as num?) ?? 0;
-  await _send(p, '${Prefs.shopName}\nسند ${receipt ? 'قبض' : 'صرف'} بمبلغ ${money(amount)} $currency\n${k == Kind.sale ? 'المديونية عليكم' : 'رصيدكم'}: ${money(balance)} $currency');
+  final t = date ?? DateTime.now();
+  final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  final when = '${t.day}/${t.month}/${t.year} - $hour:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'ص' : 'م'}';
+  // money received is credited to them, money paid is charged to them
+  final owedByThem = k == Kind.sale ? balance >= 0 : balance < 0;
+  await _send(p, [
+    '${receipt ? 'لكم' : 'عليكم'} مبلغ : ${money(amount)} $currency',
+    if (note.isNotEmpty) 'مقابل $note',
+    'بتاريخ : $when',
+    if (number != null) 'سند رقم : $number',
+    'إجمالي الرصيد الحالي ${owedByThem ? 'عليكم' : 'لكم'}',
+    '${money(balance.abs())} $currency',
+    Prefs.shopName,
+  ].join('\n'));
 }
 
 /// Notice for money drawn by an employee.

@@ -1,3 +1,6 @@
+import 'dart:ui';
+import '../money_words.dart';
+import '../sound_service.dart';
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../lock.dart';
@@ -13,6 +16,21 @@ String voucherTitle(Kind k, bool receipt) {
   if (k == Kind.sale) return receipt ? 'سند قبض من العميل' : 'سند صرف العميل';
   return receipt ? 'سند قبض المورد' : 'سند صرف المورد';
 }
+
+/// A name offered as a ticked card.
+Widget tick(String name, bool on, VoidCallback tap) => GestureDetector(
+      onTap: tap,
+      child: Container(
+        margin: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(gradient: const LinearGradient(colors: [C.blue, C.blue2]), border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          Icon(on ? Icons.check_box : Icons.check_box_outline_blank, color: Colors.white, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+        ]),
+      ),
+    );
 
 /// The next automatic voucher number, or null when numbering is off: the number
 /// in the numbering settings, or the first unused one after it.
@@ -88,15 +106,15 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                 optionsViewBuilder: (_, onSel, opts) => Align(
                   alignment: Alignment.topRight,
                   child: Material(
-                    color: Colors.white,
-                    elevation: 4,
+                    color: Colors.transparent,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 160, maxWidth: 280),
-                      child: ListView(shrinkWrap: true, children: [for (final o in opts) ListTile(dense: true, title: Text('${o['name']}', style: const TextStyle(color: Colors.black87)), onTap: () => onSel(o))]),
+                      constraints: const BoxConstraints(maxHeight: 200, maxWidth: 300),
+                      child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [for (final o in opts) tick('${o['name']}', false, () => onSel(o))]),
                     ),
                   ),
                 ),
               ),
+              if (party == null && chosen != null) tick('${chosen!['name']}', true, () {}),
               if (party == null && chosen != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -141,7 +159,25 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
                   }),
                 ),
               const SizedBox(height: 6),
-              WField(c: amount, hint: 'المبلغ بال${slot == 1 ? Prefs.currency : chosen!['cur$slot']}', number: true, center: true, suffix: const Icon(Icons.monetization_on, color: Colors.blueGrey), error: tried && num0(amount.text) <= 0),
+              WField(
+                c: amount,
+                hint: 'المبلغ',
+                number: true,
+                center: true,
+                error: tried && num0(amount.text) <= 0,
+                onChanged: (_) => set(() {}),
+                suffix: chosen == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        child: Text(currencySymbol(slot == 1 ? Prefs.currency : '${chosen!['cur$slot']}'), style: const TextStyle(color: Color(0xFF00ACC1), fontWeight: FontWeight.bold)),
+                      ),
+              ),
+              if (num0(amount.text) > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text("'${moneyWords(num0(amount.text))} ${slot == 1 || chosen == null ? Prefs.currency : chosen!['cur$slot']}'", textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                ),
               if (shown != null) ...[const SizedBox(height: 6), WField(c: numberCtl, hint: 'رقم السند', number: true, center: true)],
               if (slot != 1) ...[
                 const SizedBox(height: 6),
@@ -197,8 +233,9 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   await Svc.voucher(kind, id,
       receipt: receipt, amount: value, boxId: boxId!, slot: slot, rate: slot == 1 ? 1 : num0(rate.text), notes: notes.text.trim(), payMeth: method, number: number, date: date);
   if (number != null && number >= shown!) await Prefs.setI(kind == Kind.sale ? 'clientVoucher' : 'supplierVoucher', number);
+  SoundService.scan(); // the beep of a saved voucher
   if (context.mounted) toast(context, 'تم حفظ السند');
-  await notifyVoucher(kind, id, value, slot, receipt: receipt);
+  await notifyVoucher(kind, id, value, slot, receipt: receipt, number: number, note: notes.text.trim(), date: date);
 }
 
 /// The "+" button of the home screen with the four vouchers above it.
@@ -209,29 +246,44 @@ class VoucherFab extends StatefulWidget {
 }
 
 class _VoucherFabState extends State<VoucherFab> {
-  bool open = false;
+  static const _icon = Icon(Icons.receipt_long, color: Colors.white);
 
-  Widget item(String label, Kind kind, bool receipt) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: FloatingActionButton.extended(
-          heroTag: label,
-          backgroundColor: C.thead,
-          onPressed: () {
-            setState(() => open = false);
-            voucherDialog(context, kind, receipt: receipt);
-          },
-          label: Text(label, style: const TextStyle(color: Colors.white)),
-        ),
-      );
+  Future<void> open() async {
+    final spot = (context.findRenderObject() as RenderBox).localToGlobal(Offset.zero);
+    final screen = MediaQuery.of(context).size;
+    final pick = await showGeneralDialog<(Kind, bool)>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: Colors.black45,
+      transitionDuration: const Duration(milliseconds: 180),
+      transitionBuilder: (_, a, __, child) => BackdropFilter(filter: ImageFilter.blur(sigmaX: 6 * a.value, sigmaY: 6 * a.value), child: FadeTransition(opacity: a, child: child)),
+      pageBuilder: (c, _, __) {
+        Widget item(String label, Kind kind, bool receipt) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: GradBtn(label, width: 180, height: 44, onTap: () => Navigator.pop(c, (kind, receipt))),
+            );
+        return Stack(children: [
+          Positioned(
+            right: screen.width - spot.dx - 48,
+            bottom: screen.height - spot.dy - 48,
+            child: Material(
+              color: Colors.transparent,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                item('سند قبض من المورد', Kind.buy, true),
+                item('سند صرف للعميل', Kind.sale, false),
+                item('سند قبض من العميل', Kind.sale, true),
+                item('سند صرف للمورد', Kind.buy, false),
+                FloatingActionButton.small(heroTag: 'voucherClose', backgroundColor: C.blue, onPressed: () => Navigator.pop(c), child: _icon),
+              ]),
+            ),
+          ),
+        ]);
+      },
+    );
+    if (pick != null && mounted) await voucherDialog(context, pick.$1, receipt: pick.$2);
+  }
 
   @override
-  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-        if (open) ...[
-          item('سند صرف للمورد', Kind.buy, false),
-          item('سند قبض من العميل', Kind.sale, true),
-          item('سند صرف للعميل', Kind.sale, false),
-          item('سند قبض من المورد', Kind.buy, true),
-        ],
-        FloatingActionButton.small(backgroundColor: C.blue, onPressed: () => setState(() => open = !open), child: Icon(open ? Icons.close : Icons.add, color: Colors.white)),
-      ]);
+  Widget build(BuildContext context) => FloatingActionButton.small(backgroundColor: C.blue, onPressed: open, child: _icon);
 }

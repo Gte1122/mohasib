@@ -181,6 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
         PrinterPanel(allow: () => guard(context, 'lockSettings')),
       ]),
       floatingActionButton: const VoucherFab(),
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat, // the right side in Arabic
     );
   }
 }
