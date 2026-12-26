@@ -195,7 +195,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         )
           ..taxRate = InvoiceTotals.rateFor(p, sale, taxPct)
           ..maxBase = stock);
-        listPrice[lines.last] = price.toDouble() * unit.$2 * k;
+        lines.last.price *= gross(lines.last);
+        listPrice[lines.last] = lines.last.price;
       }
       search.clear();
     });
@@ -297,7 +298,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     setState(() {
       invCur = chosen;
       for (final l in lines) {
-        l.price = prices[l]!.$1;
+        l.price = prices[l]!.$1 * (products.any((x) => x['_id'] == l.productId) ? gross(l) : 1);
         l.cost = prices[l]!.$2;
         listPrice[l] = l.price;
         l.rev++;
@@ -416,7 +417,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   Future<void> editLine(Line l) async {
     final p = products.where((p) => p['_id'] == l.productId).firstOrNull;
-    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked, isReturn: widget.isReturn, rate: p == null ? 0 : conv(ownCurrency(p), invCur).toDouble(), sym: currencySymbol(invCur), ownSym: p == null ? '' : currencySymbol(ownCurrency(p)));
+    final remove = await editLineDialog(context, l, p, buy: !sale, priceLocked: priceLocked, isReturn: widget.isReturn, rate: p == null ? 0 : conv(ownCurrency(p), invCur).toDouble() * gross(l), sym: currencySymbol(invCur), ownSym: p == null ? '' : currencySymbol(ownCurrency(p)));
     if (!mounted || remove == null) return;
     setState(() {
       if (remove) {
@@ -494,6 +495,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 
   bool emptyTried = false;
+
+  double gross(Line l) => Prefs.b('taxIncluded') ? 1 + l.taxRate / 100 : 1;
   final numberCtl = TextEditingController();
   int? typedNumber; // set when the invoice number was edited by hand
 
@@ -694,7 +697,13 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 taxInvoice = v;
                 for (final l in lines) {
                   final p = products.where((x) => x['_id'] == l.productId).firstOrNull;
-                  if (p != null) l.taxRate = InvoiceTotals.rateFor(p, sale, taxPct);
+                  if (p != null) {
+                    l.price /= gross(l);
+                    l.taxRate = InvoiceTotals.rateFor(p, sale, taxPct);
+                    l.price *= gross(l);
+                    listPrice[l] = l.price;
+                    l.rev++;
+                  }
                 }
               }),
               itemBuilder: (_) => [

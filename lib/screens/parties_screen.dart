@@ -1,3 +1,5 @@
+import '../voucher_pdf.dart';
+import 'invoices_list.dart' show InvoiceDetail;
 import 'home_icons.dart';
 import '../xlsx.dart';
 import '../open_file.dart';
@@ -399,6 +401,43 @@ class _PartyStatementState extends State<PartyStatement> {
     return client ? v('onHim') > 0 && v('forHim') == 0 : v('forHim') > 0 && v('onHim') == 0;
   }
 
+  /// An invoice line opens the invoice; any other movement opens its voucher.
+  Future<void> openEntry(Map<String, Object?> e) async {
+    final kind = widget.kind;
+    if (e['inv_id'] != null) {
+      final r = await (await Db.get()).query(kind.invTable, where: '_id = ?', whereArgs: [e['inv_id']]);
+      if (r.isEmpty || !mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceDetail(kind: kind, invoice: r.first)));
+      return;
+    }
+    double n(Object? v) => ((v as num?) ?? 0).toDouble();
+    final currency = '${e['currency'] ?? Prefs.currency}';
+    final at = DateTime.tryParse('${e['time']}') ?? DateTime.now();
+    final amount = n(e['forHim']) + n(e['onHim']);
+    // the balance as it stood after this movement
+    final balance = ledger.where((x) => '${x['currency'] ?? Prefs.currency}' == currency && '${x['time']}'.compareTo('${e['time']}') <= 0).fold<double>(0, (t, x) => t + n(x['onHim']) - n(x['forHim']));
+    final number = (e['billnum'] as num?)?.toInt() ?? 0;
+    final title = '${e['process']}';
+    final text = '${n(e['forHim']) > 0 ? 'لكم' : 'عليكم'} مبلغ : ${money(amount)} $currency\n$title رقم $number\n${e['notes'] ?? ''}\n'
+        'إجمالي الرصيد ${balance >= 0 ? 'عليكم' : 'لكم'} : ${money(balance.abs())} $currency\n${Prefs.shopName}';
+    final phone = '${party['phone'] ?? ''}'.trim();
+    Future<void> send(Uri uri) async {
+      if (phone.isEmpty) return toast(context, 'لا يوجد رقم هاتف');
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+
+    await printReport(
+      context,
+      () => ReportDoc('$title $number ${party['name']}',
+          pdf: (roll) => voucherPdf(title: title, number: number, date: at, account: '${party['name']}', box: '${e['boxId'] ?? '-'}', amount: amount, currency: currency, statement: '${e['notes'] ?? ''}', balance: balance, roll: roll),
+          sections: [ReportSection(const ['الرقم', 'البيان', 'المبلغ', 'العملة'], [['$number', '${e['notes'] ?? title}', money(amount), currency]])]),
+      footer: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        IconButton(iconSize: 34, icon: whatsappMark, onPressed: () => send(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}?text=${Uri.encodeComponent(text)}'))),
+        IconButton(iconSize: 34, icon: const Icon(Icons.sms, color: Colors.amber), onPressed: () => send(Uri.parse('sms:$phone?body=${Uri.encodeComponent(text)}'))),
+      ]),
+    );
+  }
+
   void contactAndFilter() {
     final who = client ? 'العميل' : 'المورد';
     final phone = '${party['phone'] ?? ''}'.trim();
@@ -635,7 +674,7 @@ class _PartyStatementState extends State<PartyStatement> {
                       Text('${e['process']}${(e['notes'] ?? '').toString().isEmpty ? '' : ' : ${e['notes']}'}', style: const TextStyle(fontSize: 11)),
                       Text(money((e['forHim'] as num?) ?? 0), style: const TextStyle(color: Colors.green)),
                       Text(money((e['onHim'] as num?) ?? 0), style: const TextStyle(color: Colors.red)),
-                    ], flex: const [3, 2, 3, 2, 2], index: i);
+                    ], flex: const [3, 2, 3, 2, 2], index: i, divider: true, onTap: () => openEntry(e));
                   },
                 ),
         ),

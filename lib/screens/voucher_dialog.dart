@@ -157,7 +157,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
               const SizedBox(height: 6),
               WField(
                 c: amount,
-                hint: 'المبلغ',
+                hint: chosen == null ? 'المبلغ' : 'المبلغ بال${slot == 1 ? Prefs.currency : chosen!['cur$slot']}',
                 number: true,
                 center: true,
                 error: tried && num0(amount.text) <= 0,
