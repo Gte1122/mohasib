@@ -1,3 +1,4 @@
+import '../notify.dart';
 import '../voucher_pdf.dart';
 import 'invoices_list.dart' show InvoiceDetail;
 import 'home_icons.dart';
@@ -192,7 +193,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
                 ),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                   InkWell(onTap: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)), child: const Icon(Icons.phone, size: 22, color: Colors.black87)),
-                  InkWell(onTap: phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}'), mode: LaunchMode.externalApplication), child: whatsappMark),
+                  InkWell(onTap: phone.isEmpty ? null : () => sendStatement(widget.kind, p, via: 'whatsapp'), child: whatsappMark),
                 ]),
               ], flex: const [2, 3, 2, 2], index: i, onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyStatement(kind: widget.kind, partyId: p['_id'] as int)));
@@ -328,7 +329,7 @@ class _PartyDirectoryState extends State<PartyDirectory> {
                     ),
                   ),
                   InkWell(
-                    onTap: phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}'), mode: LaunchMode.externalApplication),
+                    onTap: phone.isEmpty ? null : () => sendStatement(widget.kind, p, via: 'whatsapp'),
                     child: whatsappMark,
                   ),
                 ], flex: const [2, 4, 4, 1], index: i, divider: true, onTap: phone.isEmpty ? openAccount : () => launchUrl(Uri(scheme: 'tel', path: phone))),
@@ -408,7 +409,6 @@ class _PartyStatementState extends State<PartyStatement> {
   void contactAndFilter() {
     final who = client ? 'العميل' : 'المورد';
     final phone = '${party['phone'] ?? ''}'.trim();
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
     Widget contact(IconData icon, Color color, Uri uri) => IconButton(
         iconSize: 34,
         icon: Icon(icon, color: color),
@@ -420,8 +420,8 @@ class _PartyStatementState extends State<PartyStatement> {
           title: 'تواصل مع $who',
           children: [
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              contact(Icons.sms, Colors.amber, Uri(scheme: 'sms', path: phone)),
-              contact(Icons.chat, Colors.green, Uri.parse('https://wa.me/$digits')),
+              IconButton(iconSize: 34, icon: const Icon(Icons.sms, color: Colors.amber), onPressed: () => sendStatement(widget.kind, party, via: 'sms')),
+              IconButton(iconSize: 34, icon: whatsappMark, onPressed: () => sendStatement(widget.kind, party, via: 'whatsapp')),
               contact(Icons.phone, Colors.lightBlueAccent, Uri(scheme: 'tel', path: phone)),
             ]),
             const SizedBox(height: 10),
@@ -561,10 +561,7 @@ class _PartyStatementState extends State<PartyStatement> {
           if (!excel) actions('مصادقة الحساب', confirmation, false),
           if ('${party['phone'] ?? ''}'.trim().isNotEmpty) ...[
             const SizedBox(height: 10),
-            GradBtn('إرسال الرصيد عبر واتساب', width: double.infinity, height: 34, onTap: () {
-              final text = 'كشف حساب ${party['name']}\n${[for (final x in currencies) '$x: ${money(balanceIn(party, x, Prefs.currency))}'].join('\n')}';
-              launchUrl(Uri.parse('https://wa.me/${'${party['phone']}'.replaceAll(RegExp(r'\D'), '')}?text=${Uri.encodeComponent(text)}'), mode: LaunchMode.externalApplication);
-            }),
+            GradBtn('إرسال كشف الحساب برسالة', width: double.infinity, height: 34, onTap: () => sendStatement(widget.kind, party)),
           ],
         ]);
       }),

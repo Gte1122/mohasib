@@ -614,10 +614,6 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         Navigator.pop(context, true);
         return;
       }
-      if (!widget.isReturn && res.partyId != null) {
-        await (sale ? notifyClientInvoice : notifySupplierInvoice)(res.partyId!, id);
-        if (!mounted) return;
-      }
       if (sale && !widget.isReturn && Prefs.b('lowStockAlert')) {
         final min = Prefs.i('lowStockMin', 5);
         for (final l in lines) {
@@ -631,19 +627,20 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         }
       }
       if (sale && !widget.isReturn && Prefs.b('showProfit') && can('عرض أرباح فواتير المبيعات')) toast(context, 'ربح الفاتورة: ${money(profit)}');
-      final auto = Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy');
-      if (auto && Thermal.ready) {
-        await PdfService.print(kind, id, roll: true);
-      } else if (auto || Prefs.b('pdfA4')) {
-        await PdfService.print(kind, id);
-      } else if (Prefs.b('pdf58')) {
-        await PdfService.print(kind, id, roll: true);
+      // the report chosen on the home screen (58, 80 or A4) prints by itself
+      if (Prefs.b(sale ? 'autoPrintSale' : 'autoPrintBuy', true)) {
+        await PdfService.print(kind, id, roll: !Thermal.a4);
       } else {
         menuDialog(context, 'تم حفظ الفاتورة', [
           ('عرض / طباعة PDF', () => PdfService.print(kind, id)),
           ('طباعة إيصال 58مم', () => PdfService.print(kind, id, roll: true)),
           ('مشاركة PDF', () => PdfService.share(kind, id)),
         ]);
+      }
+      if (!mounted) return;
+      if (!widget.isReturn && res.partyId != null) {
+        await (sale ? notifyClientInvoice : notifySupplierInvoice)(res.partyId!, id);
+        if (!mounted) return;
       }
       setState(() {
         lines.clear();

@@ -323,7 +323,7 @@ class PdfService {
       await Printing.layoutPdf(onLayout: (_) => invoice(kind, invId, roll: roll));
       return;
     }
-    await openWithApp(await invoice(kind, invId, roll: roll), fileName('${kind == Kind.sale ? 'فاتورة_مبيعات' : 'فاتورة_مشتريات'} $invId', 'pdf'), pdfMime);
+    await openWithApp(await invoice(kind, invId, roll: roll, rollMm: roll ? Thermal.widthMm : null), fileName('${kind == Kind.sale ? 'فاتورة_مبيعات' : 'فاتورة_مشتريات'} $invId', 'pdf'), pdfMime);
   }
 
   /// The newest sales invoice; false when there is none yet.
