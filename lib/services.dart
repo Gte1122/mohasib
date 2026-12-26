@@ -261,6 +261,17 @@ class Svc {
     });
   }
 
+  /// Rewrites an expense; the box gets a correcting movement for the difference.
+  static Future<void> editExpense(int id, {required double amount, required String notes, required DateTime date}) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final e = (await t.query('expenses', where: '_id = ?', whereArgs: [id])).first;
+      final diff = amount - ((e['money'] as num?) ?? 0).toDouble();
+      await t.update('expenses', {'money': amount, 'notes': notes, 'time': date.toIso8601String()}, where: '_id = ?', whereArgs: [id]);
+      if (diff != 0) await _box(t, e['boxId'] as int, -diff, 'تعديل سند', 'تعديل مصروف : $notes');
+    });
+  }
+
   // ---------- invoices ----------
   /// What of [productId] on invoice [invId] can still be returned, in base units:
   /// bought or sold there, less what earlier returns took back.

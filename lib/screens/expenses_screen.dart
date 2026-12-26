@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'entry_actions.dart';
 import '../db.dart';
 import '../lock.dart';
 import '../prefs.dart';
@@ -202,7 +203,7 @@ class _ExpensesReportState extends State<ExpensesReport> {
                       decoration: BoxDecoration(color: const Color(0xFFF08A8A), borderRadius: BorderRadius.circular(8)),
                       child: Text(money(rows[i]['money'] as num)),
                     ),
-                  ], index: i),
+                  ], index: i, onTap: () => openExpense(context, rows[i], load)),
                 ),
         ),
       ]),

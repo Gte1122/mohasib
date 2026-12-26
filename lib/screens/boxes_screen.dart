@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'entry_actions.dart';
 import '../db.dart';
 import '../currency_mark.dart';
 import '../prefs.dart';
@@ -410,7 +411,7 @@ class _BoxMovementsState extends State<BoxMovements> {
                           child: Text(money(m.abs())),
                         ),
                         Text(money(r['moneyafter'] as num)),
-                      ], flex: const [3, 2, 3, 2, 2], index: i);
+                      ], flex: const [3, 2, 3, 2, 2], index: i, onTap: () => openMovement(context, r, load));
                     },
                   ),
           ),
