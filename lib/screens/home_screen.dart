@@ -1,5 +1,6 @@
 import 'companies_screen.dart';
 import 'package:flutter/material.dart';
+import 'account_transfer.dart';
 import 'package:flutter/services.dart';
 import '../alerts.dart';
 import 'import_screen.dart';
@@ -93,6 +94,9 @@ class _HomeScreenState extends State<HomeScreen> {
       ('فواتير المشتريات', Icons.shopping_cart, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy))),
       if (Prefs.b('sec_attendance')) ('الحضور والانصراف', Icons.how_to_reg, () => go(const AttendanceScreen())),
       ('طلبات الشراء', Icons.assignment, () => go(const PurchaseOrdersScreen())),
+      ('تحويل بين الحسابات', Icons.swap_horiz, () async {
+        if (await guard(context, 'lockClients')) go(const AccountTransferScreen());
+      }),
       ('اضافة مردود مبيعات', Icons.redo, () async {
         if (await allowed(context, 'إنشاء فاتورة مبيعات')) go(const InvoiceScreen(kind: Kind.sale, isReturn: true));
       }),

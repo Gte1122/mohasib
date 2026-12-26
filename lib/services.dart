@@ -272,6 +272,36 @@ class Svc {
     });
   }
 
+  /// Moves [amount] between two accounts: charged to the source, credited to the target.
+  static Future<void> transferBalance(Kind fromKind, int fromId, Kind toKind, int toId,
+      {required double amount, required String currency, required String notes, required DateTime date}) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final a = (await t.query(fromKind.partyTable, where: '_id = ?', whereArgs: [fromId])).first;
+      final b = (await t.query(toKind.partyTable, where: '_id = ?', whereArgs: [toId])).first;
+      final why = 'تحويل رصيد من ${a['name']} إلى ${b['name']}${notes.isEmpty ? '' : ' : $notes'}';
+      Future<void> entry(Kind k, Map<String, Object?> p, bool charged) async {
+        final main = currency == Prefs.currency;
+        final column = main ? 'totalremainOne' : (p['cur2'] == currency ? 'bal2' : 'bal3');
+        // a client's balance grows when charged, a supplier's when credited
+        final delta = charged == (k == Kind.sale) ? amount : -amount;
+        final after = ((p[column] as num?) ?? 0) + delta;
+        await t.update(k.partyTable, {column: after, 'lastTransaction': nowIso()}, where: '_id = ?', whereArgs: [p['_id']]);
+        await t.insert(k.ledgerTable, {
+          'process': 'تحويل رصيد',
+          'onHim': charged ? amount : 0,
+          'forHim': charged ? 0 : amount,
+          k == Kind.sale ? 'totalOnHim' : 'totalForHim': after,
+          'currency': main ? null : currency,
+          'time': date.toIso8601String(), 'notes': why, k.partyFk: p['_id'], 'isArchived': 0,
+        });
+      }
+
+      await entry(fromKind, a, true);
+      await entry(toKind, b, false);
+    });
+  }
+
   // ---------- invoices ----------
   /// What of [productId] on invoice [invId] can still be returned, in base units:
   /// bought or sold there, less what earlier returns took back.
