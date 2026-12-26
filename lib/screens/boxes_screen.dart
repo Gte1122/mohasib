@@ -392,7 +392,16 @@ class _BoxMovementsState extends State<BoxMovements> {
             range = r;
             load();
           }),
-          const THead(['التاريخ', 'العملية', 'البيان', 'المبلغ', 'الرصيد\nبعد العملية'], flex: [3, 2, 3, 2, 2]),
+          // wider than a phone, dragged sideways, so that figures stay on one line
+          Expanded(
+            child: LayoutBuilder(
+              builder: (_, size) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: size.maxWidth < 680 ? 680 : size.maxWidth,
+                  height: size.maxHeight,
+                  child: Column(children: [
+          const THead(['التاريخ', 'العملية', 'البيان', 'المبلغ', 'الرصيد\nبعد العملية'], flex: [3, 2, 3, 3, 3]),
           Expanded(
             child: rows.isEmpty
                 ? const Center(child: Text('لا توجد عمليات'))
@@ -408,16 +417,24 @@ class _BoxMovementsState extends State<BoxMovements> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(color: m == 0 ? const Color(0xFFE0E0E0) : m > 0 ? const Color(0xFF8EE08E) : const Color(0xFFF08A8A), borderRadius: BorderRadius.circular(8)),
-                          child: Text(money(m.abs())),
+                          child: oneLine(money(m.abs())),
                         ),
-                        Text(money(r['moneyafter'] as num)),
-                      ], flex: const [3, 2, 3, 2, 2], index: i, onTap: () => openMovement(context, r, load));
+                        oneLine(money(r['moneyafter'] as num)),
+                      ], flex: const [3, 2, 3, 3, 3], index: i, onTap: () => openMovement(context, r, load));
                     },
                   ),
+          ),
+                  ]),
+                ),
+              ),
+            ),
           ),
         ]),
       );
 }
+
+/// A figure that never wraps; a very long one shrinks to its column.
+Widget oneLine(String text) => FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1, softWrap: false));
 
 class BoxTransferScreen extends StatefulWidget {
   const BoxTransferScreen({super.key});
