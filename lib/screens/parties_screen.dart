@@ -17,6 +17,7 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'party_form.dart';
+import 'report_widgets.dart';
 import 'voucher_dialog.dart';
 
 Future<List<Map<String, Object?>>> _parties(Kind k) async =>

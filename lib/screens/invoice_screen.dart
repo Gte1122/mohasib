@@ -496,7 +496,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   bool emptyTried = false;
 
-  double gross(Line l) => Prefs.b('taxIncluded') ? 1 + l.taxRate / 100 : 1;
+  double gross(Line l) => Prefs.b('taxIncluded') ? 1 + (l.taxRate ?? taxPct) / 100 : 1;
   final numberCtl = TextEditingController();
   int? typedNumber; // set when the invoice number was edited by hand
 
