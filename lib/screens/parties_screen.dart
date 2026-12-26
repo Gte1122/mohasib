@@ -402,6 +402,41 @@ class _PartyStatementState extends State<PartyStatement> {
     return client ? v('onHim') > 0 && v('forHim') == 0 : v('forHim') > 0 && v('onHim') == 0;
   }
 
+  Future<void> editEntry(Map<String, Object?> e) async {
+    if (!await guard(context, client ? 'lockClients' : 'lockSuppliers') || !mounted) return;
+    double n(Object? v) => ((v as num?) ?? 0).toDouble();
+    final amount = TextEditingController(text: money(n(e['forHim']) + n(e['onHim'])).replaceAll(',', ''));
+    final notes = TextEditingController(text: '${e['notes'] ?? ''}');
+    var date = DateTime.tryParse('${e['time']}') ?? DateTime.now();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => BlurDialog(title: 'تعديل السند', children: [
+          WField(c: amount, hint: 'المبلغ', number: true, center: true),
+          const SizedBox(height: 8),
+          WField(c: notes, hint: 'البيان', center: true),
+          const SizedBox(height: 8),
+          GradBtn('${date.day}-${date.month}-${date.year}', width: double.infinity, onTap: () async {
+            final d = await showDatePicker(context: c, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (d != null) set(() => date = DateTime(d.year, d.month, d.day, date.hour, date.minute, date.second));
+          }),
+          const SizedBox(height: 12),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            GradBtn('إلغاء', red: true, width: 110, onTap: () => Navigator.pop(c, false)),
+            GradBtn('تعديل', width: 110, onTap: () {
+              if (num0(amount.text) <= 0) return fail(c, 'أدخل المبلغ');
+              Navigator.pop(c, true);
+            }),
+          ]),
+        ]),
+      ),
+    );
+    if (ok != true) return;
+    await Svc.editVoucher(widget.kind, e['_id'] as int, amount: num0(amount.text).toDouble(), notes: notes.text.trim(), date: date);
+    await load();
+    if (mounted) await AppFeedback.success(context, 'تم تعديل السند');
+  }
+
   /// An invoice line opens the invoice; any other movement opens its voucher.
   Future<void> openEntry(Map<String, Object?> e) async {
     final kind = widget.kind;
@@ -432,10 +467,19 @@ class _PartyStatementState extends State<PartyStatement> {
       () => ReportDoc('$title $number ${party['name']}',
           pdf: (roll) => voucherPdf(title: title, number: number, date: at, account: '${party['name']}', box: '${e['boxId'] ?? '-'}', amount: amount, currency: currency, statement: '${e['notes'] ?? ''}', balance: balance, roll: roll),
           sections: [ReportSection(const ['الرقم', 'البيان', 'المبلغ', 'العملة'], [['$number', '${e['notes'] ?? title}', money(amount), currency]])]),
-      footer: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+      footer: Builder(
+        builder: (d) => Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         IconButton(iconSize: 34, icon: whatsappMark, onPressed: () => send(Uri.parse('https://wa.me/${phone.replaceAll(RegExp(r'\D'), '')}?text=${Uri.encodeComponent(text)}'))),
         IconButton(iconSize: 34, icon: const Icon(Icons.sms, color: Colors.amber), onPressed: () => send(Uri.parse('sms:$phone?body=${Uri.encodeComponent(text)}'))),
       ]),
+          if ((title == 'سند قبض' || title == 'سند صرف') && currency == Prefs.currency && e['boxId'] != null)
+            GradBtn('تعديل السند', width: double.infinity, onTap: () {
+              Navigator.pop(d);
+              editEntry(e);
+            }),
+        ]),
+      ),
     );
   }
 

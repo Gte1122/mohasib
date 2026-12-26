@@ -224,6 +224,43 @@ class Svc {
     });
   }
 
+  /// Rewrites a voucher's amount, statement and date. The party's balances move by the
+  /// difference, and the box gets a correcting movement so its history stays complete.
+  static Future<void> editVoucher(Kind k, int entryId, {required double amount, required String notes, required DateTime date}) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final e = (await t.query(k.ledgerTable, where: '_id = ?', whereArgs: [entryId])).first;
+      double n(Object? v) => ((v as num?) ?? 0).toDouble();
+      final sale = k == Kind.sale;
+      final oldAmount = n(e['onHim']) + n(e['forHim']);
+      // how the entry moved the balance: up when the debt grew
+      final old = sale ? n(e['onHim']) - n(e['forHim']) : n(e['forHim']) - n(e['onHim']);
+      final now = old < 0 ? -amount : amount;
+      final diff = now - old;
+      final partyId = e[k.partyFk] as int;
+      final total = sale ? 'totalOnHim' : 'totalForHim';
+      await t.update(k.ledgerTable, {
+        'onHim': n(e['onHim']) > 0 ? amount : 0,
+        'forHim': n(e['forHim']) > 0 ? amount : 0,
+        'notes': notes,
+        'time': date.toIso8601String(),
+      }, where: '_id = ?', whereArgs: [entryId]);
+      if (diff == 0) return;
+      final currency = e['currency'];
+      final p = (await t.query(k.partyTable, where: '_id = ?', whereArgs: [partyId])).first;
+      var column = 'totalremainOne';
+      if (currency != null && currency != Prefs.currency) {
+        column = p['cur2'] == currency ? 'bal2' : 'bal3';
+      }
+      await t.update(k.partyTable, {column: n(p[column]) + diff, 'lastTransaction': nowIso()}, where: '_id = ?', whereArgs: [partyId]);
+      await t.rawUpdate('UPDATE ${k.ledgerTable} SET $total = COALESCE($total, 0) + ? WHERE ${k.partyFk} = ? AND _id >= ? AND COALESCE(currency, ?) = COALESCE(?, ?)',
+          [diff, partyId, entryId, Prefs.currency, currency, Prefs.currency]);
+      final receipt = '${e['process']}'.contains('قبض');
+      final change = amount - oldAmount;
+      await _box(t, e['boxId'] as int, receipt ? change : -change, 'تعديل سند', 'تعديل ${e['process']} رقم ${e['billnum'] ?? ''}');
+    });
+  }
+
   // ---------- invoices ----------
   /// What of [productId] on invoice [invId] can still be returned, in base units:
   /// bought or sold there, less what earlier returns took back.
