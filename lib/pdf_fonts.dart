@@ -1,3 +1,4 @@
+import 'report_style.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'app_assets.dart';
@@ -13,6 +14,18 @@ class PdfFontService {
   static Future<pw.Font> _load(String path) async => pw.Font.ttf(await rootBundle.load(path));
 
   /// (regular, bold). Falls back to the bundled Expo, never to a download.
+  /// The font picked in «تنسيق التقارير», for A4 or for the roll.
+  static Future<(pw.Font, pw.Font)> chosen({bool roll = false}) async {
+    final files = ReportStyle.fonts[roll ? ReportStyle.fontRoll : ReportStyle.fontA4];
+    if (files == null) return cairo();
+    _expo ??= await _load(AppAssets.pdfExpo);
+    try {
+      return (await _load('assets/fonts/${files.$1}.ttf'), await _load('assets/fonts/${files.$2}.ttf'));
+    } catch (_) {
+      return cairo();
+    }
+  }
+
   static Future<(pw.Font, pw.Font)> cairo() async {
     _expo ??= await _load(AppAssets.pdfExpo);
     try {

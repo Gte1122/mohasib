@@ -1,3 +1,4 @@
+import 'report_format.dart';
 import 'boxes_screen.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -33,7 +34,7 @@ class SettingsScreen extends StatelessWidget {
       ('إعدادات النظام', const SystemSettings()),
       ('إعدادات الضريبة', const TaxSettings()),
       ('ترقيم السندات والفواتير', const NumberingSettings()),
-      ('تنسيق التقارير', const PdfFormatSettings()),
+      ('تنسيق التقارير', const ReportFormatScreen()),
       ('إرسال الإشعارات النصية', const NotifySettings()),
       ('إعدادات الصناديق', const BoxSettings()),
       ('تعديل مسميات النظام', null),

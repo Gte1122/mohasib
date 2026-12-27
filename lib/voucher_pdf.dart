@@ -1,3 +1,4 @@
+import 'report_style.dart';
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -19,20 +20,20 @@ Future<Uint8List> voucherPdf({
   required double balance,
   bool roll = false,
 }) async {
-  final (regular, bold) = await PdfFontService.cairo();
+  final (regular, bold) = await PdfFontService.chosen(roll: roll);
   final shop = Prefs.s('shopName', 'المحاسب المالي');
   final day = '${date.day}-${date.month}-${date.year}';
   final money = amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2);
   final owed = '${balance.abs().toStringAsFixed(0)} $currency';
   final owedLabel = balance >= 0 ? 'الرصيد عليكم' : 'الرصيد لكم';
-  const teal = PdfColor.fromInt(0xFF51B8D2), dark = PdfColor.fromInt(0xFF222222);
+  final teal = ReportStyle.color('titleFill'), dark = ReportStyle.color('h1');
 
   pw.Widget cell(String text, {PdfColor? fill, double size = 10}) => pw.Container(
         margin: const pw.EdgeInsets.all(2),
         padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
         alignment: pw.Alignment.center,
         decoration: pw.BoxDecoration(color: fill, border: fill == null ? pw.Border.all() : null, borderRadius: pw.BorderRadius.circular(8)),
-        child: pw.Text(text, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: size, color: fill == null ? PdfColors.black : PdfColors.white)),
+        child: pw.Text(text, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: size, color: fill == null ? (roll ? PdfColors.black : ReportStyle.color('text')) : PdfColors.white)),
       );
   // children are listed right to left
   pw.Widget row(List<(int, pw.Widget)> cells) => pw.Row(children: [for (final (flex, w) in cells) pw.Expanded(flex: flex, child: w)]);
@@ -68,10 +69,10 @@ Future<Uint8List> voucherPdf({
 
   final doc = pw.Document();
   doc.addPage(pw.Page(
-    pageFormat: roll ? PdfPageFormat((Thermal.wide ? 80 : 58) * PdfPageFormat.mm, double.infinity) : PdfPageFormat.a4,
+    pageFormat: roll ? ReportStyle.roll(Thermal.wide ? 80 : 58) : PdfPageFormat.a4,
     theme: pw.ThemeData.withFont(base: regular, bold: bold),
     textDirection: pw.TextDirection.rtl,
-    margin: pw.EdgeInsets.all(roll ? 6 : 28),
+    margin: roll ? null : const pw.EdgeInsets.all(28),
     build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body),
   ));
   return doc.save();

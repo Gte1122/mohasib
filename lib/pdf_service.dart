@@ -1,3 +1,4 @@
+import 'report_style.dart';
 import 'package:share_plus/share_plus.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -21,15 +22,14 @@ class PdfService {
   // ---------- report format (chosen in "تنسيق تقارير PDF") ----------
   /// Thermal printers print black only; set by each builder.
   static bool _mono = false;
-  static PdfColor get _accent => _mono ? PdfColors.black : PdfColor.fromInt(Prefs.i('pdfColor', 0xFF3FA9C9));
+  static PdfColor get _accent => _mono ? PdfColors.black : ReportStyle.color('thFill');
   static PdfColor get _tint {
     if (_mono) return PdfColors.white;
-    final c = _accent;
-    return PdfColor(c.red + (1 - c.red) * .85, c.green + (1 - c.green) * .85, c.blue + (1 - c.blue) * .85);
+    return ReportStyle.color('row1');
   }
 
   static pw.BoxDecoration? get _headFill => Prefs.b('pdfFillHeader', true) ? pw.BoxDecoration(color: _accent) : null;
-  static PdfColor get _headText => _mono ? PdfColors.black : Prefs.b('pdfFillHeader', true) ? PdfColors.white : _accent;
+  static PdfColor get _headText => _mono ? PdfColors.black : Prefs.b('pdfFillHeader', true) ? ReportStyle.color('thText') : _accent;
   static pw.TableBorder get _border => Prefs.b('pdfLines')
       ? pw.TableBorder.all(color: PdfColors.grey600)
       : pw.TableBorder(top: pw.BorderSide(color: _accent), bottom: pw.BorderSide(color: _accent));
@@ -90,7 +90,7 @@ class PdfService {
         stores[p['_id']] = p['storageN'];
       }
     }
-    final (font, bold) = await PdfFontService.cairo();
+    final (font, bold) = await PdfFontService.chosen(roll: roll);
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     final sale = kind == Kind.sale;
     final ret = inv['returnedinvoice'] == 1;
@@ -136,10 +136,10 @@ class PdfService {
           pw.Container(
             width: double.infinity,
             padding: const pw.EdgeInsets.symmetric(vertical: 3),
-            color: Prefs.b('pdfFillTitle', true) ? _accent : null,
+            color: Prefs.b('pdfFillTitle', true) ? (_mono ? PdfColors.black : ReportStyle.color('titleFill')) : null,
             child: pw.Text(title,
                 textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(fontSize: roll ? 10 : 16, fontWeight: pw.FontWeight.bold, color: Prefs.b('pdfFillTitle', true) ? PdfColors.white : _accent)),
+                style: pw.TextStyle(fontSize: roll ? 10 : 16, fontWeight: pw.FontWeight.bold, color: _mono ? (Prefs.b('pdfFillTitle', true) ? PdfColors.white : PdfColors.black) : ReportStyle.color(Prefs.b('pdfFillTitle', true) ? 'titleText' : 'docTitle'))),
           ),
           pw.Text('التاريخ: ${fmtDate('${inv['time']}')}'),
           if ((inv['name'] ?? '').toString().isNotEmpty) pw.Text('${kind.partyLabel}: ${inv['name']}'),
@@ -277,7 +277,7 @@ class PdfService {
     for (var i = 0; i < copies; i++) {
       if (roll) {
         doc.addPage(pw.Page(
-          pageFormat: PdfPageFormat((rollMm ?? 58) * PdfPageFormat.mm, double.infinity, marginAll: (rollMm == null ? 2 : 1) * PdfPageFormat.mm),
+          pageFormat: ReportStyle.roll(rollMm ?? 58, side: rollMm == null ? 2 : 1),
           textDirection: pw.TextDirection.rtl,
           theme: pw.ThemeData.withFont(base: font, bold: bold).copyWith(defaultTextStyle: pw.TextStyle(font: font, fontBold: bold, fontSize: 8)),
           build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: dispatch ? body() : rollBody()),
@@ -341,7 +341,7 @@ class PdfService {
       return pw.MultiPage(pageFormat: pageFormat, textDirection: textDirection, margin: margin, maxPages: maxPages, header: header, footer: footer, build: build);
     }
     return pw.Page(
-      pageFormat: PdfPageFormat(pageFormat.width, double.infinity),
+      pageFormat: ReportStyle.roll(pageFormat.width / PdfPageFormat.mm),
       textDirection: textDirection,
       margin: margin,
       build: (c) => pw.Column(mainAxisSize: pw.MainAxisSize.min, crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [header(c), ...build(c), footer(c)]),

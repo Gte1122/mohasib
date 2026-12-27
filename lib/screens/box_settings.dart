@@ -317,12 +317,13 @@ class _DrawerRatesState extends State<DrawerRates> {
             for (final (p, big, _) in rows)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
+                // fixed columns, so that every field has the same size and place
                 child: Row(children: [
-                  Text('1 $big = ', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                  Expanded(child: WField(dense: true, c: fields[pairKey(p.$1, p.$2)], number: true, center: true, onChanged: (_) => setState(() => changed.add(pairKey(p.$1, p.$2))), onSubmitted: (_) => save(p, big))),
+                  SizedBox(width: 100, child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text('1 $big = ', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)))),
+                  SizedBox(width: 110, height: 32, child: WField(dense: true, c: fields[pairKey(p.$1, p.$2)], number: true, center: true, onChanged: (_) => setState(() => changed.add(pairKey(p.$1, p.$2))), onSubmitted: (_) => save(p, big))),
                   const SizedBox(width: 6),
-                  SizedBox(width: 28, child: Text(currencySymbol(big == p.$1 ? p.$2 : p.$1), style: const TextStyle(color: Color(0xFF26C6DA), fontWeight: FontWeight.bold))),
-                  if (changed.contains(pairKey(p.$1, p.$2))) IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.check, color: Colors.green), onPressed: () => save(p, big)),
+                  SizedBox(width: 30, child: FittedBox(fit: BoxFit.scaleDown, child: Text(currencySymbol(big == p.$1 ? p.$2 : p.$1), maxLines: 1, style: const TextStyle(color: Color(0xFF26C6DA), fontWeight: FontWeight.bold)))),
+                  if (changed.contains(pairKey(p.$1, p.$2))) InkWell(onTap: () => save(p, big), child: const Icon(Icons.check, color: Colors.green, size: 20)),
                 ]),
               ),
           ]),

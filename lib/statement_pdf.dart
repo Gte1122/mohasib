@@ -1,3 +1,4 @@
+import 'report_style.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -6,7 +7,9 @@ import 'pdf_fonts.dart';
 import 'pdf_service.dart';
 import 'prefs.dart';
 
-const _teal = PdfColor.fromInt(0xFF51B8D2), _dark = PdfColor.fromInt(0xFF23566F), _light = PdfColor.fromInt(0xFFE6F6FA);
+PdfColor get _teal => ReportStyle.color('thFill');
+PdfColor get _dark => ReportStyle.color('h1');
+PdfColor get _light => ReportStyle.color('row1');
 
 String _day(DateTime t) => '${t.day}-${t.month}-${t.year}';
 
@@ -30,12 +33,12 @@ pw.Widget _band(String text) => pw.Container(
       padding: const pw.EdgeInsets.symmetric(vertical: 5),
       alignment: pw.Alignment.center,
       decoration: pw.BoxDecoration(color: _teal, borderRadius: pw.BorderRadius.circular(6)),
-      child: pw.Text(text, style: const pw.TextStyle(fontSize: 13, color: PdfColors.white)),
+      child: pw.Text(text, style: pw.TextStyle(fontSize: 13, color: ReportStyle.color('titleText'))),
     );
 
 /// The shared page: shop name, dark strip, title band, and who printed it and when.
 Future<void> _deliver(String title, List<pw.Widget> body, {required bool preview, required bool image}) async {
-  final (regular, bold) = await PdfFontService.cairo();
+  final (regular, bold) = await PdfFontService.chosen();
   final now = DateTime.now();
   final doc = pw.Document();
   doc.addPage(pw.MultiPage(
@@ -45,7 +48,7 @@ Future<void> _deliver(String title, List<pw.Widget> body, {required bool preview
     margin: const pw.EdgeInsets.all(28),
     maxPages: 200,
     header: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-      pw.Text(Prefs.s('shopName', 'المحاسب المالي'), style: const pw.TextStyle(fontSize: 14, color: _dark)),
+      pw.Text(Prefs.s('shopName', 'المحاسب المالي'), style: pw.TextStyle(fontSize: 14, color: ReportStyle.color('nameAr'))),
       pw.SizedBox(height: 6),
       pw.Container(height: 18, decoration: pw.BoxDecoration(color: _dark, borderRadius: pw.BorderRadius.circular(8))),
       _band(title),
@@ -100,13 +103,13 @@ Future<void> statementPdf({
       [
         _row(['نوع العملية : $type', 'بداية من تاريخ : ${sorted.isEmpty ? '-' : _day(at(sorted.first))}', 'حتى تاريخ : ${sorted.isEmpty ? '-' : _day(at(sorted.last))}'], const [1, 1, 1], fill: _light),
         pw.SizedBox(height: 6),
-        _row(const ['الرقم', 'التاريخ', 'البيان', 'له', 'عليه', 'الرصيد'], flex, fill: _teal, color: PdfColors.white),
+        _row(const ['الرقم', 'التاريخ', 'البيان', 'له', 'عليه', 'الرصيد'], flex, fill: _teal, color: ReportStyle.color('thText')),
         ...lines,
         pw.SizedBox(height: 10),
         for (final c in run.keys) ...[
           _row(['إجمالي عليه', '${m(owed[c]!)} $c'], const [1, 2], fill: _light),
           _row(['إجمالي له', '${m(paid[c]!)} $c'], const [1, 2], fill: _light),
-          _row(['الرصيد الحالي (${run[c]! >= 0 ? 'عليه' : 'له'})', '${m(run[c]!.abs())} $c'], const [1, 2], fill: _teal, color: PdfColors.white),
+          _row(['الرصيد الحالي (${run[c]! >= 0 ? 'عليه' : 'له'})', '${m(run[c]!.abs())} $c'], const [1, 2], fill: _teal, color: ReportStyle.color('thText')),
         ],
       ],
       preview: preview,
@@ -128,7 +131,7 @@ Future<void> confirmationPdf({required String who, required String name, require
         say('ضمن إجراءاتنا المحاسبية نرجو منكم مطابقة ومصادقة الرصيد المسجل لديكم في دفاترنا.'),
         say('وأرصدتكم لدينا حتى يوم ${_day(DateTime.now())} هي كالتالي :'),
         pw.SizedBox(height: 10),
-        _row(const ['المبلغ', 'العملة', 'البيان'], const [1, 1, 1], fill: _teal, color: PdfColors.white),
+        _row(const ['المبلغ', 'العملة', 'البيان'], const [1, 1, 1], fill: _teal, color: ReportStyle.color('thText')),
         for (var i = 0; i < rows.length; i++) _row(rows[i], const [1, 1, 1], fill: i.isEven ? _light : null),
         pw.SizedBox(height: 18),
         say('مع العلم أنه لا توجد في دفاترنا أي أرصدة أو مسؤولية أخرى خلاف المذكور أعلاه.'),
