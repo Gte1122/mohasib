@@ -37,16 +37,24 @@ class _AccountTransferScreenState extends State<AccountTransferScreen> {
   Future<void> load() async {
     final d = await Db.get();
     final found = {for (final k in const [Kind.sale, Kind.buy]) k: await d.query(k.partyTable, where: 'isArchived IS NULL OR isArchived = 0', orderBy: 'name')};
-    final active = await activeCurrencies();
+    final found2 = await activeCurrencies();
     if (mounted) {
       setState(() {
         parties = found;
-        currencies = active;
+        active = found2;
       });
     }
   }
 
-  List<String> currencies = [Prefs.currency];
+  List<String> active = [Prefs.currency];
+
+  /// Those the source account deals in; empty until one is chosen.
+  List<String> get currencies => from == null
+      ? const []
+      : [
+          for (final c in active)
+            if (c == Prefs.currency || c == from!['cur2'] || c == from!['cur3']) c
+        ];
 
   /// The balance in the chosen currency, or null when the account does not hold it.
   num? balance(Map<String, Object?> p) {
@@ -74,28 +82,31 @@ class _AccountTransferScreenState extends State<AccountTransferScreen> {
         Expanded(
           flex: 2,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(k == Kind.sale ? 'الرصيد عليه' : 'الرصيد له', style: const TextStyle(color: Colors.white, fontSize: 12)),
+            Text('${k == Kind.sale ? 'الرصيد عليه' : 'الرصيد له'}${value == null ? '' : ' (${currencySymbol(currency)})'}', style: const TextStyle(color: Colors.white, fontSize: 12)),
             WField(c: TextEditingController(text: value == null ? '' : money(value)), readOnly: true, center: true),
           ]),
         ),
       ]),
       // names appear once a letter is typed
       if (chosen == null && q.isNotEmpty)
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 150),
+        Container(
+          margin: const EdgeInsets.only(top: 2),
+          constraints: const BoxConstraints(maxHeight: 180),
+          decoration: BoxDecoration(color: C.blue, borderRadius: BorderRadius.circular(12)),
           child: SingleChildScrollView(
             child: Column(children: [
-              for (final p in parties[k]!.where((p) => '${p['name']}'.contains(q)))
-                ListTile(
-                  dense: true,
-                  tileColor: C.blue,
-                  title: Text('${p['name']}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+              for (final p in parties[k]!.where((p) => '${p['name']}'.contains(q))) ...[
+                InkWell(
                   onTap: () => setState(() {
                     set(p);
                     c.text = '${p['name']}';
+                    if (!currencies.contains(currency)) currency = Prefs.currency;
                     FocusScope.of(context).unfocus();
                   }),
+                  child: Padding(padding: const EdgeInsets.all(10), child: SizedBox(width: double.infinity, child: Text('${p['name']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)))),
                 ),
+                const Divider(height: 1, color: Colors.white24, indent: 10, endIndent: 10),
+              ],
             ]),
           ),
         ),
@@ -125,7 +136,11 @@ class _AccountTransferScreenState extends State<AccountTransferScreen> {
     final fils = ((value - value.floor()) * 100).round();
     return AppPage(
       title: 'التحويل بين الحسابات',
-      body: ListView(padding: const EdgeInsets.all(12), children: [
+      body: ListView(padding: const EdgeInsets.all(8), children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (var row = 0; row < 2; row++)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -137,6 +152,7 @@ class _AccountTransferScreenState extends State<AccountTransferScreen> {
                     child: GradBtn(modes[i].$1, height: 40, width: double.infinity, outlined: mode != i, on: mode == i, onTap: () => setState(() {
                           mode = i;
                           from = to = null;
+                          currency = Prefs.currency;
                           fromName.clear();
                           toName.clear();
                         })),
@@ -147,13 +163,22 @@ class _AccountTransferScreenState extends State<AccountTransferScreen> {
         Row(children: [
           const Text('العملة : ', style: TextStyle(color: Colors.white)),
           Expanded(
-            child: DropdownButton<String>(
-              value: currency,
-              isExpanded: true,
-              dropdownColor: C.blue2,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-              items: [for (final c in currencies) DropdownMenuItem(value: c, child: Center(child: Text(c)))],
-              onChanged: (v) => setState(() => currency = v!),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(gradient: const LinearGradient(colors: [C.blue, C.blue2]), border: Border.all(color: Colors.white54), borderRadius: BorderRadius.circular(22)),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: from == null ? null : currency,
+                  isExpanded: true,
+                  isDense: true,
+                  iconEnabledColor: Colors.white,
+                  dropdownColor: C.blue2,
+                  disabledHint: Center(child: Text('ابحث عن ${fromKind == Kind.sale ? 'عميل' : 'مورد'} أولًا', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                  items: [for (final c in currencies) DropdownMenuItem(value: c, child: Center(child: Text('$c   ${currencySymbol(c)}')))],
+                  onChanged: from == null ? null : (v) => setState(() => currency = v!),
+                ),
+              ),
             ),
           ),
         ]),
@@ -162,20 +187,22 @@ class _AccountTransferScreenState extends State<AccountTransferScreen> {
         const SizedBox(height: 10),
         side('إلى حساب', const Color(0xFF81C784), toKind, toName, to, (p) => to = p),
         const SizedBox(height: 18),
-        WField(c: amount, hint: 'المبلغ', number: true, center: true, onChanged: (_) => setState(() {})),
+        WField(c: amount, hint: 'المبلغ', number: true, center: true, suffix: from == null ? null : Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: Text(currencySymbol(currency), style: const TextStyle(color: Color(0xFF00ACC1), fontWeight: FontWeight.bold))), onChanged: (_) => setState(() {})),
         if (value > 0)
           Text("'${moneyWords(value)} $currency${fils > 0 ? ' و${moneyWords(fils)} فلس' : ''}'", textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),
         const SizedBox(height: 8),
         WField(c: notes, hint: 'البيان', center: true),
         const SizedBox(height: 10),
         Center(
-          child: GradBtn('${date.day}-${date.month}-${date.year}', width: 200, height: 38, onTap: () async {
+          child: GradBtn('${date.day}-${date.month}-${date.year}   ${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'ص' : 'م'}', width: 220, height: 38, onTap: () async {
             final d = await showDatePicker(context: context, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
             if (d != null && mounted) setState(() => date = DateTime(d.year, d.month, d.day, date.hour, date.minute));
           }),
         ),
         const SizedBox(height: 12),
         GradBtn('إتمام عملية التحويل', height: 44, width: double.infinity, onTap: run),
+          ]),
+        ),
       ]),
     );
   }
