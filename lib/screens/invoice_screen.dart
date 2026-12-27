@@ -166,7 +166,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final p = await d.query('products', orderBy: 'name COLLATE NOCASE');
     final b = await listBoxes();
     final st = [for (final r in await d.query('product_storage', orderBy: '_id')) '${r['name']}'];
-    final cur = [for (final r in await d.query('currencies', orderBy: '_id')) '${r['name']}'];
+    final cur = await activeCurrencies();
     final rt = {for (final r in await d.query('currencies')) '${r['name']}': (r['rate'] as num).toDouble()};
     if (!mounted) return;
     final upcoming = await Svc.nextNumber(await Db.get(), kind);
@@ -960,8 +960,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       : const SizedBox.shrink();
 
   Widget panelButtons(String buttonLabel) => Row(children: [
-        if (sale && widget.editing == null && Prefs.b('quickSale', true)) ...[
-          Expanded(child: GradBtn(widget.isReturn ? 'مردود سريع' : 'بيع سريع', height: 42, red: widget.isReturn, onTap: quickSale)),
+        if (sale && !widget.isReturn && widget.editing == null && Prefs.b('quickSale', true)) ...[
+          Expanded(child: GradBtn('بيع سريع', height: 42, onTap: quickSale)),
           const SizedBox(width: 8),
         ],
         Expanded(child: GradBtn(buttonLabel, height: 42, red: widget.isReturn, onTap: checkout)),

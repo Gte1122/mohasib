@@ -17,6 +17,9 @@ Future<List<Map<String, Object?>>> listBoxes({bool all = false}) async {
   return all || Prefs.b('multiBox', true) ? sorted : sorted.take(1).toList();
 }
 
+/// The currencies actually in use: the main one and those of the boxes and banks.
+Future<List<String>> activeCurrencies() async => {Prefs.currency, for (final b in await listBoxes(all: true)) boxCurrency(b)}.toList();
+
 String boxCurrency(Map<String, Object?> b) {
   final c = '${b['currency'] ?? ''}';
   return c.isEmpty ? Prefs.currency : c;

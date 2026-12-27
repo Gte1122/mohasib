@@ -1,3 +1,4 @@
+import 'boxes_screen.dart';
 import 'package:flutter/material.dart';
 import '../app_feedback.dart';
 import '../db.dart';
@@ -36,16 +37,16 @@ class _AccountTransferScreenState extends State<AccountTransferScreen> {
   Future<void> load() async {
     final d = await Db.get();
     final found = {for (final k in const [Kind.sale, Kind.buy]) k: await d.query(k.partyTable, where: 'isArchived IS NULL OR isArchived = 0', orderBy: 'name')};
-    if (mounted) setState(() => parties = found);
+    final active = await activeCurrencies();
+    if (mounted) {
+      setState(() {
+        parties = found;
+        currencies = active;
+      });
+    }
   }
 
-  List<String> get currencies => {
-        Prefs.currency,
-        for (final list in parties.values)
-          for (final p in list)
-            for (final s in const [2, 3])
-              if ('${p['cur$s'] ?? ''}'.isNotEmpty) '${p['cur$s']}',
-      }.toList();
+  List<String> currencies = [Prefs.currency];
 
   /// The balance in the chosen currency, or null when the account does not hold it.
   num? balance(Map<String, Object?> p) {

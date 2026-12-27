@@ -1,3 +1,4 @@
+import 'boxes_screen.dart';
 import '../app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
@@ -42,8 +43,8 @@ class _PartyFormState extends State<PartyForm> {
   void initState() {
     super.initState();
     loadUsed();
-    Db.get().then((d) => d.query('currencies', orderBy: '_id')).then((r) {
-      if (mounted) setState(() => currencies = [for (final c in r) if (c['name'] != Prefs.currency) '${c['name']}']);
+    activeCurrencies().then((r) {
+      if (mounted) setState(() => currencies = [for (final c in r) if (c != Prefs.currency) c]);
     });
   }
 

@@ -1,3 +1,4 @@
+import 'boxes_screen.dart';
 import '../notify.dart';
 import '../voucher_pdf.dart';
 import 'invoices_list.dart' show InvoiceDetail;
@@ -64,7 +65,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
   Future<void> load() async {
     final r = await _parties(widget.kind);
     final d = await Db.get();
-    final cur = [for (final c in await d.query('currencies', orderBy: '_id')) '${c['name']}'];
+    final cur = await activeCurrencies();
     if (mounted) {
       setState(() {
         rows = r;

@@ -1,3 +1,4 @@
+import 'boxes_screen.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../app_theme.dart';
@@ -696,7 +697,7 @@ class CurrencySettings extends StatelessWidget {
           const SizedBox(height: 8),
           GradBtn('تحديد عملات الصنف', height: 42, onTap: () async {
             final d = await Db.get();
-            final cur = [for (final r in await d.query('currencies', orderBy: '_id')) '${r['name']}'];
+            final cur = await activeCurrencies();
             String a = cur.first, b = cur.length > 1 ? cur[1] : cur.first;
             if (!context.mounted) return;
             final ok = await showDialog<bool>(
