@@ -1,3 +1,4 @@
+import '../statement_pdf.dart';
 import 'boxes_screen.dart';
 import '../notify.dart';
 import '../voucher_pdf.dart';
@@ -518,7 +519,21 @@ class _PartyStatementState extends State<PartyStatement> {
         Future<void> statement(bool preview, [bool image = false]) async {
           final body = await detailed();
           if (!excel) {
-            return PdfService.report('كشف حساب $who: ${party['name']}', head, body, note: Prefs.s('statementNote'), preview: preview, image: image);
+            final source = merge ? ledger : shown;
+            final items = <int, List<String>>{};
+            if (withItems) {
+              final d = await Db.get();
+              for (final e in source) {
+                final inv = e['inv_id'] as int?;
+                if (inv == null) continue;
+                items[inv] = [
+                  for (final l in await d.query(widget.kind.transTable, where: 'invoice_id = ?', whereArgs: [inv]))
+                    '• ${l['brandname']} × ${money((l['quantity'] as num?) ?? 0)} بسعر ${money((l['price'] as num?) ?? 0)} = ${money((l['total'] as num?) ?? 0)}'
+                ];
+              }
+            }
+            return statementPdf(who: who, name: '${party['name']}', entries: source, describe: describe, items: items,
+                type: payFilter == null ? 'نقدا و آجل' : (payFilter == 0 ? 'نقدا' : 'آجل'), preview: preview, image: image);
           }
           // CSV with a BOM opens in Excel with the Arabic intact
           final csv = [head, ...body].map((r) => r.map((v) => '"${v.replaceAll('"', '""')}"').join(',')).join('\r\n');
@@ -530,13 +545,7 @@ class _PartyStatementState extends State<PartyStatement> {
             for (final x in currencies)
               [money(balanceIn(party, x, Prefs.currency).abs()), x, (balanceIn(party, x, Prefs.currency) >= 0) == client ? 'الرصيد عليكم' : 'الرصيد لكم']
           ];
-          final today = DateTime.now();
-          return PdfService.report('مصادقة الأرصدة - $who: ${party['name']}', const ['المبلغ', 'العملة', 'البيان'], rows,
-              note: 'تحية طيبة وبعد،\nنرجو مطابقة الرصيد أعلاه المسجل لدينا حتى تاريخ ${today.day}/${today.month}/${today.year} والمصادقة عليه.\n'
-                  'يعد الرصيد صحيحا إذا لم يصلنا اعتراض خلال خمسة عشر يوما.\n\n'
-                  'مدير الحسابات: ....................        عن ${party['name']}: ....................\n'
-                  'التوقيع: ....................        التوقيع: ....................',
-              preview: preview, image: image);
+          return confirmationPdf(who: who, name: '${party['name']}', rows: rows, preview: preview, image: image);
         }
 
         Widget pick(String label, bool on, VoidCallback tap) =>
