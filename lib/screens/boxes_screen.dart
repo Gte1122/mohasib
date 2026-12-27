@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../main_currency.dart';
 import 'entry_actions.dart';
 import '../db.dart';
 import '../currency_mark.dart';
@@ -18,7 +19,10 @@ Future<List<Map<String, Object?>>> listBoxes({bool all = false}) async {
 }
 
 /// The currencies actually in use: the main one and those of the boxes and banks.
-Future<List<String>> activeCurrencies() async => {Prefs.currency, for (final b in await listBoxes(all: true)) boxCurrency(b)}.toList();
+Future<List<String>> activeCurrencies() async {
+  await adoptMainBoxCurrency();
+  return {Prefs.currency, for (final b in await listBoxes(all: true)) boxCurrency(b)}.toList();
+}
 
 String boxCurrency(Map<String, Object?> b) {
   final c = '${b['currency'] ?? ''}';

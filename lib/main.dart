@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'app_assets.dart';
 import 'db.dart';
+import 'main_currency.dart';
 import 'lock.dart';
 import 'prefs.dart';
 import 'screen_on.dart';
@@ -15,6 +16,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Prefs.init();
   await Db.get();
+  await adoptMainBoxCurrency();
   await initializeDateFormatting('ar');
   await initializeDateFormatting('en');
   if (kDebugMode) {
