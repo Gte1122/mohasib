@@ -1,0 +1,16 @@
+diff a/lib/screens/invoice_screen.dart b/lib/screens/invoice_screen.dart	(rejected hunks)
+@@ -904,6 +904,14 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
+               ]),
+               if (Prefs.taxEnabled) Text('الضريبة : ${money(t.tax)} ${currencySymbol(invCur)}', style: const TextStyle(color: Colors.lightBlueAccent)),
+               const SizedBox(height: 8),
++              profitLine(),
++              if (!sale)
++                Container(
++                  padding: const EdgeInsets.symmetric(vertical: 11),
++                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF1E9BC9), width: 1.5)),
++                  child: Text('الإجمالي : ${money(t.total)} ${currencySymbol(invCur)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 14, fontWeight: FontWeight.bold)),
++                )
++              else
+               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('الإجمالي :', style: TextStyle(fontSize: 14)), const SizedBox(height: 4), _box(money(lines.fold<double>(0, (a, l) => a + l.total)), cur: true)])),
+                 if (sale && !Prefs.b('blockDiscount') && can('السماح بالخصومات عند عملية البيع')) ...[

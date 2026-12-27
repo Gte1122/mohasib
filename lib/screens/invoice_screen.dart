@@ -904,9 +904,17 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               ]),
               if (Prefs.taxEnabled) Text('الضريبة : ${money(t.tax)} ${currencySymbol(invCur)}', style: const TextStyle(color: Colors.lightBlueAccent)),
               const SizedBox(height: 8),
+              profitLine(),
+              if (!sale)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF1E9BC9), width: 1.5)),
+                  child: Text('الإجمالي : ${money(t.total)} ${currencySymbol(invCur)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 14, fontWeight: FontWeight.bold)),
+                )
+              else
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('الإجمالي :', style: TextStyle(fontSize: 14)), const SizedBox(height: 4), _box(money(lines.fold<double>(0, (a, l) => a + l.total)), cur: true)])),
-                if (sale && !widget.isReturn && !Prefs.b('blockDiscount') && can('السماح بالخصومات عند عملية البيع')) ...[
+                if (sale && !Prefs.b('blockDiscount') && can('السماح بالخصومات عند عملية البيع')) ...[
                   const SizedBox(width: 8),
                   Expanded(child: Column(children: [
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -932,7 +940,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 ],
               ]),
               const SizedBox(height: 8),
-              SizedBox(width: double.infinity, child: GradBtn(buttonLabel, height: 42, red: widget.isReturn, onTap: checkout)),
+              panelButtons(buttonLabel),
             ]),
           ),
         )),
@@ -947,18 +955,24 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     return lines.fold<double>(0, (a, l) => a + l.price * l.qty * netOf(l) - l.cost * (l.qty + l.bonus)) - discountValue * discountNet;
   }
 
+  Widget profitLine() => sale && lines.isNotEmpty && can('عرض أرباح فواتير المبيعات')
+      ? Text('الربح : ${money(profitNow)} ${currencySymbol(invCur)}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.white70))
+      : const SizedBox.shrink();
+
+  Widget panelButtons(String buttonLabel) => Row(children: [
+        if (sale && widget.editing == null && Prefs.b('quickSale', true)) ...[
+          Expanded(child: GradBtn(widget.isReturn ? 'مردود سريع' : 'بيع سريع', height: 42, red: widget.isReturn, onTap: quickSale)),
+          const SizedBox(width: 8),
+        ],
+        Expanded(child: GradBtn(buttonLabel, height: 42, red: widget.isReturn, onTap: checkout)),
+      ]);
+
   Widget miniPanel(InvoiceTotals t, String buttonLabel) => Column(mainAxisSize: MainAxisSize.min, children: [
         IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white), onPressed: () => setState(() => mini = false)),
         Text('الإجمالي : ${money(t.total)} ${currencySymbol(invCur)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-        if (sale && !widget.isReturn && lines.isNotEmpty && can('عرض أرباح فواتير المبيعات')) Text('الربح : ${money(profitNow)} ${currencySymbol(invCur)}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+        profitLine(),
         const SizedBox(height: 6),
-        Row(children: [
-          Expanded(child: GradBtn(buttonLabel, height: 42, red: widget.isReturn, onTap: checkout)),
-          if (sale && !widget.isReturn && widget.editing == null && Prefs.b('quickSale', true)) ...[
-            const SizedBox(width: 8),
-            Expanded(child: GradBtn('بيع سريع', height: 42, onTap: quickSale)),
-          ],
-        ]),
+        panelButtons(buttonLabel),
       ]);
 
   Widget _step(IconData i, Color c, VoidCallback tap) => GestureDetector(
