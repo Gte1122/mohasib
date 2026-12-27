@@ -56,9 +56,11 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   bool leaveArmed = false;
   double? hiddenTotal; // the top total the user tapped away
   // «تقسيم شاشة الفاتورة»: other open invoices, swapped into [lines]
-  final others = <List<Line>>[];
-  int cur = 0;
-  bool get multi => sale && !widget.isReturn && widget.editing == null && Prefs.b('splitScreen', true);
+  static final boards = <String, List<ScreenSlot>>{}; // per company
+  static int active = 0;
+  List<ScreenSlot> get slots => boards.putIfAbsent(Prefs.company, () => []);
+  ScreenSlot? slot; // the one shown here
+  bool get multi => sale && widget.editing == null && widget.initial == null && Prefs.b('splitScreen', true);
   int? invPartyId;
   String? invPartyName;
   final listPrice = <Line, double>{};
@@ -92,14 +94,30 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   @override
   void dispose() {
-    if (widget.editing == null) drafts[draftKey] = ([...lines], invCur);
+    if (slot != null) {
+      keep();
+    } else if (widget.editing == null) {
+      drafts[draftKey] = ([...lines], invCur);
+    }
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
-    final draft = drafts[draftKey];
+    final draft = multi ? null : drafts[draftKey];
+    if (multi) {
+      final all = slots;
+      var i = active < all.length && all[active].isReturn == widget.isReturn ? active : all.indexWhere((x) => x.isReturn == widget.isReturn);
+      if (i < 0) {
+        all.add(ScreenSlot(widget.isReturn));
+        i = all.length - 1;
+      }
+      active = i;
+      slot = all[i];
+      lines.addAll(slot!.lines);
+      invCur = slot!.currency ?? invCur;
+    }
     if (widget.editing == null && draft != null) {
       lines.addAll(draft.$1);
       invCur = draft.$2;
@@ -259,13 +277,26 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
 
   bool get priceLocked => sale ? !Prefs.b('allowEditPrice', true) || !can('تعديل سعر بيع الصنف في فواتير المبيعات') : Prefs.b('blockBuyPriceEdit') || !can('تعديل سعر شراء الصنف في فواتير المشتريات');
 
-  void switchTo(int n) {
-    // everything lives in [others]; slot [cur] holds a copy of the visible lines
-    others[cur] = List.of(lines);
-    cur = n;
-    lines
-      ..clear()
-      ..addAll(others[n]);
+  void keep() {
+    slot!.lines = [...lines];
+    slot!.currency = invCur;
+  }
+
+  /// Shows another screen; a screen of the other type replaces this page.
+  void switchTo(ScreenSlot next) {
+    keep();
+    active = slots.indexOf(next);
+    if (next.isReturn != widget.isReturn) {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => InvoiceScreen(kind: widget.kind, isReturn: next.isReturn)));
+      return;
+    }
+    setState(() {
+      slot = next;
+      lines
+        ..clear()
+        ..addAll(next.lines);
+      invCur = next.currency ?? invCur;
+    });
   }
 
   /// «عملة الفاتورة»: only the currencies of the boxes can be chosen.
@@ -308,7 +339,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 
   Future<void> screensDialog() async {
-    if (others.isEmpty) others.add(List.of(lines));
+    if (slot == null) return;
+    keep();
+    final all = slots;
     await showDialog<void>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -320,16 +353,16 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           content: SizedBox(
             width: 300,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              for (var i = 0; i < others.length; i++)
+              for (var i = 0; i < all.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(children: [
-                    if (others.length > 1 && i != cur)
+                    if (all[i] != slot)
                       IconButton(
                         icon: const Icon(Icons.delete, color: Colors.red),
                         onPressed: () {
-                          others.removeAt(i);
-                          if (i < cur) cur--;
+                          all.removeAt(i);
+                          active = all.indexOf(slot!);
                           set(() {});
                           setState(() {});
                         },
@@ -337,26 +370,24 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                     Expanded(
                       child: GestureDetector(
                         onTap: () {
-                          setState(() => switchTo(i));
                           Navigator.pop(c);
+                          if (all[i] != slot) switchTo(all[i]);
                         },
                         child: Container(
                           alignment: Alignment.center,
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(color: i == cur ? C.green : C.blue2, borderRadius: BorderRadius.circular(22)),
-                          child: Text(i == cur ? 'شاشة ${i + 1} (الحالية)' : 'شاشة ${i + 1}', style: const TextStyle(color: Colors.white)),
+                          decoration: BoxDecoration(color: all[i] == slot ? C.green : C.blue2, borderRadius: BorderRadius.circular(22)),
+                          child: Text('شاشة ${i + 1}${all[i].isReturn ? ' مردود' : ''}${all[i] == slot ? ' (الحالية)' : ''}', style: const TextStyle(color: Colors.white)),
                         ),
                       ),
                     ),
                   ]),
                 ),
               GradBtn('+ إضافة شاشة جديدة', height: 36, onTap: () {
-                setState(() {
-                  others[cur] = List.of(lines);
-                  others.add([]);
-                  switchTo(others.length - 1);
-                });
+                final added = ScreenSlot(widget.isReturn);
+                all.add(added);
                 Navigator.pop(c);
+                switchTo(added);
               }),
             ]),
           ),
@@ -686,7 +717,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               )
             : FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(title),
-          if (sale && !widget.isReturn && widget.editing == null && Prefs.taxEnabled) ...[
+          if (sale && widget.editing == null && Prefs.taxEnabled) ...[
             const SizedBox(width: 8),
             PopupMenuButton<bool>(
               color: C.card,
@@ -754,7 +785,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             const SizedBox(width: 8),
             InkWell(onTap: pickInvoiceCurrency, borderRadius: BorderRadius.circular(12), child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.arrow_drop_down, size: 16), Text(invCur, style: const TextStyle(fontSize: 12))]))),
             const Spacer(),
-            if (multi && others.length > 1) InkWell(onTap: screensDialog, child: Padding(padding: const EdgeInsets.all(4), child: Text('شاشة ${cur + 1}', style: const TextStyle(fontSize: 13)))),
+            if (slot != null && slots.length > 1) InkWell(onTap: screensDialog, child: Padding(padding: const EdgeInsets.all(4), child: Text('شاشة ${slots.indexOf(slot!) + 1}', style: const TextStyle(fontSize: 13)))),
           ]),
         ),
         Padding(
@@ -871,7 +902,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 const Spacer(),
                 _dropPill(currency, ['الكل', ...currencies], (v) => setState(() => currency = v)),
               ]),
-              if (taxPct > 0) Text('إجمالي الضريبة : ${money(t.tax)} ${currencySymbol(invCur)}', style: const TextStyle(color: Colors.lightBlueAccent)),
+              if (Prefs.taxEnabled) Text('الضريبة : ${money(t.tax)} ${currencySymbol(invCur)}', style: const TextStyle(color: Colors.lightBlueAccent)),
               const SizedBox(height: 8),
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('الإجمالي :', style: TextStyle(fontSize: 14)), const SizedBox(height: 4), _box(money(lines.fold<double>(0, (a, l) => a + l.total)), cur: true)])),
@@ -1324,4 +1355,12 @@ class _PaymentDialogState extends State<PaymentDialog> {
       ),
     );
   }
+}
+
+/// One open sales screen: an invoice or a return, with its unsaved lines.
+class ScreenSlot {
+  final bool isReturn;
+  List<Line> lines = [];
+  String? currency;
+  ScreenSlot(this.isReturn);
 }
