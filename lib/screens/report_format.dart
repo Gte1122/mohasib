@@ -17,9 +17,19 @@ class ReportFormatScreen extends StatefulWidget {
 
 class _ReportFormatState extends State<ReportFormatScreen> {
   Future<void> pick(String key) async {
-    var chosen = ReportStyle.value(key);
-    var accent = true;
+    final before = ReportStyle.value(key);
+    var chosen = before;
+    Future<void> apply(int v) async {
+      chosen = v;
+      await Prefs.setI('rs_$key', v);
+      if (mounted) setState(() {});
+    }
+    var accent = !Colors.primaries.any((m) => [for (final i in const [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]) m[i]!.toARGB32()].contains(before));
     var family = 0;
+    final List<ColorSwatch<int>> first = accent ? Colors.accents : [...Colors.primaries, Colors.grey];
+    for (var i = 0; i < first.length; i++) {
+      if ([for (final n in const [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]) first[i][n]?.toARGB32()].contains(before)) family = i;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -60,10 +70,12 @@ class _ReportFormatState extends State<ReportFormatScreen> {
                 const SizedBox(height: 12),
                 Wrap(spacing: 6, runSpacing: 6, children: [for (var i = 0; i < families.length; i++) square(families[i], i == family, () => set(() {
                       family = i;
-                      chosen = families[i].toARGB32();
+                      apply(families[i].toARGB32());
                     }))]),
                 const SizedBox(height: 14),
-                Wrap(spacing: 6, runSpacing: 6, children: [for (final x in shades) square(x, chosen == x.toARGB32(), () => set(() => chosen = x.toARGB32()))]),
+                Wrap(spacing: 6, runSpacing: 6, children: [for (final x in shades) square(x, chosen == x.toARGB32(), () => set(() {
+                      apply(x.toARGB32());
+                    }))]),
                 Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('الإلغاء', style: TextStyle(color: Colors.black87))),
                   TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('حسنًا', style: TextStyle(color: Colors.black87))),
@@ -74,9 +86,7 @@ class _ReportFormatState extends State<ReportFormatScreen> {
         },
       ),
     );
-    if (ok != true) return;
-    await Prefs.setI('rs_$key', chosen);
-    if (mounted) setState(() {});
+    if (ok != true && chosen != before) await apply(before);
   }
 
   /// A caption over its numbered colour squares.

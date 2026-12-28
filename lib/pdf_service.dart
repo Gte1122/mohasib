@@ -53,11 +53,43 @@ class PdfService {
     if (roll) {
       return pw.Column(children: [if (image != null) image, ar, if (en != null) en]);
     }
-    if (image == null && en == null) return pw.Center(child: ar);
-    return pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-      pw.Expanded(child: ar),
-      if (image != null) image,
-      pw.Expanded(child: en ?? pw.SizedBox()),
+    pw.Widget pill(String text) => text.isEmpty
+        ? pw.SizedBox()
+        : pw.Container(
+            width: 110,
+            margin: const pw.EdgeInsets.only(bottom: 2),
+            padding: const pw.EdgeInsets.symmetric(vertical: 2),
+            alignment: pw.Alignment.center,
+            decoration: pw.BoxDecoration(color: ReportStyle.color('h1'), borderRadius: pw.BorderRadius.circular(7)),
+            child: pw.Text(text, textDirection: pw.TextDirection.ltr, style: pw.TextStyle(fontSize: 9, color: ReportStyle.color('hText'))));
+    pw.Widget name(String text, String color, double size) => pw.Text(text, style: pw.TextStyle(fontSize: size, color: ReportStyle.color(color), fontWeight: pw.FontWeight.bold));
+    final filled = Prefs.b('pdfFillHeader', true);
+    final dash = pw.Center(child: pw.Text('-', style: pw.TextStyle(color: ReportStyle.color(filled ? 'hText' : 'h1'))));
+    return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+      pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Expanded(
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            name(Prefs.shopName, 'nameAr', 15),
+            if (Prefs.s('shopNameEn').isNotEmpty) name(Prefs.s('shopNameEn'), 'nameEn', 11),
+            for (final line in [Prefs.s('address'), if (Prefs.taxNumber.isNotEmpty) 'الرقم الضريبي: ${Prefs.taxNumber}', if (!const ['', '0'].contains(Prefs.s('commercialNo'))) 'السجل التجاري: ${Prefs.s('commercialNo')}'])
+              if (line.isNotEmpty) pw.Text(line, style: const pw.TextStyle(fontSize: 9)),
+          ]),
+        ),
+        if (image != null) image,
+        pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [pill(Prefs.shopPhone), pill(Prefs.s('shopPhoneEn'))])),
+      ]),
+      pw.SizedBox(height: 6),
+      pw.Container(
+        height: 30,
+        padding: const pw.EdgeInsets.symmetric(horizontal: 10),
+        decoration: pw.BoxDecoration(color: filled ? ReportStyle.color('h1') : null, border: pw.Border.all(color: ReportStyle.color('h1')), borderRadius: pw.BorderRadius.circular(10)),
+        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          dash,
+          pw.Container(width: 130, height: 20, decoration: pw.BoxDecoration(color: ReportStyle.color('h2'), borderRadius: const pw.BorderRadius.vertical(bottom: pw.Radius.circular(12)))),
+          dash,
+        ]),
+      ),
+      pw.SizedBox(height: 4),
     ]);
   }
 
@@ -100,7 +132,7 @@ class PdfService {
 
     pw.Widget cell(String t, {bool head = false}) => pw.Padding(
           padding: pw.EdgeInsets.all(roll ? 2 : 5),
-          child: pw.Text(t, style: pw.TextStyle(fontSize: roll ? 7 : null, fontWeight: head ? pw.FontWeight.bold : null, color: head ? _headText : null)),
+          child: pw.Text(t, style: pw.TextStyle(fontSize: roll ? 7 : null, fontWeight: head ? pw.FontWeight.bold : null, color: head ? _headText : (_mono ? null : ReportStyle.color('cellText')))),
         );
     String qty(Map<String, Object?> l) =>
         '${money(l['quantity'] as num)}${((l['bonus'] as num?) ?? 0) > 0 ? ' +${money(l['bonus'] as num)}' : ''} ${l['unitName'] ?? ''}';
@@ -390,7 +422,8 @@ class PdfService {
             data: [for (final r in t.$3) r.reversed.toList()],
             cellAlignment: pw.Alignment.center,
             headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10, color: _headText),
-            cellStyle: const pw.TextStyle(fontSize: 9),
+            cellStyle: pw.TextStyle(fontSize: 9, color: _mono ? PdfColors.black : ReportStyle.color('cellText')),
+            rowDecoration: _mono ? null : pw.BoxDecoration(color: ReportStyle.color('row2')),
             headerDecoration: _headFill,
             border: _border,
             oddRowDecoration: Prefs.b('pdfZebra', true) ? pw.BoxDecoration(color: _tint) : null,
@@ -423,7 +456,8 @@ class PdfService {
           data: rows,
           cellAlignment: pw.Alignment.center,
           headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10, color: _headText),
-          cellStyle: const pw.TextStyle(fontSize: 9),
+          cellStyle: pw.TextStyle(fontSize: 9, color: _mono ? PdfColors.black : ReportStyle.color('cellText')),
+            rowDecoration: _mono ? null : pw.BoxDecoration(color: ReportStyle.color('row2')),
           headerDecoration: _headFill,
           border: _border,
           oddRowDecoration: Prefs.b('pdfZebra', true) ? pw.BoxDecoration(color: _tint) : null,
