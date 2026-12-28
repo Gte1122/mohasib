@@ -316,11 +316,27 @@ class _DrawerRatesState extends State<DrawerRates> {
             const Text('أسعار الصرف', style: TextStyle(color: Colors.white70, fontSize: 11)),
             for (final (p, big, _) in rows)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: 8),
                 // fixed columns, so that every field has the same size and place
                 child: Row(children: [
                   SizedBox(width: 100, child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text('1 $big = ', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)))),
-                  SizedBox(width: 110, height: 32, child: WField(dense: true, c: fields[pairKey(p.$1, p.$2)], number: true, center: true, onChanged: (_) => setState(() => changed.add(pairKey(p.$1, p.$2))), onSubmitted: (_) => save(p, big))),
+                  // its own slim field: the text never grows past the fixed height
+                  SizedBox(
+                    width: 110,
+                    height: 30,
+                    child: TextField(
+                      controller: fields[pairKey(p.$1, p.$2)],
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      expands: true,
+                      maxLines: null,
+                      textAlign: TextAlign.center,
+                      textAlignVertical: TextAlignVertical.center,
+                      style: const TextStyle(color: Colors.black87, fontSize: 13, height: 1.1, fontWeight: FontWeight.bold),
+                      decoration: InputDecoration(isCollapsed: true, contentPadding: EdgeInsets.zero, filled: true, fillColor: C.field, border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none)),
+                      onChanged: (_) => setState(() => changed.add(pairKey(p.$1, p.$2))),
+                      onSubmitted: (_) => save(p, big),
+                    ),
+                  ),
                   const SizedBox(width: 6),
                   SizedBox(width: 30, child: FittedBox(fit: BoxFit.scaleDown, child: Text(currencySymbol(big == p.$1 ? p.$2 : p.$1), maxLines: 1, style: const TextStyle(color: Color(0xFF26C6DA), fontWeight: FontWeight.bold)))),
                   if (changed.contains(pairKey(p.$1, p.$2))) InkWell(onTap: () => save(p, big), child: const Icon(Icons.check, color: Colors.green, size: 20)),

@@ -18,22 +18,60 @@ class ReportFormatScreen extends StatefulWidget {
 class _ReportFormatState extends State<ReportFormatScreen> {
   Future<void> pick(String key) async {
     var chosen = ReportStyle.value(key);
-    final all = <Color>[Colors.white, Colors.black, Colors.grey, const Color(0xFF1F5A75), const Color(0xFF53B7CF), const Color(0xFFE6F6FA), ...Colors.primaries, ...Colors.accents];
+    var accent = true;
+    var family = 0;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          content: SingleChildScrollView(
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final x in all)
-                GestureDetector(
-                  onTap: () => set(() => chosen = x.toARGB32()),
-                  child: CircleAvatar(radius: 17, backgroundColor: Colors.black26, child: CircleAvatar(radius: 16, backgroundColor: x, child: chosen == x.toARGB32() ? const Icon(Icons.check, color: Colors.grey) : null)),
+        builder: (c, set) {
+          final List<ColorSwatch<int>> families = accent ? Colors.accents : [...Colors.primaries, Colors.grey];
+          final open = families[family.clamp(0, families.length - 1)];
+          final shades = [for (final i in accent ? const [100, 200, 400, 700] : const [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]) if (open[i] != null) open[i]!, if (!accent) ...[Colors.white, Colors.black]];
+          Widget square(Color x, bool on, VoidCallback tap) => GestureDetector(
+                onTap: tap,
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(color: x, border: Border.all(color: Colors.black12), borderRadius: BorderRadius.circular(8)),
+                  child: on ? Icon(Icons.check, color: x.computeLuminance() > .5 ? Colors.black : Colors.white) : null,
                 ),
-            ]),
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('الإلغاء')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('حسنا'))],
-        ),
+              );
+          Widget segment(String name, bool value) => Expanded(
+                child: GestureDetector(
+                  onTap: () => set(() {
+                    accent = value;
+                    family = 0;
+                  }),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: accent == value ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(8)),
+                    child: Text(name, style: const TextStyle(color: Colors.black87, fontSize: 13)),
+                  ),
+                ),
+              );
+          return Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(10)), child: Row(textDirection: TextDirection.ltr, children: [segment('Accent', true), segment('Primary', false)])),
+                const SizedBox(height: 12),
+                Wrap(spacing: 6, runSpacing: 6, children: [for (var i = 0; i < families.length; i++) square(families[i], i == family, () => set(() {
+                      family = i;
+                      chosen = families[i].toARGB32();
+                    }))]),
+                const SizedBox(height: 14),
+                Wrap(spacing: 6, runSpacing: 6, children: [for (final x in shades) square(x, chosen == x.toARGB32(), () => set(() => chosen = x.toARGB32()))]),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('الإلغاء', style: TextStyle(color: Colors.black87))),
+                  TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('حسنًا', style: TextStyle(color: Colors.black87))),
+                ]),
+              ]),
+            ),
+          );
+        },
       ),
     );
     if (ok != true) return;
@@ -78,25 +116,73 @@ class _ReportFormatState extends State<ReportFormatScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 
-  Widget bar(String text, String fill, String color, [double size = 12]) => Container(
+  Widget cells(List<String> v, String fill, String color) => Container(
         color: _c(fill),
-        margin: const EdgeInsets.only(top: 4),
-        padding: const EdgeInsets.all(5),
-        child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: _c(color), fontSize: size)),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        child: Row(children: [for (var i = 0; i < v.length; i++) Expanded(flex: i == 0 ? 3 : 2, child: Text(v[i], textAlign: TextAlign.center, style: TextStyle(color: _c(color), fontSize: 12, fontWeight: FontWeight.bold)))]),
       );
 
-  Widget preview() => white([
-        Text(Prefs.shopName, style: TextStyle(color: _c('nameAr'), fontSize: 13)),
-        Text('Shop name', textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: TextStyle(color: _c('nameEn'), fontSize: 11)),
-        if (Prefs.b('pdfFillHeader', true)) Container(height: 24, decoration: BoxDecoration(color: _c('h1'), borderRadius: BorderRadius.circular(8)), child: Center(child: Container(width: 90, color: _c('h2'), child: Text('-', textAlign: TextAlign.center, style: TextStyle(color: _c('hText')))))),
-        bar('فاتورة مبيعات نقدا', Prefs.b('pdfFillTitle', true) ? 'titleFill' : 'row2', Prefs.b('pdfFillTitle', true) ? 'titleText' : 'docTitle'),
-        bar('اسم الصنف        سعر الوحدة        الكمية', 'thFill', 'thText'),
-        for (var i = 1; i <= 3; i++) ...[
-          bar('صنف $i               2,200               كرتون', Prefs.b('pdfZebra', true) && i.isEven ? 'row2' : 'row1', 'cellText'),
-          if (Prefs.b('pdfLines')) const Divider(height: 1, color: Colors.black54),
-        ],
-        Padding(padding: const EdgeInsets.all(6), child: Text('الإجمالي : 6,600', style: TextStyle(color: _c('text'), fontSize: 12))),
-      ]);
+  Widget pill(String text, Color fill, Color color) => Container(
+        margin: const EdgeInsets.only(bottom: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        width: 100,
+        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(8)),
+        child: Text(text, textDirection: TextDirection.ltr, style: TextStyle(color: color, fontSize: 10)),
+      );
+
+  /// A sample invoice wearing the chosen colours.
+  Widget preview() {
+    final titled = Prefs.b('pdfFillTitle', true);
+    final info = TextStyle(color: _c('hText'), fontSize: 11);
+    return white([
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(Prefs.shopName, style: TextStyle(color: _c('nameAr'), fontSize: 14)),
+            Text('Shop name', style: TextStyle(color: _c('nameEn'), fontSize: 12)),
+          ]),
+        ),
+        Column(children: [pill('777000000', _c('h1'), _c('hText')), pill('770000000', _c('h1'), _c('hText'))]),
+      ]),
+      const SizedBox(height: 4),
+      Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(color: Prefs.b('pdfFillHeader', true) ? _c('h1') : Colors.transparent, border: Border.all(color: _c('h1')), borderRadius: BorderRadius.circular(12)),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(child: Text('-', style: TextStyle(color: _c('hText')))),
+          Align(alignment: Alignment.topCenter, child: Container(width: 110, height: 28, decoration: BoxDecoration(color: _c('h2'), borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18))))),
+          Center(child: Text('-', style: TextStyle(color: _c('hText')))),
+        ]),
+      ),
+      Container(
+        margin: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: titled ? _c('titleFill') : Colors.white, borderRadius: BorderRadius.circular(8)),
+        child: Text('فاتورة مبيعات نقدًا', textAlign: TextAlign.center, style: TextStyle(color: _c(titled ? 'titleText' : 'docTitle'), fontSize: 14, fontWeight: FontWeight.bold)),
+      ),
+      Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: _c('h2'), borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          Expanded(child: Text('طريقة الدفع : نقدًا\nالعملة : ريال', style: info)),
+          Expanded(child: Text('رقم الفاتورة :\n10001', textAlign: TextAlign.center, style: info)),
+          Expanded(child: Text('22 - 10 - 2022\nاسم العميل : عميل', textAlign: TextAlign.end, style: info)),
+        ]),
+      ),
+      cells(const ['اسم الصنف', 'سعر الوحدة', 'الكمية'], 'thFill', 'thText'),
+      for (var i = 1; i <= 3; i++) ...[
+        cells(['صنف $i', '2,200', 'كرتون'], Prefs.b('pdfZebra', true) && i.isEven ? 'row2' : 'row1', 'cellText'),
+        if (Prefs.b('pdfLines')) const Divider(height: 1, color: Colors.black54),
+      ],
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: Text('الإجمالي', textAlign: TextAlign.center, style: TextStyle(color: _c('text'), fontSize: 12, fontWeight: FontWeight.bold))),
+        Expanded(flex: 2, child: Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: _c('thFill'), borderRadius: BorderRadius.circular(12)), child: Text('6,600 ريال', textAlign: TextAlign.center, style: TextStyle(color: _c('thText'), fontWeight: FontWeight.bold)))),
+      ]),
+    ]);
+  }
 
   Widget fontRow(BuildContext context, String title, String key, String value, String help) => fontPicker(context, title, key, value, help, () => setState(() {}));
 
@@ -181,6 +267,26 @@ class _RollFormatState extends State<RollFormatScreen> {
             }),
       ]);
 
+  Widget slip(double size) {
+    final t = TextStyle(color: Colors.black, fontSize: size * .9);
+    Widget boxed(String text) => Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2), decoration: BoxDecoration(border: Border.all(), borderRadius: BorderRadius.circular(6)), child: Text(text, style: t));
+    TableRow line(List<String> v) => TableRow(children: [for (final x in v) Padding(padding: const EdgeInsets.all(2), child: Text(x, textAlign: TextAlign.center, style: t))]);
+    return Container(
+      width: 230,
+      padding: EdgeInsets.fromLTRB(8, 6.0 + Prefs.i('rs_top', 1), 8, 6.0 + Prefs.i('rs_bottom', 1)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+      child: Column(children: [
+        boxed('التاريخ 23-12-2026'),
+        const SizedBox(height: 4),
+        Text(Prefs.shopName, style: t),
+        Text('فاتورة مبيعات نقدًا', style: t.copyWith(fontWeight: FontWeight.bold)),
+        Table(border: TableBorder.all(), children: [line(const ['الصنف', 'السعر', 'الكمية', 'الإجمالي']), line(const ['قهوة عربية', '15.00', '2', '30.00']), line(const ['كرواسون', '12.00', '1', '12.00'])]),
+        const SizedBox(height: 4),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('الإجمالي', style: t), boxed('42.00')]),
+      ]),
+    );
+  }
+
   Future<void> reset() async {
     await Prefs.setI('rs_scale', 100);
     await Prefs.setI('rs_top', 1);
@@ -208,18 +314,27 @@ class _RollFormatState extends State<RollFormatScreen> {
             }),
       ],
       body: ListView(padding: const EdgeInsets.all(8), children: [
-        Center(
-          child: Container(
-            width: 220,
-            color: Colors.white,
-            padding: EdgeInsets.fromLTRB(8, 4.0 + Prefs.i('rs_top', 1), 8, 4.0 + Prefs.i('rs_bottom', 1)),
-            child: Text('${Prefs.shopName}\nفاتورة مبيعات نقدا\nقهوة عربية   2   30.00\nالإجمالي : 30.00', textAlign: TextAlign.center, style: TextStyle(color: Colors.black, fontSize: size)),
-          ),
-        ),
+        Center(child: slip(size)),
         const SizedBox(height: 10),
         fontPicker(context, 'نوع الخط للسندات الحرارية', 'rs_fontRoll', ReportStyle.fontRoll, 'الخط الذي تطبع به الفواتير والسندات الحرارية.', () => setState(() {})),
         const SizedBox(height: 10),
-        slide('حجم الخط %', 'rs_scale', 100, 60, 140),
+        Text('% ${Prefs.i('rs_scale', 100)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+        Row(children: [
+          const Text('A-', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          Expanded(
+            child: Slider(
+                value: Prefs.i('rs_scale', 100).clamp(60, 140).toDouble(),
+                min: 60,
+                max: 140,
+                divisions: 16,
+                activeColor: C.blue2,
+                onChanged: (v) async {
+                  await Prefs.setI('rs_scale', v.round());
+                  if (mounted) setState(() {});
+                }),
+          ),
+          const Text('A+', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ]),
         slide('الفراغ أعلى الفاتورة', 'rs_top', 1, 0, 30),
         slide('الفراغ أسفل الفاتورة', 'rs_bottom', 1, 0, 30),
         const Text('هذا التعديل ينطبق على الفواتير والسندات الحرارية على ورق 58mm أو 80mm.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 11)),
