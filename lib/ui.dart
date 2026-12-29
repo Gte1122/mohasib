@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'prefs.dart';
 import 'app_theme.dart';
 
 /// Design tokens sampled from frames of the original app.
@@ -407,14 +408,14 @@ class THead extends StatelessWidget {
   final List<int>? flex;
   const THead(this.cols, {super.key, this.flex});
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => _tableText(context, Container(
         color: C.thead,
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         child: Row(children: [
           for (var i = 0; i < cols.length; i++)
             Expanded(flex: flex?[i] ?? 1, child: Text(cols[i], textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white))),
         ]),
-      );
+      ));
 }
 
 class TRow extends StatelessWidget {
@@ -426,7 +427,7 @@ class TRow extends StatelessWidget {
   final bool divider;
   const TRow(this.cells, {super.key, this.flex, this.index = 0, this.onTap, this.divider = false});
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => _tableText(context, InkWell(
         onTap: onTap,
         child: Container(
           decoration: BoxDecoration(color: index.isEven ? C.hl : Colors.white, border: divider ? const Border(bottom: BorderSide(color: Colors.black87)) : null),
@@ -437,7 +438,7 @@ class TRow extends StatelessWidget {
             child: Row(children: [for (var i = 0; i < cells.length; i++) Expanded(flex: flex?[i] ?? 1, child: Center(child: cells[i]))]),
           ),
         ),
-      );
+      ));
 }
 
 class SettingToggle extends StatelessWidget {
@@ -459,34 +460,60 @@ class SettingToggle extends StatelessWidget {
       );
 }
 
-/// The dark switch card of «إعدادات النظام»: the title with its «؟» and the switch on the far side.
-class HelpToggle extends StatelessWidget {
+/// A card of «إعدادات النظام»: the title with its «؟», the text under it and the control on the far side.
+class SystemCard extends StatelessWidget {
   final String title, sub;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  const HelpToggle(this.title, this.sub, this.value, this.onChanged, {super.key});
+  final Widget control;
+  const SystemCard(this.title, this.sub, this.control, {super.key});
+
+  /// The same card with an on/off switch.
+  SystemCard.toggle(this.title, this.sub, bool value, ValueChanged<bool> onChanged, {super.key})
+      : control = Switch(
+          value: value,
+          activeTrackColor: C.blue2,
+          activeThumbColor: Colors.white,
+          inactiveTrackColor: const Color(0xFF2B2F36),
+          inactiveThumbColor: Colors.black,
+          onChanged: onChanged,
+        );
+
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white12)),
+        margin: const EdgeInsets.fromLTRB(6, 8, 6, 0),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFF11314B), Color(0xFF163957)]),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Colors.white12),
+        ),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Flexible(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.help_outline, color: Colors.white70, size: 18),
-                  onPressed: () => showDialog(context: context, builder: (_) => BlurDialog(title: title, children: [Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, height: 1.6))])),
+                Flexible(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold))),
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () => showDialog(context: context, builder: (_) => BlurDialog(title: title, children: [Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, height: 1.6))])),
+                  child: const Icon(Icons.help_outline, color: Colors.white70, size: 17),
                 ),
               ]),
-              Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+              const SizedBox(height: 4),
+              Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ]),
           ),
-          Switch(value: value, activeTrackColor: C.blue2, onChanged: onChanged),
+          const SizedBox(width: 12),
+          control,
         ]),
       );
+}
+
+/// «حجم نص الجداول»: the choices, and the factor each one gives the text of the rows.
+const tableTextSizes = <(String, double)>[('عادي', 1), ('كبير', 1.15), ('كبير جدًا', 1.3)];
+int get tableTextSize => Prefs.i('tableText', 0).clamp(0, tableTextSizes.length - 1).toInt();
+
+Widget _tableText(BuildContext context, Widget child) {
+  final mq = MediaQuery.of(context);
+  return MediaQuery(data: mq.copyWith(textScaler: TextScaler.linear(mq.textScaler.scale(1) * tableTextSizes[tableTextSize].$2)), child: child);
 }
 
 class SettingNav extends StatelessWidget {

@@ -2,7 +2,6 @@ import 'report_format.dart';
 import 'boxes_screen.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import '../app_theme.dart';
 import '../sound_service.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -334,34 +333,54 @@ class SystemSettings extends StatefulWidget {
 
 class _SystemSettingsState extends State<SystemSettings> {
   final dec = TextEditingController(text: '${Prefs.i('decimals', 2)}');
+
+  /// A switch card that saves under [key].
+  Widget pref(String title, String sub, String key, {bool initial = false, Future<void> Function(bool v)? then}) =>
+      SystemCard.toggle(title, sub, Prefs.b(key, initial), (v) async {
+        await Prefs.setB(key, v);
+        await then?.call(v);
+        setState(() {});
+      });
+
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'إعدادات النظام',
-        bottom: saveBar(context, () async {
-          await Prefs.setI('decimals', (int.tryParse(dec.text) ?? 2).clamp(0, 6));
-          setState(() {});
-        }),
-        body: ListView(children: [
-          HelpToggle('إبقاء الشاشة قيد التشغيل', 'لمنع إطفاء الشاشة عند استخدام النظام', Prefs.b('keepAwake'), (v) async {
-            await Prefs.setB('keepAwake', v);
-            await keepScreenOn(v);
+        body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+          pref('إبقاء الشاشة قيد التشغيل', 'لمنع إنطفاء الشاشة عند استخدام النظام', 'keepAwake', then: keepScreenOn),
+          SystemCard.toggle('أصوات التنبيه للعمليات', 'تشغيل صوت عند تنفيذ العمليات داخل التطبيق', !SoundService.muted, (v) async {
+            await SoundService.setMuted(!v);
             setState(() {});
           }),
-          HelpToggle('كتم أصوات التطبيق', 'إيقاف أصوات المسح والتحميل والرفع والتنبيه', SoundService.muted, (v) async {
-            await SoundService.setMuted(v);
-            setState(() {});
-          }),
-          const UiFontSetting(),
-          HelpToggle('زر الحاسبة العائم', 'إظهار زر حاسبة عائم فوق جميع الشاشات', Prefs.b('calcFloat'), (v) async {
-            await Prefs.setB('calcFloat', v);
-            calcSetting.value++;
-            setState(() {});
-          }),
-          HelpToggle('الحضور والانصراف للموظفين', 'إظهار شاشة تسجيل حضور وانصراف الموظفين', Prefs.b('sec_attendance'), (v) async {
-            await Prefs.setB('sec_attendance', v);
-            setState(() {});
-          }),
-          NumSetting('عدد الأرقام العشرية بعد الفاصلة', 'اضبط عدد الأرقام العشرية التي تظهر بعد الفاصلة في المبالغ', dec, (v) => Prefs.setI('decimals', int.tryParse(v) ?? 2)),
+          pref('صوت اكتمال النسخ الاحتياطي', 'تشغيل صوت عند انتهاء النسخ أو الاستعادة', 'backupSound', initial: true),
+          pref('زر الحاسبة العائم', 'إظهار زر حاسبة عائم فوق جميع الشاشات', 'calcFloat', then: (_) async => calcSetting.value++),
+          pref('الحضور والانصراف للموظفين', 'إظهار شاشة تسجيل حضور وانصراف الموظفين', 'sec_attendance'),
+          SystemCard(
+            'حجم نص الجداول',
+            'لتكبير النصوص داخل الجداول حسب حجم الشاشة',
+            GradBtn(tableTextSizes[tableTextSize].$1, width: 76, height: 38, onTap: () async {
+              await Prefs.setI('tableText', (tableTextSize + 1) % tableTextSizes.length);
+              setState(() {});
+            }),
+          ),
+          SystemCard(
+            'عدد الأرقام العشرية بعد الفاصلة',
+            'ادخل عدد الأرقام التي تظهر بعد الفاصلة في المبالغ',
+            SizedBox(
+              width: 72,
+              child: TextField(
+                controller: dec,
+                textAlign: TextAlign.center,
+                keyboardType: TextInputType.number,
+                style: const TextStyle(color: Colors.black87),
+                decoration: InputDecoration(isDense: true, filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)),
+                // saved as it is typed, the screen has no save button
+                onChanged: (v) {
+                  final n = int.tryParse(v);
+                  if (n != null) Prefs.setI('decimals', n.clamp(0, 6).toInt());
+                },
+              ),
+            ),
+          ),
           for (final s in const [
             ('maintenance', 'قسم الصيانة', 'لتفعيل خاصية الصيانة وتقريرها'),
             ('programming', 'قسم البرمجة', 'لتفعيل خاصية البرمجة في شاشة الصيانة'),
@@ -370,7 +389,7 @@ class _SystemSettingsState extends State<SystemSettings> {
           ])
             // programming belongs to the maintenance screen, so it shows only with it
             if (s.$1 != 'programming' || activeSection(Prefs.b) == 'maintenance')
-              HelpToggle(s.$2, s.$3, s.$1 == 'programming' ? Prefs.b('sec_programming') : activeSection(Prefs.b) == s.$1, (v) async {
+              SystemCard.toggle(s.$2, s.$3, s.$1 == 'programming' ? Prefs.b('sec_programming') : activeSection(Prefs.b) == s.$1, (v) async {
                 final change = s.$1 == 'programming' ? {'sec_programming': v} : sectionChange(s.$1, v);
                 for (final e in change.entries) {
                   await Prefs.setB(e.key, e.value);

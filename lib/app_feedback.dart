@@ -9,11 +9,11 @@ import 'ui.dart';
 class AppFeedback {
   AppFeedback._();
 
-  static Future<void> success(BuildContext context, String message, {AppSound sound = AppSound.uploaded}) => _show(context, true, message, sound);
-  static Future<void> failure(BuildContext context, String message, {AppSound sound = AppSound.uploadFailed}) => _show(context, false, message, sound);
+  static Future<void> success(BuildContext context, String message, {AppSound? sound = AppSound.uploaded}) => _show(context, true, message, sound);
+  static Future<void> failure(BuildContext context, String message, {AppSound? sound = AppSound.uploadFailed}) => _show(context, false, message, sound);
 
-  static Future<void> _show(BuildContext context, bool ok, String message, AppSound sound) async {
-    SoundService.play(sound);
+  static Future<void> _show(BuildContext context, bool ok, String message, AppSound? sound) async {
+    if (sound != null) SoundService.play(sound);
     if (!context.mounted) return;
     // closes by itself, so it never blocks the next step
     final timer = Timer(const Duration(milliseconds: 2200), () {

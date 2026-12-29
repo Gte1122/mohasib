@@ -10,6 +10,9 @@ import '../prefs.dart';
 import '../ui.dart';
 import '../widgets.dart';
 
+/// Null keeps a backup or a restore quiet when its sound is switched off.
+AppSound? _sound(AppSound s) => Prefs.b('backupSound', true) ? s : null;
+
 class BackupScreen extends StatelessWidget {
   const BackupScreen({super.key});
 
@@ -35,9 +38,9 @@ class BackupScreen extends StatelessWidget {
                   if (name.isNotEmpty) path = (await File(path).copy('${(await getTemporaryDirectory()).path}/$name.db')).path;
                   try {
                     final r = await SharePlus.instance.share(ShareParams(files: [XFile(path)], subject: 'نسخة احتياطية - المحاسب المالي'));
-                    if (context.mounted && r.status != ShareResultStatus.dismissed) await AppFeedback.success(context, 'تم تجهيز النسخة الاحتياطية', sound: AppSound.downloaded);
+                    if (context.mounted && r.status != ShareResultStatus.dismissed) await AppFeedback.success(context, 'تم تجهيز النسخة الاحتياطية', sound: _sound(AppSound.downloaded));
                   } catch (e) {
-                    if (context.mounted) await AppFeedback.failure(context, 'تعذّر تجهيز النسخة الاحتياطية', sound: AppSound.downloadFailed);
+                    if (context.mounted) await AppFeedback.failure(context, 'تعذّر تجهيز النسخة الاحتياطية', sound: _sound(AppSound.downloadFailed));
                   }
                 }),
               ),
@@ -52,10 +55,10 @@ class BackupScreen extends StatelessWidget {
                     await Db.close();
                     await File(src).copy(await Db.filePath());
                     await Db.unpackPrefs();
-                    if (context.mounted) await AppFeedback.success(context, 'تم استعادة البيانات بنجاح');
+                    if (context.mounted) await AppFeedback.success(context, 'تم استعادة البيانات بنجاح', sound: _sound(AppSound.uploaded));
                   } catch (e) {
                     await Db.get();
-                    if (context.mounted) await AppFeedback.failure(context, 'تعذّرت استعادة البيانات');
+                    if (context.mounted) await AppFeedback.failure(context, 'تعذّرت استعادة البيانات', sound: _sound(AppSound.uploadFailed));
                   }
                 }),
               ),
