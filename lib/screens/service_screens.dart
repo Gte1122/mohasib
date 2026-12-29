@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../db.dart';
 import '../lock.dart';
@@ -11,8 +10,9 @@ import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
+import 'party_form.dart';
 
-/// Maintenance / rental / tailoring: customer list + registration form.
+/// Maintenance / rental / tailoring: the customers, each with the order in hand.
 class ServiceScreen extends StatefulWidget {
   final String kind; // maintenance | rental | tailoring
   final String title;
@@ -26,16 +26,67 @@ class _ServiceScreenState extends State<ServiceScreen> {
   String q = '';
   int waiting = 0;
 
+  /// The unfinished order of each customer, by customer id.
+  Map<int, Map<String, Object?>> current = {};
+
   Future<void> load() async {
     final d = await Db.get();
-    final r = await d.query('service_orders', where: 'kind = ? AND name LIKE ?', whereArgs: [widget.kind, '%$q%'], orderBy: '_id DESC');
+    final r = await d.query(Kind.sale.partyTable, where: '(isArchived IS NULL OR isArchived = 0) AND name LIKE ?', whereArgs: ['%$q%'], orderBy: 'name COLLATE NOCASE');
+    final orders = await d.query('service_orders', where: "kind = ? AND paidAt IS NULL AND COALESCE(status,'جديد') != 'سُلّم'", whereArgs: [widget.kind], orderBy: '_id');
     final open = await openOrders(widget.kind);
     if (mounted) {
       setState(() {
         rows = r;
+        current = {for (final o in orders) if (o['clientId'] != null) o['clientId'] as int: o};
         waiting = open.length;
       });
     }
+  }
+
+  /// The official «تسجيل عميل جديد» screen of the customers section.
+  Future<void> addClient() async {
+    if (!await allowed(context, 'إضافة / تعديل العملاء') || !mounted) return;
+    if (!await guard(context, 'lockAddParty') || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const PartyForm(kind: Kind.sale, stayOpen: true)));
+    load();
+  }
+
+  /// A customer with an order in hand moves it on, otherwise a new order is registered.
+  Future<void> openClient(Map<String, Object?> client) async {
+    final order = current[client['_id']];
+    if (order != null) return advance(order);
+    final maintenance = widget.kind == 'maintenance';
+    if (maintenance && (!await allowed(context, 'إنشاء طلب صيانة') || !mounted)) return;
+    final programming = maintenance && Prefs.b('sec_programming');
+    final notes = TextEditingController();
+    var type = 'صيانة';
+    DateTime? due;
+    final ok = await appDialog(context, 'طلب جديد: ${client['name']}', ok: 'حفظ',
+        content: StatefulBuilder(
+          builder: (c, set) => SizedBox(
+            width: 280,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (programming)
+                Row(children: [
+                  for (final t in const ['صيانة', 'برمجة'])
+                    Expanded(child: Padding(padding: const EdgeInsets.all(4), child: GradBtn(t, height: 34, outlined: true, on: type == t, onTap: () => set(() => type = t)))),
+                ]),
+              WField(c: notes, hint: 'البيان', center: true),
+              const SizedBox(height: 8),
+              GradBtn(due == null ? 'تاريخ التسليم (اختياري)' : 'تاريخ التسليم: ${due!.toIso8601String().substring(0, 10)}', height: 36, onTap: () async {
+                final d = await showDatePicker(context: c, initialDate: due ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100), locale: const Locale('ar'));
+                if (d != null && c.mounted) set(() => due = d);
+              }),
+            ]),
+          ),
+        ));
+    if (!ok) return;
+    await (await Db.get()).insert('service_orders', {
+      'kind': widget.kind, 'clientId': client['_id'], 'name': client['name'], 'phone': client['phone'], 'address': client['address'],
+      'notes': notes.text.trim(), 'notifyVia': client['notifyVia'] ?? 'whatsapp', 'status': 'جديد', 'time': nowIso(),
+      'type': programming ? type : null, 'dueDate': due?.toIso8601String(),
+    });
+    load();
   }
 
   @override
@@ -88,10 +139,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
           backgroundColor: C.blue,
           icon: const Icon(Icons.add, color: Colors.white),
           label: const Text('إضافة عميل', style: TextStyle(color: Colors.white)),
-          onPressed: () async {
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => ServiceCustomerForm(kind: widget.kind)));
-            load();
-          },
+          onPressed: addClient,
         ),
         body: Column(children: [
           Padding(
@@ -106,20 +154,21 @@ class _ServiceScreenState extends State<ServiceScreen> {
             child: ListView.builder(
               itemCount: rows.length,
               itemBuilder: (_, i) {
-                final o = rows[i];
-                final phone = '${o['phone'] ?? ''}';
+                final client = rows[i];
+                final order = current[client['_id']];
+                final phone = '${client['phone'] ?? ''}';
                 return TRow([
                   IconButton(
                     icon: const Icon(Icons.phone, size: 18, color: C.blue),
                     onPressed: phone.isEmpty ? null : () => launchUrl(Uri.parse('tel:$phone')),
                   ),
-                  Text('${o['name']}\n${o['type'] == null ? '' : '${o['type']} - '}${o['status'] ?? 'جديد'}', textAlign: TextAlign.center),
+                  Text(order == null ? '${client['name']}' : '${client['name']}\n${order['type'] == null ? '' : '${order['type']} - '}${order['status'] ?? 'جديد'}', textAlign: TextAlign.center),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.circular(6)),
                     child: Text(phone, textDirection: TextDirection.ltr),
                   ),
-                ], flex: const [1, 3, 2], index: i, onTap: () => advance(o));
+                ], flex: const [1, 3, 2], index: i, onTap: () => openClient(client));
               },
             ),
           ),
@@ -189,92 +238,6 @@ class _OpenOrdersReportState extends State<OpenOrdersReport> {
               itemCount: rows.length,
               itemBuilder: (_, i) => TRow([for (final c in rows[i]) Text(c)], flex: flex, index: i),
             ),
-          ),
-        ]),
-      );
-}
-
-class ServiceCustomerForm extends StatefulWidget {
-  final String kind;
-  const ServiceCustomerForm({super.key, required this.kind});
-  @override
-  State<ServiceCustomerForm> createState() => _ServiceCustomerFormState();
-}
-
-class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
-  final name = TextEditingController(), phone = TextEditingController(), addr = TextEditingController(), open = TextEditingController(text: '0'), limit = TextEditingController(text: '0'), reg = TextEditingController(), notes = TextEditingController();
-  String via = 'whatsapp';
-  String type = 'صيانة';
-  DateTime? due;
-  bool get programming => widget.kind == 'maintenance' && Prefs.b('sec_programming');
-
-  Future<void> fromContacts() async {
-    try {
-      final c = await FlutterNativeContactPicker().selectContact();
-      if (c == null || !mounted) return;
-      setState(() {
-        name.text = c.fullName ?? name.text;
-        phone.text = c.phoneNumbers?.firstOrNull ?? phone.text;
-      });
-    } catch (_) {
-      if (mounted) toast(context, 'تعذر فتح جهات الاتصال');
-    }
-  }
-
-  Widget f(String l, TextEditingController c, {bool n = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: const EdgeInsets.only(top: 8, bottom: 4), child: Text(l, style: const TextStyle(color: Colors.black54, fontSize: 12))),
-        WField(c: c, number: n, center: n),
-      ]);
-
-  @override
-  Widget build(BuildContext context) => AppPage(
-        title: 'تسجيل عميل جديد',
-        actions: [IconButton(tooltip: 'من جهات الاتصال', icon: const Icon(Icons.account_circle), onPressed: fromContacts)],
-        body: ListView(padding: const EdgeInsets.all(10), children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Icon(Icons.person_add_alt_1, size: 54, color: Colors.black87),
-              if (programming)
-                Row(children: [
-                  for (final t in const ['صيانة', 'برمجة']) ...[
-                    Radio<String>(value: t, groupValue: type, onChanged: (v) => setState(() => type = v!)),
-                    Text(t, style: const TextStyle(color: Colors.black87, fontSize: 12)),
-                  ],
-                ]),
-              f('الاسم بالكامل', name),
-              f('رقم الهاتف', phone),
-              f('العنوان', addr),
-              f('الرصيد الافتتاحي "بالريال يمني"', open, n: true),
-              f('حد أقصى للمديونية "بالريال يمني"', limit, n: true),
-              f('رقم السجل التجاري', reg),
-              f('ملاحظات', notes),
-              const SizedBox(height: 8),
-              GradBtn(due == null ? 'تاريخ التسليم (اختياري)' : 'تاريخ التسليم: ${due!.toIso8601String().substring(0, 10)}', height: 38, outlined: false, onTap: () async {
-                final d = await showDatePicker(context: context, initialDate: due ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100), locale: const Locale('ar'));
-                if (d != null && mounted) setState(() => due = d);
-              }),
-              const Padding(padding: EdgeInsets.only(top: 10), child: Text('إرسال الإشعارات عبر', style: TextStyle(color: Colors.black54, fontSize: 12))),
-              Row(children: [
-                Radio<String>(value: 'whatsapp', groupValue: via, onChanged: (v) => setState(() => via = v!)),
-                const Text('واتس اب', style: TextStyle(color: Colors.black87, fontSize: 12)),
-                Radio<String>(value: 'sms', groupValue: via, onChanged: (v) => setState(() => via = v!)),
-                const Text('رسائل نصية sms', style: TextStyle(color: Colors.black87, fontSize: 12)),
-              ]),
-              const SizedBox(height: 8),
-              GradBtn('حفظ بيانات العميل', height: 42, onTap: () async {
-                if (name.text.trim().isEmpty) return toast(context, 'أدخل اسم العميل');
-                if (widget.kind == 'maintenance' && !await allowed(context, 'إنشاء طلب صيانة')) return;
-                final d = await Db.get();
-                await d.insert('service_orders', {
-                  'kind': widget.kind, 'name': name.text.trim(), 'phone': phone.text.trim(), 'address': addr.text.trim(),
-                  'balance': num0(open.text), 'limitDebt': num0(limit.text), 'commercialNo': reg.text.trim(), 'notes': notes.text.trim(),
-                  'notifyVia': via, 'status': 'جديد', 'time': nowIso(), 'type': programming ? type : null, 'dueDate': due?.toIso8601String(),
-                });
-                if (mounted) Navigator.pop(context);
-              }),
-            ]),
           ),
         ]),
       );

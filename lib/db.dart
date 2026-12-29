@@ -87,6 +87,7 @@ class Db {
             ('service_orders', 'boxId INTEGER'),
             ('service_orders', 'isArchived BOOLEAN'),
             ('service_orders', 'dueDate TEXT'),
+            ('service_orders', 'clientId INTEGER'),
           ]) {
             final have = await d.rawQuery('PRAGMA table_info($table)');
             if (!have.any((c) => c['name'] == col.split(' ').first)) await d.execute('ALTER TABLE $table ADD COLUMN $col');
