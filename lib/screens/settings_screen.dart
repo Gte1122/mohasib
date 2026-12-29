@@ -11,6 +11,7 @@ import '../lock.dart';
 import '../notify.dart';
 import '../prefs.dart';
 import '../screen_on.dart';
+import '../sections.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -340,23 +341,36 @@ class _SystemSettingsState extends State<SystemSettings> {
           setState(() {});
         }),
         body: ListView(children: [
-          SettingToggle('إبقاء الشاشة قيد التشغيل', 'لمنع إطفاء الشاشة عند استخدام النظام', Prefs.b('keepAwake'), (v) async {
+          HelpToggle('إبقاء الشاشة قيد التشغيل', 'لمنع إطفاء الشاشة عند استخدام النظام', Prefs.b('keepAwake'), (v) async {
             await Prefs.setB('keepAwake', v);
             await keepScreenOn(v);
             setState(() {});
           }),
-          SettingToggle('كتم أصوات التطبيق', 'إيقاف أصوات المسح والتحميل والرفع والتنبيه', SoundService.muted, (v) async {
+          HelpToggle('كتم أصوات التطبيق', 'إيقاف أصوات المسح والتحميل والرفع والتنبيه', SoundService.muted, (v) async {
             await SoundService.setMuted(v);
             setState(() {});
           }),
           const UiFontSetting(),
+          HelpToggle('الحضور والانصراف للموظفين', 'إظهار شاشة تسجيل حضور وانصراف الموظفين', Prefs.b('sec_attendance'), (v) async {
+            await Prefs.setB('sec_attendance', v);
+            setState(() {});
+          }),
           NumSetting('عدد الأرقام العشرية بعد الفاصلة', 'اضبط عدد الأرقام العشرية التي تظهر بعد الفاصلة في المبالغ', dec, (v) => Prefs.setI('decimals', int.tryParse(v) ?? 2)),
-          for (final s in const [('attendance', 'الحضور والانصراف', 'لتسجيل دوام الموظفين برمز لكل موظف'), ('maintenance', 'قسم الصيانة', 'لتفعيل خاصية الصيانة وتقريرها'), ('programming', 'قسم البرمجة', 'لتفعيل خاصية البرمجة في شاشة الصيانة'), ('rental', 'قسم التأجير', 'لتفعيل خاصية التأجير وتقريره'), ('tailoring', 'قسم الخياطة', 'لتفعيل خاصية الخياطة وتقريرها')])
-            SettingToggle(s.$2, s.$3, Prefs.b('sec_${s.$1}'), (v) async {
-              await Prefs.setB('sec_${s.$1}', v);
-              setState(() {});
-              if (context.mounted) toast(context, 'قم بإعادة تشغيل النظام لحفظ التغييرات');
-            }),
+          for (final s in const [
+            ('maintenance', 'قسم الصيانة', 'لتفعيل خاصية الصيانة وتقريرها'),
+            ('programming', 'قسم البرمجة', 'لتفعيل خاصية البرمجة في شاشة الصيانة'),
+            ('rental', 'قسم التأجير', 'لتفعيل خاصية التأجير وتقريره'),
+            ('tailoring', 'قسم الخياطة', 'لتفعيل خاصية الخياطة وتقريرها'),
+          ])
+            // programming belongs to the maintenance screen, so it shows only with it
+            if (s.$1 != 'programming' || activeSection(Prefs.b) == 'maintenance')
+              HelpToggle(s.$2, s.$3, s.$1 == 'programming' ? Prefs.b('sec_programming') : activeSection(Prefs.b) == s.$1, (v) async {
+                final change = s.$1 == 'programming' ? {'sec_programming': v} : sectionChange(s.$1, v);
+                for (final e in change.entries) {
+                  await Prefs.setB(e.key, e.value);
+                }
+                setState(() {});
+              }),
         ]),
       );
 }

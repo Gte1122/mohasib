@@ -6,6 +6,7 @@ import '../lock.dart';
 import '../notify.dart';
 import '../pdf_service.dart';
 import '../prefs.dart';
+import '../sections.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -113,7 +114,11 @@ class _ServiceScreenState extends State<ServiceScreen> {
                     onPressed: phone.isEmpty ? null : () => launchUrl(Uri.parse('tel:$phone')),
                   ),
                   Text('${o['name']}\n${o['type'] == null ? '' : '${o['type']} - '}${o['status'] ?? 'جديد'}', textAlign: TextAlign.center),
-                  Text(phone),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.circular(6)),
+                    child: Text(phone, textDirection: TextDirection.ltr),
+                  ),
                 ], flex: const [1, 3, 2], index: i, onTap: () => advance(o));
               },
             ),
@@ -134,7 +139,15 @@ class OpenOrdersReport extends StatefulWidget {
 }
 
 class _OpenOrdersReportState extends State<OpenOrdersReport> {
-  static const head = ['العدد', 'اسم العميل', 'التاريخ', 'ايام التأخير'];
+  static const head = ['العدد', 'العميل', 'تاريخ التسليم', 'البيان', 'أيام التأخير'];
+  static const flex = [1, 2, 2, 2, 1];
+  bool loaded = false;
+
+  String get heading => switch (widget.kind) {
+        'tailoring' => 'تقرير بالخياطات الغير مسلّمة',
+        'rental' => 'تقرير بالتأجير الغير مسلّم',
+        _ => 'تقرير بالصيانات الغير مكتملة',
+      };
   List<List<String>> rows = [];
 
   @override
@@ -142,23 +155,39 @@ class _OpenOrdersReportState extends State<OpenOrdersReport> {
     super.initState();
     openOrders(widget.kind).then((r) {
       if (!mounted) return;
-      setState(() => rows = [
-            for (final (i, o) in r.indexed)
-              ['${i + 1}', '${o['name']}', '${o['time']}'.substring(0, 10), '${DateTime.now().difference(DateTime.parse('${o['time']}')).inDays}'],
-          ]);
+      setState(() {
+        loaded = true;
+        rows = [
+          for (final (i, o) in r.indexed) _row(i, o),
+        ];
+      });
     });
+  }
+
+  List<String> _row(int i, Map<String, Object?> o) {
+    final due = DateTime.tryParse('${o['dueDate'] ?? ''}');
+    return [
+      '${i + 1}',
+      '${o['name']}',
+      due == null ? '-' : '${o['dueDate']}'.substring(0, 10),
+      '${o['notes'] ?? ''}',
+      // orders saved before the delivery date existed count from the day they were registered
+      '${lateDays(due ?? DateTime.parse('${o['time']}'), DateTime.now())}',
+    ];
   }
 
   @override
   Widget build(BuildContext context) => AppPage(
-        title: 'غير المكتملة: ${widget.title}',
-        actions: [IconButton(icon: const Icon(Icons.picture_as_pdf), onPressed: () => PdfService.report('${widget.title}: غير المكتملة', head, rows, preview: true))],
+        title: heading,
+        actions: [IconButton(icon: const Icon(Icons.picture_as_pdf), onPressed: () => PdfService.report(heading, head, rows, preview: true))],
         body: Column(children: [
-          const THead(head, flex: [1, 3, 2, 2]),
+          const THead(head, flex: flex),
           Expanded(
-            child: ListView.builder(
+            child: loaded && rows.isEmpty
+                ? const Center(child: Text('لا توجد صيانات غير مكتملة', style: TextStyle(color: Colors.white70)))
+                : ListView.builder(
               itemCount: rows.length,
-              itemBuilder: (_, i) => TRow([for (final c in rows[i]) Text(c)], flex: const [1, 3, 2, 2], index: i),
+              itemBuilder: (_, i) => TRow([for (final c in rows[i]) Text(c)], flex: flex, index: i),
             ),
           ),
         ]),
@@ -176,6 +205,7 @@ class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
   final name = TextEditingController(), phone = TextEditingController(), addr = TextEditingController(), open = TextEditingController(text: '0'), limit = TextEditingController(text: '0'), reg = TextEditingController(), notes = TextEditingController();
   String via = 'whatsapp';
   String type = 'صيانة';
+  DateTime? due;
   bool get programming => widget.kind == 'maintenance' && Prefs.b('sec_programming');
 
   Future<void> fromContacts() async {
@@ -220,6 +250,11 @@ class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
               f('حد أقصى للمديونية "بالريال يمني"', limit, n: true),
               f('رقم السجل التجاري', reg),
               f('ملاحظات', notes),
+              const SizedBox(height: 8),
+              GradBtn(due == null ? 'تاريخ التسليم (اختياري)' : 'تاريخ التسليم: ${due!.toIso8601String().substring(0, 10)}', height: 38, outlined: false, onTap: () async {
+                final d = await showDatePicker(context: context, initialDate: due ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100), locale: const Locale('ar'));
+                if (d != null && mounted) setState(() => due = d);
+              }),
               const Padding(padding: EdgeInsets.only(top: 10), child: Text('إرسال الإشعارات عبر', style: TextStyle(color: Colors.black54, fontSize: 12))),
               Row(children: [
                 Radio<String>(value: 'whatsapp', groupValue: via, onChanged: (v) => setState(() => via = v!)),
@@ -235,7 +270,7 @@ class _ServiceCustomerFormState extends State<ServiceCustomerForm> {
                 await d.insert('service_orders', {
                   'kind': widget.kind, 'name': name.text.trim(), 'phone': phone.text.trim(), 'address': addr.text.trim(),
                   'balance': num0(open.text), 'limitDebt': num0(limit.text), 'commercialNo': reg.text.trim(), 'notes': notes.text.trim(),
-                  'notifyVia': via, 'status': 'جديد', 'time': nowIso(), 'type': programming ? type : null,
+                  'notifyVia': via, 'status': 'جديد', 'time': nowIso(), 'type': programming ? type : null, 'dueDate': due?.toIso8601String(),
                 });
                 if (mounted) Navigator.pop(context);
               }),

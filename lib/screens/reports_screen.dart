@@ -107,6 +107,8 @@ class ReportsScreen extends StatelessWidget {
       ('تقرير بالمبالغ المتبقية عند العملاء', Icons.group, () => go(const BalancesReport(kind: Kind.sale))),
       ('تقرير بالمبالغ المتبقية للموردين', Icons.group_outlined, () => go(const BalancesReport(kind: Kind.buy))),
       if (Prefs.b('sec_maintenance')) ('تقرير بالصيانات الغير مكتملة', Icons.build, () => go(const OpenOrdersReport(kind: 'maintenance', title: 'الصيانة'))),
+      if (Prefs.b('sec_rental')) ('تقرير بالتأجير الغير مسلّم', Icons.handshake, () => go(const OpenOrdersReport(kind: 'rental', title: 'التأجير'))),
+      if (Prefs.b('sec_tailoring')) ('تقرير بالخياطات الغير مسلّمة', Icons.content_cut, () => go(const OpenOrdersReport(kind: 'tailoring', title: 'الخياطة'))),
       ('جرد البضاعة في المخزن', Icons.storefront, () => go(const AvailableProducts())),
       ('إجمالي رأس المال بسعر الشراء', Icons.receipt_long_outlined, () => capital(true)),
       ('إجمالي رأس المال بسعر البيع', Icons.home_outlined, () => capital(false)),

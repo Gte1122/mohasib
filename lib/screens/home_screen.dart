@@ -7,6 +7,7 @@ import 'import_screen.dart';
 import '../db.dart';
 import '../lock.dart';
 import '../prefs.dart';
+import '../sections.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -25,6 +26,7 @@ import 'invoices_list.dart';
 import 'parties_screen.dart';
 import 'printer_panel.dart';
 import 'reports_screen.dart';
+import 'service_screens.dart';
 import 'settings_screen.dart';
 import 'voucher_dialog.dart';
 import 'warehouse_screen.dart';
@@ -73,20 +75,25 @@ class _HomeScreenState extends State<HomeScreen> {
       'العملاء': 'عرض العملاء', 'الموردين': 'عرض الموردين', 'حركة الشركة': 'عرض التقارير', 'الصندوق': 'عرض الصندوق',
       'المصروفات': 'عرض المصروفات', 'الموظفين': 'عرض الموظفين', 'تخزين البيانات': 'استعادة البيانات من درايف',
     };
+    // an active section takes the place of the employees tile
+    final section = activeSection(Prefs.b);
     // right to left, row by row
-    const tiles = <(String, Widget)>[
-      ('فاتورة مبيعات', InvoiceScreen(kind: Kind.sale)),
-      ('فاتورة مشتريات', InvoiceScreen(kind: Kind.buy)),
-      ('المخزن', WarehouseScreen()),
-      ('العملاء', PartiesHub(kind: Kind.sale)),
-      ('الموردين', PartiesHub(kind: Kind.buy)),
-      ('حركة الشركة', CompanyScreen()),
-      ('الصندوق', BoxesScreen()),
-      ('المصروفات', ExpensesScreen()),
-      ('الموظفين', EmployeesScreen()),
-      ('التقارير', ReportsScreen()),
-      ('الإعدادات', SettingsScreen()),
-      ('تخزين البيانات', BackupScreen()),
+    final tiles = <(String, Widget)>[
+      const ('فاتورة مبيعات', InvoiceScreen(kind: Kind.sale)),
+      const ('فاتورة مشتريات', InvoiceScreen(kind: Kind.buy)),
+      const ('المخزن', WarehouseScreen()),
+      const ('العملاء', PartiesHub(kind: Kind.sale)),
+      const ('الموردين', PartiesHub(kind: Kind.buy)),
+      const ('حركة الشركة', CompanyScreen()),
+      const ('الصندوق', BoxesScreen()),
+      const ('المصروفات', ExpensesScreen()),
+      if (section == null)
+        const ('الموظفين', EmployeesScreen())
+      else
+        (serviceSections[section]!, ServiceScreen(key: ValueKey(section), kind: section, title: serviceSections[section]!)),
+      const ('التقارير', ReportsScreen()),
+      const ('الإعدادات', SettingsScreen()),
+      const ('تخزين البيانات', BackupScreen()),
     ];
 
     final drawerItems = <(String, IconData, VoidCallback)>[

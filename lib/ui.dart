@@ -459,6 +459,36 @@ class SettingToggle extends StatelessWidget {
       );
 }
 
+/// The dark switch card of «إعدادات النظام»: the title with its «؟» and the switch on the far side.
+class HelpToggle extends StatelessWidget {
+  final String title, sub;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const HelpToggle(this.title, this.sub, this.value, this.onChanged, {super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white12)),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.help_outline, color: Colors.white70, size: 18),
+                  onPressed: () => showDialog(context: context, builder: (_) => BlurDialog(title: title, children: [Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, height: 1.6))])),
+                ),
+              ]),
+              Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            ]),
+          ),
+          Switch(value: value, activeTrackColor: C.blue2, onChanged: onChanged),
+        ]),
+      );
+}
+
 class SettingNav extends StatelessWidget {
   final String title;
   final VoidCallback onTap;
