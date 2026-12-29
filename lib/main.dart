@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'app_assets.dart';
 import 'db.dart';
+import 'floating_calculator.dart';
 import 'main_currency.dart';
 import 'lock.dart';
 import 'prefs.dart';
@@ -47,7 +48,7 @@ class MohasibApp extends StatelessWidget {
           final mq = MediaQuery.of(context);
           return MediaQuery(
             data: mq.copyWith(boldText: true, textScaler: TextScaler.linear(mq.textScaler.scale(1) * 1.06)),
-            child: child!,
+            child: Stack(children: [child!, const FloatingCalculator()]),
           );
         },
         home: const LockGate(child: HomeScreen()),

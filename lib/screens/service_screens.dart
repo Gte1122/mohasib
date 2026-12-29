@@ -32,15 +32,11 @@ class _ServiceScreenState extends State<ServiceScreen> {
   Future<void> load() async {
     final d = await Db.get();
     final r = await d.query(Kind.sale.partyTable, where: '(isArchived IS NULL OR isArchived = 0) AND name LIKE ?', whereArgs: ['%$q%'], orderBy: 'name COLLATE NOCASE');
-    // only the customers who have a service registered in this section
-    final served = {
-      for (final o in await d.query('service_orders', columns: ['clientId'], where: 'kind = ?', whereArgs: [widget.kind])) o['clientId'],
-    };
     final orders = await d.query('service_orders', where: "kind = ? AND paidAt IS NULL AND COALESCE(status,'جديد') != 'سُلّم'", whereArgs: [widget.kind], orderBy: '_id');
     final open = await openOrders(widget.kind);
     if (mounted) {
       setState(() {
-        rows = [for (final c in r) if (served.contains(c['_id'])) c];
+        rows = r;
         current = {for (final o in orders) if (o['clientId'] != null) o['clientId'] as int: o};
         waiting = open.length;
       });
@@ -51,11 +47,8 @@ class _ServiceScreenState extends State<ServiceScreen> {
   Future<void> addClient() async {
     if (!await allowed(context, 'إضافة / تعديل العملاء') || !mounted) return;
     if (!await guard(context, 'lockAddParty') || !mounted) return;
-    final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => const PartyForm(kind: Kind.sale)));
-    if (id == null || !mounted) return;
-    final found = await (await Db.get()).query(Kind.sale.partyTable, where: '_id = ?', whereArgs: [id]);
-    // the service is registered straight away, that is what lists the customer here
-    if (found.isNotEmpty && mounted) await openClient(found.first);
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const PartyForm(kind: Kind.sale, stayOpen: true)));
+    load();
   }
 
   /// A customer with an order in hand moves it on, otherwise a new order is registered.

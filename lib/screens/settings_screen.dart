@@ -11,6 +11,7 @@ import '../lock.dart';
 import '../notify.dart';
 import '../prefs.dart';
 import '../screen_on.dart';
+import '../floating_calculator.dart';
 import '../sections.dart';
 import '../services.dart';
 import '../ui.dart';
@@ -351,6 +352,11 @@ class _SystemSettingsState extends State<SystemSettings> {
             setState(() {});
           }),
           const UiFontSetting(),
+          HelpToggle('زر الحاسبة العائم', 'إظهار زر حاسبة عائم فوق جميع الشاشات', Prefs.b('calcFloat'), (v) async {
+            await Prefs.setB('calcFloat', v);
+            calcSetting.value++;
+            setState(() {});
+          }),
           HelpToggle('الحضور والانصراف للموظفين', 'إظهار شاشة تسجيل حضور وانصراف الموظفين', Prefs.b('sec_attendance'), (v) async {
             await Prefs.setB('sec_attendance', v);
             setState(() {});

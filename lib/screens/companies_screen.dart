@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../lock.dart';
+import '../floating_calculator.dart';
 import '../prefs.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -26,6 +27,7 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     if (!await navyDialog(context, 'تبديل المنشأة', content: Text('الانتقال إلى ${Prefs.companies[id]}؟', textAlign: TextAlign.center), ok: 'متابعة', cancel: 'إلغاء')) return;
     await Db.close();
     await Prefs.setCompany(id);
+    calcSetting.value++; // each company has its own settings
     await Db.get();
     if (!mounted) return;
     // a fresh start: no screen keeps data of the previous company
