@@ -32,11 +32,15 @@ class _ServiceScreenState extends State<ServiceScreen> {
   Future<void> load() async {
     final d = await Db.get();
     final r = await d.query(Kind.sale.partyTable, where: '(isArchived IS NULL OR isArchived = 0) AND name LIKE ?', whereArgs: ['%$q%'], orderBy: 'name COLLATE NOCASE');
+    // only the customers who have a service registered in this section
+    final served = {
+      for (final o in await d.query('service_orders', columns: ['clientId'], where: 'kind = ?', whereArgs: [widget.kind])) o['clientId'],
+    };
     final orders = await d.query('service_orders', where: "kind = ? AND paidAt IS NULL AND COALESCE(status,'جديد') != 'سُلّم'", whereArgs: [widget.kind], orderBy: '_id');
     final open = await openOrders(widget.kind);
     if (mounted) {
       setState(() {
-        rows = r;
+        rows = [for (final c in r) if (served.contains(c['_id'])) c];
         current = {for (final o in orders) if (o['clientId'] != null) o['clientId'] as int: o};
         waiting = open.length;
       });
@@ -47,8 +51,11 @@ class _ServiceScreenState extends State<ServiceScreen> {
   Future<void> addClient() async {
     if (!await allowed(context, 'إضافة / تعديل العملاء') || !mounted) return;
     if (!await guard(context, 'lockAddParty') || !mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const PartyForm(kind: Kind.sale, stayOpen: true)));
-    load();
+    final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => const PartyForm(kind: Kind.sale)));
+    if (id == null || !mounted) return;
+    final found = await (await Db.get()).query(Kind.sale.partyTable, where: '_id = ?', whereArgs: [id]);
+    // the service is registered straight away, that is what lists the customer here
+    if (found.isNotEmpty && mounted) await openClient(found.first);
   }
 
   /// A customer with an order in hand moves it on, otherwise a new order is registered.
@@ -61,11 +68,11 @@ class _ServiceScreenState extends State<ServiceScreen> {
     final notes = TextEditingController();
     var type = 'صيانة';
     DateTime? due;
-    final ok = await appDialog(context, 'طلب جديد: ${client['name']}', ok: 'حفظ',
+    final ok = await navyDialog(context, 'طلب جديد: ${client['name']}', ok: 'تأكيد', cancel: 'رجوع',
         content: StatefulBuilder(
           builder: (c, set) => SizedBox(
             width: 280,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (programming)
                 Row(children: [
                   for (final t in const ['صيانة', 'برمجة'])
@@ -135,12 +142,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
             },
           ),
         ],
-        fab: FloatingActionButton.extended(
-          backgroundColor: C.blue,
-          icon: const Icon(Icons.add, color: Colors.white),
-          label: const Text('إضافة عميل', style: TextStyle(color: Colors.white)),
-          onPressed: addClient,
-        ),
+        fab: GradBtn('إضافة عميل', height: 40, width: 120, onTap: addClient),
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.all(8),
@@ -149,7 +151,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
               load();
             }),
           ),
-          const THead(['☎', 'بيانات العميل', 'رقم الهاتف'], flex: [1, 3, 2]),
+          const THead(['\u260E\uFE0E', 'بيانات العميل', 'رقم الهاتف'], flex: [1, 3, 2]),
           Expanded(
             child: ListView.builder(
               itemCount: rows.length,
@@ -163,9 +165,9 @@ class _ServiceScreenState extends State<ServiceScreen> {
                     onPressed: phone.isEmpty ? null : () => launchUrl(Uri.parse('tel:$phone')),
                   ),
                   Text(order == null ? '${client['name']}' : '${client['name']}\n${order['type'] == null ? '' : '${order['type']} - '}${order['status'] ?? 'جديد'}', textAlign: TextAlign.center),
-                  Container(
+                  phone.isEmpty ? const SizedBox() : Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.circular(6)),
+                    decoration: BoxDecoration(color: const Color(0xFFEDEDED), borderRadius: BorderRadius.circular(6)),
                     child: Text(phone, textDirection: TextDirection.ltr),
                   ),
                 ], flex: const [1, 3, 2], index: i, onTap: () => openClient(client));
