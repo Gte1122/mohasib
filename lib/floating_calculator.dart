@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'calc.dart';
@@ -121,8 +122,8 @@ class _FloatingCalculatorState extends State<FloatingCalculator> {
             child: LayoutBuilder(builder: (context, box) {
               double within(double v, double min, double max) => v.clamp(min, max < min ? min : max).toDouble();
               final top = mq.padding.top, bottom = box.maxHeight - mq.padding.bottom;
-              final start = at ?? Offset(box.maxWidth - size - 16, bottom - size - 110);
-              final p = Offset(within(start.dx, 0, box.maxWidth - size), within(start.dy, top, bottom - size));
+              Offset inside(Offset o) => Offset(within(o.dx, 0, box.maxWidth - size), within(o.dy, top, bottom - size));
+              final p = inside(at ?? Offset(box.maxWidth - size - 16, bottom - size - 110));
               return Stack(children: [
                 if (open)
                   Positioned.fill(
@@ -134,10 +135,13 @@ class _FloatingCalculatorState extends State<FloatingCalculator> {
                   left: p.dx,
                   top: p.dy,
                   child: GestureDetector(
-                    onPanUpdate: (d) => setState(() {
-                      wake();
-                      at = p + d.delta;
-                    }),
+                    behavior: HitTestBehavior.opaque,
+                    // the movement before the drag is recognised counts too, so the button stays under the finger
+                    dragStartBehavior: DragStartBehavior.down,
+                    onPanStart: (_) => setState(wake),
+                    // add to the saved place, not to the one of the last frame: several moves arrive per frame
+                    onPanUpdate: (d) => setState(() => at = inside((at ?? p) + d.delta)),
+                    onPanEnd: (_) => setState(wake),
                     onTap: () => setState(() {
                       wake();
                       open = !open;

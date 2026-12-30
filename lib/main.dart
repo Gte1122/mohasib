@@ -48,7 +48,7 @@ class MohasibApp extends StatelessWidget {
           final mq = MediaQuery.of(context);
           return MediaQuery(
             data: mq.copyWith(boldText: true, textScaler: TextScaler.linear(mq.textScaler.scale(1) * 1.06)),
-            child: Stack(children: [child!, const FloatingCalculator()]),
+            child: Stack(children: [RepaintBoundary(child: child!), const FloatingCalculator()]),
           );
         },
         home: const LockGate(child: HomeScreen()),
