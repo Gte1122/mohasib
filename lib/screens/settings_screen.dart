@@ -334,6 +334,21 @@ class SystemSettings extends StatefulWidget {
 class _SystemSettingsState extends State<SystemSettings> {
   final dec = TextEditingController(text: '${Prefs.i('decimals', 2)}');
 
+  // the calculator button can be closed while this screen is open
+  void _calcChanged() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    calcSetting.addListener(_calcChanged);
+  }
+
+  @override
+  void dispose() {
+    calcSetting.removeListener(_calcChanged);
+    super.dispose();
+  }
+
   /// A switch card that saves under [key].
   Widget pref(String title, String sub, String key, {bool initial = false, Future<void> Function(bool v)? then}) =>
       SystemCard.toggle(title, sub, Prefs.b(key, initial), (v) async {

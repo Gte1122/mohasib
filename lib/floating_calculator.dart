@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'calc.dart';
 import 'prefs.dart';
@@ -9,7 +10,19 @@ import 'prefs.dart';
 /// Bumped when «زر الحاسبة العائم» changes, so the button appears at once.
 final calcSetting = ValueNotifier<int>(0);
 
-/// The draggable calculator button shown above every screen.
+/// Where the button rests after it is let go: against the nearest of the four edges of [area],
+/// the rectangle its top left corner may move in.
+Offset dockOffset(Offset p, Rect area) {
+  final gaps = <double, Offset>{
+    p.dx - area.left: Offset(area.left, p.dy),
+    area.right - p.dx: Offset(area.right, p.dy),
+  };
+  gaps.putIfAbsent(p.dy - area.top, () => Offset(p.dx, area.top));
+  gaps.putIfAbsent(area.bottom - p.dy, () => Offset(p.dx, area.bottom));
+  return gaps[gaps.keys.reduce((a, b) => a < b ? a : b)]!;
+}
+
+/// The draggable calculator button shown above every screen, moved like a chat bubble.
 class FloatingCalculator extends StatefulWidget {
   const FloatingCalculator({super.key});
   @override
@@ -19,6 +32,9 @@ class FloatingCalculator extends StatefulWidget {
 class _FloatingCalculatorState extends State<FloatingCalculator> {
   static const size = 56.0, purple = Color(0xFF6A6CF0), blue = Color(0xFF3B6FEA), keyColor = Color(0xFF2A2A2E);
   Offset? at;
+  Offset grabbed = Offset.zero;
+  bool dragging = false, closer = false;
+  Timer? closerTimer;
   Offset panelShift = Offset.zero;
   bool open = false, idle = false;
   String text = '0';
@@ -33,6 +49,7 @@ class _FloatingCalculatorState extends State<FloatingCalculator> {
   @override
   void dispose() {
     timer?.cancel();
+    closerTimer?.cancel();
     super.dispose();
   }
 
@@ -43,6 +60,18 @@ class _FloatingCalculatorState extends State<FloatingCalculator> {
     timer = Timer(const Duration(seconds: 3), () {
       if (mounted) setState(() => idle = true);
     });
+  }
+
+  /// Hides the button by switching the setting off; «إعدادات النظام» brings it back.
+  Future<void> dismiss() async {
+    closerTimer?.cancel();
+    await Prefs.setB('calcFloat', false);
+    if (!mounted) return;
+    setState(() {
+      open = closer = dragging = false;
+      at = null;
+    });
+    calcSetting.value++;
   }
 
   Widget key(String k) {
@@ -122,8 +151,34 @@ class _FloatingCalculatorState extends State<FloatingCalculator> {
             child: LayoutBuilder(builder: (context, box) {
               double within(double v, double min, double max) => v.clamp(min, max < min ? min : max).toDouble();
               final top = mq.padding.top, bottom = box.maxHeight - mq.padding.bottom;
-              Offset inside(Offset o) => Offset(within(o.dx, 0, box.maxWidth - size), within(o.dy, top, bottom - size));
-              final p = inside(at ?? Offset(box.maxWidth - size - 16, bottom - size - 110));
+              final area = Rect.fromLTRB(4, top + 4, within(box.maxWidth - size - 4, 4, box.maxWidth), within(bottom - size - 4, top + 4, box.maxHeight));
+              Offset inside(Offset o) => Offset(within(o.dx, area.left, area.right), within(o.dy, area.top, area.bottom));
+              final p = inside(at ?? Offset(area.right, bottom - size - 110));
+              // the «×» at the bottom: dropping the button on it closes the button
+              final target = Offset(box.maxWidth / 2, bottom - 56);
+              bool onTarget(Offset o) => (o + const Offset(size / 2, size / 2) - target).distance < 56;
+              void grab() {
+                wake();
+                closerTimer?.cancel();
+                grabbed = at ?? p;
+                dragging = closer = true;
+              }
+
+              void drop(Velocity v) {
+                wake();
+                final here = at ?? p;
+                if (onTarget(here)) {
+                  dismiss();
+                  return;
+                }
+                setState(() {
+                  dragging = closer = false;
+                  // a flick carries the button towards where it was thrown
+                  at = dockOffset(inside(here + v.pixelsPerSecond * .12), area);
+                });
+              }
+
+              final over = dragging && onTarget(p);
               return Stack(children: [
                 if (open)
                   Positioned.fill(
@@ -131,23 +186,65 @@ class _FloatingCalculatorState extends State<FloatingCalculator> {
                     bottom: mq.padding.bottom + size + 16,
                     child: Center(child: Transform.translate(offset: panelShift, child: FittedBox(fit: BoxFit.scaleDown, child: panel()))),
                   ),
-                Positioned(
+                if (closer)
+                  Positioned(
+                    left: target.dx - 36,
+                    top: target.dy - 36,
+                    width: 72,
+                    height: 72,
+                    child: Center(
+                      child: GestureDetector(
+                        onTap: dismiss,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 120),
+                          width: over ? 72 : 56,
+                          height: over ? 72 : 56,
+                          decoration: BoxDecoration(color: over ? Colors.red : Colors.black87, shape: BoxShape.circle, border: Border.all(color: Colors.white70, width: 2)),
+                          child: const Icon(Icons.close, color: Colors.white, size: 30),
+                        ),
+                      ),
+                    ),
+                  ),
+                AnimatedPositioned(
+                  // follows the finger with no delay, then glides to the edge
+                  duration: dragging ? Duration.zero : const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
                   left: p.dx,
                   top: p.dy,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    // the movement before the drag is recognised counts too, so the button stays under the finger
                     dragStartBehavior: DragStartBehavior.down,
-                    onPanStart: (_) => setState(wake),
-                    // add to the saved place, not to the one of the last frame: several moves arrive per frame
+                    onPanStart: (_) => setState(grab),
                     onPanUpdate: (d) => setState(() => at = inside((at ?? p) + d.delta)),
-                    onPanEnd: (_) => setState(wake),
+                    onPanEnd: (d) => drop(d.velocity),
+                    onPanCancel: () {
+                      if (dragging) drop(Velocity.zero);
+                    },
+                    // a long press shows the «×», and the button can be carried to it
+                    onLongPressStart: (_) {
+                      HapticFeedback.mediumImpact();
+                      setState(grab);
+                    },
+                    onLongPressMoveUpdate: (d) => setState(() => at = inside(grabbed + d.offsetFromOrigin)),
+                    onLongPressEnd: (d) {
+                      // held without moving: the «×» stays for a moment so it can be tapped
+                      if (((at ?? p) - grabbed).distance < 8) {
+                        setState(() => dragging = false);
+                        closerTimer = Timer(const Duration(seconds: 3), () {
+                          if (mounted) setState(() => closer = false);
+                        });
+                      } else {
+                        drop(d.velocity);
+                      }
+                    },
                     onTap: () => setState(() {
                       wake();
+                      closerTimer?.cancel();
+                      closer = false;
                       open = !open;
                     }),
                     child: Opacity(
-                      opacity: idle && !open ? .55 : 1,
+                      opacity: idle && !open && !closer ? .55 : 1,
                       child: Container(
                         width: size,
                         height: size,
