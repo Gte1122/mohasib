@@ -300,6 +300,12 @@ class _ProductFormState extends State<ProductForm> {
   String? image;
 
   bool get isNew => widget.product == null;
+
+  /// The «له تاريخ انتهاء» button: null until tapped, then the choice for this product.
+  bool? expiryChoice;
+
+  /// On for a new product, and for a saved one that has a date.
+  bool get hasExpiry => expiryChoice ?? (isNew || c['expairy']!.text.trim().isNotEmpty);
   bool get sBarcode => Prefs.b('prodBarcode');
   bool get sGen => Prefs.b('autoBarcode');
   bool get sExpiry => Prefs.b('showExpiry');
@@ -381,7 +387,7 @@ class _ProductFormState extends State<ProductForm> {
         padding: const EdgeInsets.only(top: 10, bottom: 4),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Flexible(child: Text(t, style: _labelStyle)),
-          if (link != null) GradBtn(link, height: 30, outlined: on || link == 'تعيين كصنف خدمي', on: on, onTap: onLink),
+          if (link != null) GradBtn(link, height: 30, outlined: on || link == 'تعيين كصنف خدمي' || link == 'له تاريخ انتهاء', on: on, onTap: onLink),
         ]),
       );
 
@@ -630,7 +636,7 @@ class _ProductFormState extends State<ProductForm> {
       'unit1Qty': useUnits && c['unit1Qty']!.text.trim().isNotEmpty ? num0(c['unit1Qty']!.text) : null,
       'unit2Qty': num0(c['unit2Qty']!.text),
       'unit3Qty': num0(c['unit3Qty']!.text),
-      'expairy': sExpiry ? c['expairy']!.text.trim() : '',
+      'expairy': sExpiry && hasExpiry ? c['expairy']!.text.trim() : '',
       'isTaxed': taxed ? 1 : 0,
       'taxValue': taxed || buyTaxed ? num0(c['taxValue']!.text) : 0,
       'useSerial': serial ? 1 : 0,
@@ -828,8 +834,9 @@ class _ProductFormState extends State<ProductForm> {
             if (!service && !isNew) lbl('الحد الأدنى للكمية (اختياري)', c['minQty']!, number: true),
             if (sCompany) dd('اسم الشركة', company, companies, (v) => setState(() => company = v), hint: 'اختر اسم الشركة', link: 'شركة جديدة', onLink: () => quickAdd('product_company', 'شركة جديدة', 'اسم الشركة', (v) => company = v)),
             if (sExpiry) ...[
-              label('تاريخ الانتهاء (سنة - شهر - يوم)'),
-              InkWell(
+              head('تاريخ الانتهاء (سنة - شهر - يوم)', 'له تاريخ انتهاء', () => setState(() => expiryChoice = !hasExpiry), on: hasExpiry),
+              // a product that does not expire has no date field
+              if (hasExpiry) InkWell(
                 onTap: pickDate,
                 borderRadius: BorderRadius.circular(22),
                 child: Container(
