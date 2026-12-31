@@ -1191,7 +1191,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
       );
 
   Future<void> newParty() async {
-    if (!await guard(context, 'lockAddParty') || !mounted) return;
+    if (!await guard(context, widget.kind == Kind.sale ? 'lockClients' : 'lockSuppliers') || !mounted) return;
     final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => PartyForm(kind: widget.kind)));
     if (id == null) return;
     await loadParties();

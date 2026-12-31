@@ -6,6 +6,7 @@ import '../sound_service.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../prefs.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -48,6 +49,7 @@ class BackupScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: GradBtn('استعادة نسخة احتياطية', height: 42, icon: Icons.restore, red: true, onTap: () async {
+                  if (!await guard(context, 'lockDriveRestore') || !context.mounted) return;
                   if (!await appDialog(context, 'استعادة البيانات', content: const Text('سيتم استبدال جميع البيانات الحالية بالنسخة المختارة. متابعة؟', textAlign: TextAlign.center))) return;
                   final src = (await FilePicker.pickFile())?.path;
                   if (src == null) return;

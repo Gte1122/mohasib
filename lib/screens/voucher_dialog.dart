@@ -48,6 +48,7 @@ Future<int?> nextVoucherNumber(Kind k) async {
 /// Voucher dialog. [party] is preselected when opened from an account statement.
 Future<void> voucherDialog(BuildContext context, Kind kind, {required bool receipt, Map<String, Object?>? party}) async {
   if (!await allowed(context, 'إنشاء السندات') || !context.mounted) return;
+  if (!await guard(context, 'lockVoucherAdd') || !context.mounted) return;
   final d = await Db.get();
   final parties = await d.query(kind.partyTable, where: 'isArchived IS NULL OR isArchived = 0', orderBy: 'name COLLATE NOCASE');
   final boxes = await listBoxes();

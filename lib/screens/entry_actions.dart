@@ -108,7 +108,7 @@ Future<void> openExpense(BuildContext context, Map<String, Object?> r, Future<vo
   final date = DateTime.tryParse('${r['time']}') ?? DateTime.now();
   final own = !notes.startsWith('مصروف : للموظف') && !notes.startsWith('إتلاف');
   Future<void> edit() async {
-    if (!await guard(context, 'lockEmployees') || !context.mounted) return;
+    if (!await guard(context, 'lockExpenseDelete') || !context.mounted) return;
     final res = await askEdit(context, amount, notes, date);
     if (res == null) return;
     await Svc.editExpense(r['_id'] as int, amount: res.$1, notes: res.$2, date: res.$3);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../prefs.dart';
+import '../lock.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'boxes_screen.dart';
@@ -147,6 +148,8 @@ class _BoxSettingsState extends State<BoxSettings> {
       ),
     );
     if (action == null) return;
+    // deleting or emptying a box removes its movements
+    if ((action == 'delete' || action == 'reset') && (!mounted || !await guard(context, 'lockBoxDelete'))) return;
     if (action == 'delete') {
       await d.delete('moneybox', where: 'boxId = ?', whereArgs: [b!['_id']]);
       await d.delete('moneyboxes', where: '_id = ?', whereArgs: [b['_id']]);

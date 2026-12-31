@@ -46,7 +46,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
   /// The official «تسجيل عميل جديد» screen of the customers section.
   Future<void> addClient() async {
     if (!await allowed(context, 'إضافة / تعديل العملاء') || !mounted) return;
-    if (!await guard(context, 'lockAddParty') || !mounted) return;
+    if (!await guard(context, 'lockClients') || !mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const PartyForm(kind: Kind.sale, stayOpen: true)));
     load();
   }

@@ -29,7 +29,7 @@ Future<List<Map<String, Object?>>> _parties(Kind k) async =>
     (await Db.get()).query(k.partyTable, where: 'isArchived IS NULL OR isArchived = 0', orderBy: 'name COLLATE NOCASE');
 
 Future<void> _addParty(BuildContext context, Kind k) async {
-  if (!await guard(context, 'lockAddParty') || !context.mounted) return;
+  if (!await guard(context, k == Kind.sale ? 'lockClients' : 'lockSuppliers') || !context.mounted) return;
   await Navigator.push(context, MaterialPageRoute(builder: (_) => PartyForm(kind: k, stayOpen: true)));
 }
 
@@ -238,7 +238,7 @@ class _PartyDirectoryState extends State<PartyDirectory> {
   }
 
   Future<void> remove(Map<String, Object?> p) async {
-    if (!await guard(context, lockKey) || !mounted || !await allowed(context, client ? 'حذف العملاء' : 'حذف الموردين') || !mounted) return;
+    if (!await guard(context, client ? 'lockClientDelete' : 'lockSupplierDelete') || !mounted || !await allowed(context, client ? 'حذف العملاء' : 'حذف الموردين') || !mounted) return;
     final owes = [p['totalremainOne'], p['bal2'], p['bal3']].any((v) => ((v as num?) ?? 0).abs() > 0.001);
     if (owes) return toast(context, 'لا يمكن الحذف: على الحساب رصيد متبقٍ');
     final who = client ? 'العميل' : 'المورد';
@@ -775,7 +775,7 @@ Future<void> openPartyEntry(BuildContext context, Kind kind, Map<String, Object?
             GradBtn('تعديل السند', width: double.infinity, onTap: () {
               Navigator.pop(d);
               () async {
-                if (!await guard(context, client ? 'lockClients' : 'lockSuppliers') || !context.mounted) return;
+                if (!await guard(context, 'lockVoucherEdit') || !context.mounted) return;
                 final res = await askEdit(context, amount, '${e['notes'] ?? ''}', at);
                 if (res == null) return;
                 await Svc.editVoucher(kind, e['_id'] as int, amount: res.$1, notes: res.$2, date: res.$3);

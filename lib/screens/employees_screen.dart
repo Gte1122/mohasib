@@ -47,6 +47,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     if (!await navyDialog(context, 'أدخل رمز الموظف ${emp['name']}', ok: 'متابعة', cancel: 'رجوع', content: WField(c: code, number: true, center: true, autofocus: true)) || !mounted) return;
     if (code.text.trim() != saved) return blockToast(context, 'رمز الموظف غير صحيح');
     final was = Prefs.i('currentEmp', 0) == emp['_id'];
+    if (was && Prefs.b('lockUnassign') && (!mounted || !await unlock(context))) return;
     await Prefs.setI('currentEmp', was ? 0 : emp['_id'] as int);
     await Prefs.setS('currentEmpName', was ? '' : '${emp['name']}');
     Prefs.cashier = was ? '' : '${emp['name']}';
@@ -58,7 +59,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   }
 
   Future<void> removeRow(Map<String, Object?> emp) async {
-    if (!await guard(context, 'lockEmployees') || !mounted) return;
+    if (!await guard(context, 'lockEmployeeDelete') || !mounted) return;
     if (!await navyDialog(context, 'حذف الموظف ${emp['name']} وكافة بياناته', ok: 'حذف', cancel: 'رجوع') || !mounted) return;
     final d = await Db.get();
     // the money already paid stays in the box history

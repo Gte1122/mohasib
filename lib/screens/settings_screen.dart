@@ -11,6 +11,7 @@ import '../prefs.dart';
 import '../screen_on.dart';
 import '../floating_calculator.dart';
 import '../sections.dart';
+import 'lock_settings.dart';
 import 'names_screen.dart';
 import 'notify_settings.dart';
 import '../services.dart';
@@ -652,35 +653,6 @@ class _PdfFormatSettingsState extends State<PdfFormatSettings> {
       ]),
     );
   }
-}
-
-class LockSettings extends StatelessWidget {
-  const LockSettings({super.key});
-  @override
-  Widget build(BuildContext context) => _Toggles('اختر الشاشات والخصائص المراد قفلها', header: Container(
-        margin: const EdgeInsets.all(8),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-        child: const Text('طريقة الإقفال: بصمة الجهاز (أو رمز قفل الجهاز)', style: TextStyle(color: Colors.black87, fontSize: 13)),
-      ), const [
-        ('lockBio', 'تفعيل الدخول للنظام بالبصمة', '', false),
-        ('lockProducts', 'تعديل/حذف الأصناف', '', false),
-        ('lockAddParty', 'إضافة عميل/مورد', '', false),
-        ('lockClients', 'تعديل/حذف العملاء', '', false),
-        ('lockEmployees', 'إضافة/تعديل/حذف الموظفين', '', false),
-        ('lockSuppliers', 'تعديل/حذف الموردين', '', false),
-        ('lockReports', 'الاستعلامات والتقارير', '', false),
-        ('lockSaleView', 'عرض فواتير المبيعات', '', false),
-        ('lockSaleDelete', 'حذف فواتير المبيعات ومردوداتها', '', false),
-        ('lockBuyView', 'عرض فواتير المشتريات', '', false),
-        ('lockBuyDelete', 'حذف فواتير المشتريات ومردوداتها', '', false),
-        ('lockSettings', 'الإعدادات', '', false),
-        ('blockBuyPriceEdit', 'منع تعديل سعر الشراء من فاتورة المشتريات', '', false),
-        ('autoSalePrice', 'تعديل أسعار البيع للصنف تلقائيا عند التعديل على سعر الصنف من فاتورة المشتريات', '', false),
-        ('showProfit', 'إظهار مبلغ الربح عند عملية البيع', '', false),
-        ('blockDiscount', 'منع الخصومات عند عملية البيع', '', false),
-        ('allowEditPrice', 'السماح بتعديل سعر الصنف عند عملية البيع', '', true),
-      ]);
 }
 
 class ThermalSettings extends StatelessWidget {

@@ -241,7 +241,7 @@ class InvoiceDetail extends StatelessWidget {
     if (action == null) return;
     if (action == 'edit') {
       // editing cancels the old invoice, so it is guarded like deleting
-      if (!context.mounted || !await guard(context, kind == Kind.sale ? 'lockSaleDelete' : 'lockBuyDelete') || !context.mounted) return;
+      if (!context.mounted || !await guard(context, kind == Kind.sale ? 'lockSaleEdit' : 'lockBuyEdit') || !context.mounted) return;
       final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => InvoiceScreen(kind: kind, isReturn: returned, editing: invoice)));
       if (saved == true && context.mounted) Navigator.pop(context);
       return;

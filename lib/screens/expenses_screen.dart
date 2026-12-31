@@ -89,7 +89,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         GradBtn('تقرير بالمصروفات', height: 42, onTap: () => go(ExpensesReport(boxId: boxId))),
         const SizedBox(height: 8),
         GradBtn('شؤون الموظفين', height: 42, onTap: () async {
-          if (await allowed(context, 'عرض الموظفين')) go(const EmployeesScreen());
+          if (await allowed(context, 'عرض الموظفين') && context.mounted && await guard(context, 'lockEmployeeView')) go(const EmployeesScreen());
         }),
       ]),
     );

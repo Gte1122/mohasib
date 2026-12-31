@@ -70,7 +70,11 @@ class _HomeScreenState extends State<HomeScreen> {
     Future<void> locked(String key, Widget w) async {
       if (await guard(context, key) && mounted) await go(w);
     }
-    const tileLocks = {'الإعدادات': 'lockSettings', 'التقارير': 'lockReports'};
+    const tileLocks = {
+      'الإعدادات': 'lockSettings', 'التقارير': 'lockReports', 'فاتورة مبيعات': 'lockSaleCreate', 'فاتورة مشتريات': 'lockBuyCreate', //
+      'العملاء': 'lockClientView', 'الموردين': 'lockSupplierView', 'الموظفين': 'lockEmployeeView', 'المخزن': 'lockItemView', //
+      'الصندوق': 'lockBoxView', 'المصروفات': 'lockExpensesView',
+    };
     const tilePerms = {
       'فاتورة مبيعات': 'إنشاء فاتورة مبيعات', 'فاتورة مشتريات': 'إنشاء فاتورة مشتريات', 'المخزن': 'عرض الأصناف',
       'العملاء': 'عرض العملاء', 'الموردين': 'عرض الموردين', 'حركة الشركة': 'عرض التقارير', 'الصندوق': 'عرض الصندوق',
@@ -106,10 +110,10 @@ class _HomeScreenState extends State<HomeScreen> {
         if (await guard(context, 'lockClients')) go(const AccountTransferScreen());
       }),
       ('اضافة مردود مبيعات', Icons.redo, () async {
-        if (await allowed(context, 'إنشاء فاتورة مبيعات')) go(const InvoiceScreen(kind: Kind.sale, isReturn: true));
+        if (await allowed(context, 'إنشاء فاتورة مبيعات') && context.mounted) locked('lockSaleCreate', const InvoiceScreen(kind: Kind.sale, isReturn: true));
       }),
       ('اضافة مردود مشتريات', Icons.reply, () async {
-        if (await allowed(context, 'إنشاء فاتورة مشتريات')) go(const InvoiceScreen(kind: Kind.buy, isReturn: true));
+        if (await allowed(context, 'إنشاء فاتورة مشتريات') && context.mounted) locked('lockBuyCreate', const InvoiceScreen(kind: Kind.buy, isReturn: true));
       }),
       ('مردود فواتير البيع', Icons.receipt_long, () => locked('lockSaleView', const InvoicesList(kind: Kind.sale, returnsOnly: true))),
       ('مردود فواتير الشراء', Icons.receipt, () => locked('lockBuyView', const InvoicesList(kind: Kind.buy, returnsOnly: true))),
@@ -217,6 +221,7 @@ class _CurrentUserState extends State<CurrentUser> {
       if (!mounted) return;
       if (code.text.trim() != '${r.first['empCode']}') return blockToast(context, 'رمز الموظف غير صحيح');
     }
+    if (Prefs.b('lockUnassign') && (!mounted || !await unlock(context))) return;
     await Prefs.setI('currentEmp', 0);
     await Prefs.setS('currentEmpName', '');
     Prefs.cashier = '';

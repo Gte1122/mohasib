@@ -36,6 +36,7 @@ String whenText(DateTime t) {
 /// «سند صرف» and «سند قبض» of one employee. True when saved.
 Future<bool> employeeVoucher(BuildContext context, Map<String, Object?> emp, {required bool receipt}) async {
   if (!await allowed(context, 'إضافة سندات الموظفين') || !context.mounted) return false;
+  if (!await guard(context, 'lockEmployeeVoucher') || !context.mounted) return false;
   final currency = currencyOfEmployee(emp);
   // only boxes of the account's currency, so money is never mixed
   final boxes = [for (final b in await listBoxes()) if (boxCurrency(b) == currency) b];
@@ -464,6 +465,7 @@ class _MultiPayState extends State<MultiPay> {
     final list = chosen;
     if (list.isEmpty) return toast(context, 'ادخل المبلغ!');
     if (!await allowed(context, 'إضافة سندات الموظفين') || !mounted) return;
+    if (!await guard(context, 'lockEmployeeVoucher') || !mounted) return;
     final currencies = {for (final e in list) currencyOfEmployee(e)};
     if (currencies.length > 1) return toast(context, 'اختر موظفين بعملة واحدة في كل عملية صرف');
     final boxes = [for (final b in await listBoxes()) if (boxCurrency(b) == currencies.first) b];
