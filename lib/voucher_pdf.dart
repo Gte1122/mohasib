@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'money_words.dart';
 import 'pdf_fonts.dart';
+import 'pdf_service.dart';
 import 'prefs.dart';
 import 'names.dart';
 import 'thermal.dart';
@@ -52,10 +53,8 @@ Future<Uint8List> voucherPdf({
           pw.Text('طُبع بواسطة : ${Prefs.cashier}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
         ]
       : [
-          pw.Text(shop, style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 10),
-          pw.Container(height: 24, decoration: pw.BoxDecoration(color: dark, borderRadius: pw.BorderRadius.circular(10))),
-          pw.SizedBox(height: 10),
+          PdfService.letterhead(),
+          pw.SizedBox(height: 6),
           row([(2, cell('رقم السند : $number', fill: teal)), (4, cell(title, fill: dark, size: 16)), (2, cell('التاريخ : $day', fill: teal))]),
           row([(2, cell('الحساب')), (5, cell(account)), (2, cell('الصندوق :')), (2, cell(box))]),
           cell('نفيدكم بأننا قيدنا المبلغ في حسابكم حسب التفاصيل التالية'),
@@ -69,10 +68,9 @@ Future<Uint8List> voucherPdf({
           row([(2, cell('طُبع بواسطة : ${Prefs.cashier}', fill: dark, size: 8)), (3, cell('هذا الإشعار آلي ولا يحتاج ختم أو توقيع', fill: dark, size: 8)), (2, cell(day, fill: dark, size: 8))]),
         ];
 
-  final doc = pw.Document();
+  final doc = pw.Document(theme: PdfFontService.theme(regular, bold));
   doc.addPage(pw.Page(
     pageFormat: roll ? ReportStyle.roll(Thermal.wide ? 80 : 58) : PdfPageFormat.a4,
-    theme: pw.ThemeData.withFont(base: regular, bold: bold),
     textDirection: pw.TextDirection.rtl,
     margin: roll ? null : const pw.EdgeInsets.all(28),
     build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body),

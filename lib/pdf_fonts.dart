@@ -16,6 +16,7 @@ class PdfFontService {
   /// (regular, bold). Falls back to the bundled Expo, never to a download.
   /// The font picked in «تنسيق التقارير», for A4 or for the roll.
   static Future<(pw.Font, pw.Font)> chosen({bool roll = false}) async {
+    await cairo(); // loaded as the fallback of every font
     final files = ReportStyle.fonts[roll ? ReportStyle.fontRoll : ReportStyle.fontA4];
     if (files == null) return cairo();
     _expo ??= await _load(AppAssets.pdfExpo);
@@ -38,5 +39,5 @@ class PdfFontService {
   }
 
   /// The theme of every PDF document of the app.
-  static pw.ThemeData theme(pw.Font base, pw.Font? bold) => pw.ThemeData.withFont(base: base, bold: bold, fontFallback: [if (_expo != null) _expo!]);
+  static pw.ThemeData theme(pw.Font base, pw.Font? bold) => pw.ThemeData.withFont(base: base, bold: bold, fontFallback: [if (_expo != null) _expo!, if (_regular != null) _regular!]);
 }

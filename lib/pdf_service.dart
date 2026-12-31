@@ -36,7 +36,7 @@ class PdfService {
       : pw.TableBorder(top: pw.BorderSide(color: _accent), bottom: pw.BorderSide(color: _accent));
 
   /// The shop identity from "إعدادات الفواتير": Arabic on the right, logo, English on the left.
-  static pw.Widget _letterhead({bool roll = false}) {
+  static pw.Widget letterhead({bool roll = false}) {
     final path = Prefs.s('logo');
     final logo = path.isNotEmpty && File(path).existsSync() ? pw.MemoryImage(File(path).readAsBytesSync()) : null;
     pw.Widget side(List<String> lines, pw.TextDirection dir) => pw.Column(children: [
@@ -54,18 +54,11 @@ class PdfService {
     if (roll) {
       return pw.Column(children: [if (image != null) image, ar, if (en != null) en]);
     }
-    pw.Widget pill(String text) => text.isEmpty
-        ? pw.SizedBox()
-        : pw.Container(
-            width: 110,
-            margin: const pw.EdgeInsets.only(bottom: 2),
-            padding: const pw.EdgeInsets.symmetric(vertical: 2),
-            alignment: pw.Alignment.center,
-            decoration: pw.BoxDecoration(color: ReportStyle.color('h1'), borderRadius: pw.BorderRadius.circular(7)),
-            child: pw.Text(text, textDirection: pw.TextDirection.ltr, style: pw.TextStyle(fontSize: 9, color: ReportStyle.color('hText'))));
     pw.Widget name(String text, String color, double size) => pw.Text(text, style: pw.TextStyle(fontSize: size, color: ReportStyle.color(color), fontWeight: pw.FontWeight.bold));
     final filled = Prefs.b('pdfFillHeader', true);
-    final dash = pw.Center(child: pw.Text('-', style: pw.TextStyle(color: ReportStyle.color(filled ? 'hText' : 'h1'))));
+    pw.Widget end(String phone) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 8),
+        child: pw.Text(phone.isEmpty ? '-' : phone, textDirection: pw.TextDirection.ltr, style: pw.TextStyle(fontSize: 10, color: ReportStyle.color(filled ? 'hText' : 'h1'))));
     return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
       pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Expanded(
@@ -77,7 +70,6 @@ class PdfService {
           ]),
         ),
         if (image != null) image,
-        pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [pill(Prefs.shopPhone), pill(Prefs.s('shopPhoneEn'))])),
       ]),
       pw.SizedBox(height: 6),
       pw.Container(
@@ -85,13 +77,41 @@ class PdfService {
         padding: const pw.EdgeInsets.symmetric(horizontal: 10),
         decoration: pw.BoxDecoration(color: filled ? ReportStyle.color('h1') : null, border: pw.Border.all(color: ReportStyle.color('h1')), borderRadius: pw.BorderRadius.circular(10)),
         child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          dash,
+          end(Prefs.shopPhone),
           pw.Container(width: 130, height: 20, decoration: pw.BoxDecoration(color: ReportStyle.color('h2'), borderRadius: const pw.BorderRadius.vertical(bottom: pw.Radius.circular(12)))),
-          dash,
+          end(Prefs.s('shopPhoneEn')),
         ]),
       ),
       pw.SizedBox(height: 4),
     ]);
+  }
+
+  /// The rounded band that names the report, under the letterhead.
+  static pw.Widget titleBand(String text, {bool mono = false}) => pw.Container(
+        width: double.infinity,
+        margin: const pw.EdgeInsets.symmetric(vertical: 4),
+        padding: const pw.EdgeInsets.symmetric(vertical: 5),
+        alignment: pw.Alignment.center,
+        decoration: mono ? null : pw.BoxDecoration(color: ReportStyle.color('titleFill'), borderRadius: pw.BorderRadius.circular(8)),
+        child: pw.Text(text, style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: mono ? PdfColors.black : ReportStyle.color('titleText'))),
+      );
+
+  /// Who printed, the page, and when: the last line of every report.
+  static pw.Widget footer(pw.Context c) {
+    final now = DateTime.now();
+    String two(int v) => '$v'.padLeft(2, '0');
+    final time = '${now.hour % 12 == 0 ? 12 : now.hour % 12}:${two(now.minute)} ${now.hour < 12 ? 'ص' : 'م'}';
+    final style = pw.TextStyle(fontSize: 8, color: ReportStyle.color('h1'));
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(top: 6),
+      padding: const pw.EdgeInsets.only(top: 5),
+      decoration: pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: ReportStyle.color('h1')))),
+      child: pw.Row(children: [
+        pw.Expanded(child: pw.Text('طبع بواسطة : ${Prefs.cashier.isEmpty ? 'المدير' : Prefs.cashier}', style: style)),
+        pw.Expanded(child: pw.Center(child: pw.Text('${c.pageNumber}/${c.pagesCount}', style: style))),
+        pw.Expanded(child: pw.Align(alignment: pw.Alignment.centerLeft, child: pw.Text('تاريخ التقرير : ${two(now.day)}/${two(now.month)}/${now.year}   $time', style: style))),
+      ]),
+    );
   }
 
   /// ZATCA simplified invoice code: seller, tax number, time, total, tax as TLV in base64.
@@ -164,7 +184,7 @@ class PdfService {
     }
 
     List<pw.Widget> body() => [
-          _letterhead(roll: roll),
+          letterhead(roll: roll),
           pw.SizedBox(height: 8),
           pw.Container(
             width: double.infinity,
@@ -268,7 +288,7 @@ class PdfService {
           child: pw.Text('التاريخ: ${fmtDate('${inv['time']}')}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
         ),
         pw.SizedBox(height: 5),
-        _letterhead(roll: true),
+        letterhead(roll: true),
         pw.SizedBox(height: 3),
         pw.Center(child: pw.Text('${ret ? 'مردود ' : 'فاتورة '}${kind.title}', style: const pw.TextStyle(fontSize: 9))),
         labeled('رقم الفاتورة', '${inv['invoiceNum']}'),
@@ -390,7 +410,7 @@ class PdfService {
   /// A report with statistic boxes and any number of tables. Cells are given right to left.
   static Future<Uint8List> sections(String title, List<(String, String)> stats, List<(String?, List<String>, List<List<String>>)> tables, {bool roll = false}) async {
     _mono = roll;
-    final (font, bold) = await PdfFontService.cairo();
+    final (font, bold) = await PdfFontService.chosen(roll: roll);
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(_flow(
       pageFormat: roll ? rollPaper : PdfPageFormat.a4,
@@ -398,11 +418,11 @@ class PdfService {
       margin: pw.EdgeInsets.all(roll ? 6 : 24),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
-        _letterhead(roll: _mono),
-        pw.Center(child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _accent))),
+        letterhead(roll: _mono),
+        titleBand(title, mono: _mono),
         pw.SizedBox(height: 6),
       ]),
-      footer: (c) => pw.Text('طبع بواسطة: ${Prefs.cashier.isEmpty ? 'المدير' : Prefs.cashier}   تاريخ التقرير: ${fmtDate(DateTime.now().toIso8601String())}   ${c.pageNumber}/${c.pagesCount}', style: const pw.TextStyle(fontSize: 9)),
+      footer: footer,
       build: (_) => [
         if (stats.isNotEmpty)
           pw.Wrap(spacing: 6, runSpacing: 6, children: [
@@ -440,7 +460,7 @@ class PdfService {
     title = rn(title);
     head = [for (final h in head) rn(h)];
     _mono = roll;
-    final (font, bold) = await PdfFontService.cairo();
+    final (font, bold) = await PdfFontService.chosen(roll: roll);
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));
     doc.addPage(_flow(
       pageFormat: roll ? rollPaper : PdfPageFormat.a4,
@@ -448,11 +468,11 @@ class PdfService {
       margin: pw.EdgeInsets.all(roll ? 6 : 24),
       maxPages: 1000,
       header: (_) => pw.Column(children: [
-        _letterhead(roll: _mono),
-        pw.Center(child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _accent))),
+        letterhead(roll: _mono),
+        titleBand(title, mono: _mono),
         pw.SizedBox(height: 6),
       ]),
-      footer: (c) => pw.Text('تاريخ التقرير: ${fmtDate(DateTime.now().toIso8601String())}   ${c.pageNumber}/${c.pagesCount}', style: const pw.TextStyle(fontSize: 9)),
+      footer: footer,
       build: (_) => [
         pw.TableHelper.fromTextArray(
           headers: head,

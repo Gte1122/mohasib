@@ -489,7 +489,7 @@ class _PartyStatementState extends State<PartyStatement> {
       '${e['process']}${e['billnum'] != null ? ' رقم ${e['billnum']}' : ''}${(e['notes'] ?? '').toString().isEmpty ? '' : ' : ${e['notes']}'}';
 
   void printDialog() {
-    var excel = false, merge = false, withItems = false;
+    var excel = false, merge = true, withItems = true;
     final who = client ? 'العميل' : 'المورد';
     showDialog(
       context: context,
@@ -550,31 +550,31 @@ class _PartyStatementState extends State<PartyStatement> {
           return confirmationPdf(who: who, name: '${party['name']}', rows: rows, preview: preview, image: image);
         }
 
-        Widget pick(String label, bool on, VoidCallback tap) =>
-            Expanded(child: Padding(padding: const EdgeInsets.all(3), child: GradBtn(label, height: 34, outlined: true, on: on, onTap: () => set(tap))));
-        Widget actions(String title, Future<void> Function(bool, [bool]) run, bool sheet) => Column(children: [
+        Widget pick(String label, IconData icon, bool on, VoidCallback tap) =>
+            Expanded(child: Padding(padding: const EdgeInsets.all(3), child: GradBtn(label, icon: icon, height: 38, outlined: true, on: on, onTap: () => set(tap))));
+        Widget actions(String title, Future<void> Function(bool, [bool]) run, bool sheet, VoidCallback whatsapp) => Column(children: [
               const SizedBox(height: 10),
               Text(title, style: const TextStyle(color: Colors.white54, fontSize: 12)),
               const SizedBox(height: 6),
               Row(children: [
-                if (!sheet) Expanded(child: GradBtn('فتح', height: 34, onTap: () => run(true))),
+                if (!sheet) Expanded(child: GradBtn('فتح', height: 38, onTap: () => run(true))),
                 const SizedBox(width: 5),
-                Expanded(child: GradBtn('مشاركة', height: 34, onTap: () => run(false))),
+                Expanded(child: GradBtn('مشاركة', height: 38, onTap: () => run(false))),
                 const SizedBox(width: 5),
-                if (!sheet) Expanded(child: GradBtn('كصورة', height: 34, onTap: () => run(false, true))),
+                if (!sheet) Expanded(child: GradBtn('مشاركة كصورة', height: 38, onTap: () => run(false, true))),
+                const SizedBox(width: 5),
+                InkWell(onTap: whatsapp, child: CircleAvatar(radius: 19, backgroundColor: const Color(0xFF22A722), child: whatsappMark)),
               ]),
             ]);
+        IconData box(bool on) => on ? Icons.check_box : Icons.check_box_outline_blank;
 
         return BlurDialog(title: 'تقرير $who', children: [
-          Row(children: [pick('PDF', !excel, () => excel = false), pick('إكسل', excel, () => excel = true)]),
-          Row(children: [pick('${merge ? '☑' : '☐'} جمع العملات في كشف واحد', merge, () => merge = !merge)]),
-          Row(children: [pick('${withItems ? '☑' : '☐'} تضمين بيانات الأصناف في الكشف', withItems, () => withItems = !withItems)]),
-          actions('كشف حساب $who ${excel ? 'إكسل' : 'PDF'}', statement, excel),
-          if (!excel) actions('مصادقة الحساب', confirmation, false),
-          if ('${party['phone'] ?? ''}'.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            GradBtn('إرسال كشف الحساب برسالة', width: double.infinity, height: 34, onTap: () => sendStatement(widget.kind, party)),
-          ],
+          Row(children: [pick('PDF', Icons.picture_as_pdf, !excel, () => excel = false), pick('إكسل', Icons.calculate_outlined, excel, () => excel = true)]),
+          Row(children: [pick('جمع العملات في كشف واحد', box(merge), merge, () => merge = !merge)]),
+          Row(children: [pick('تضمين بيانات الأصناف في الكشف', box(withItems), withItems, () => withItems = !withItems)]),
+          // the green button of the statement sends it to the party as a message
+          actions('كشف حساب $who ${excel ? 'إكسل' : 'PDF'}', statement, excel, () => sendStatement(widget.kind, party)),
+          if (!excel) actions('مصادقة الحساب', confirmation, false, () => confirmation(false)),
         ]);
       }),
     );
