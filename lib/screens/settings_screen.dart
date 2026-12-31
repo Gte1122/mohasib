@@ -7,11 +7,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../db.dart';
 import '../lock.dart';
-import '../notify.dart';
 import '../prefs.dart';
 import '../screen_on.dart';
 import '../floating_calculator.dart';
 import '../sections.dart';
+import 'names_screen.dart';
+import 'notify_settings.dart';
 import '../services.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -26,7 +27,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void go(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
-    final items = <(String, Widget?)>[
+    final items = <(String, Widget)>[
       ('إعدادات الفواتير', const InvoiceSettings()),
       ('إعدادات الأصناف', const ProductSettings()),
       ('إعدادات البيع والشراء', const SaleBuySettings()),
@@ -38,7 +39,7 @@ class SettingsScreen extends StatelessWidget {
       ('تنسيق التقارير', const ReportFormatScreen()),
       ('إرسال الإشعارات النصية', const NotifySettings()),
       ('إعدادات الصناديق', const BoxSettings()),
-      ('تعديل مسميات النظام', null),
+      ('تعديل مسميات النظام', const NamesScreen()),
       ('إدارة الأمان والصلاحيات', const LockSettings()),
       ('تغيير عملات الأصناف', const CurrencySettings()),
       ('تفضيلات الطباعة', const ThermalSettings()),
@@ -47,7 +48,7 @@ class SettingsScreen extends StatelessWidget {
     return AppPage(
       title: 'الإعدادات',
       body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
-        for (final i in items) SettingNav(i.$1, () => i.$2 == null ? toast(context, 'هذه الشاشة لم تُنفّذ بعد، أرسل فيديو لها') : go(i.$2!)),
+        for (final i in items) SettingNav(i.$1, () => go(i.$2)),
       ]),
     );
   }
@@ -651,43 +652,6 @@ class _PdfFormatSettingsState extends State<PdfFormatSettings> {
       ]),
     );
   }
-}
-
-class NotifySettings extends StatelessWidget {
-  const NotifySettings({super.key});
-
-  Future<void> editDoneText(BuildContext context) async {
-    final c = TextEditingController(text: Prefs.s('maintDoneText', serviceDoneText));
-    if (await appDialog(context, 'نص رسالة الانتهاء من الصيانة', ok: 'حفظ', content: SizedBox(width: 300, child: WField(c: c, lines: 4)))) {
-      await Prefs.setS('maintDoneText', c.text.trim().isEmpty ? serviceDoneText : c.text.trim());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => _Toggles(
-        'إرسال الإشعارات برسائل نصية',
-        const [
-          ('nItems', 'تضمين بيانات الأصناف في الإشعار', 'لإضافة أسماء الأصناف عند إرسال الفاتورة كرسالة نصية', false),
-          ('nSaleCash', 'إشعارات بفواتير المبيعات النقدية', 'لإرسال إشعار للعميل بفاتورة البيع النقدي', true),
-          ('nSaleCredit', 'إشعارات بفواتير المبيعات الآجلة', 'لإرسال إشعار للعميل بفاتورة البيع الآجل', true),
-          ('nBuyCash', 'إشعارات بفواتير المشتريات النقدية', 'لإرسال إشعار للمورد بفاتورة الشراء النقدي', true),
-          ('nBuyCredit', 'إشعارات بفواتير المشتريات الآجلة', 'لإرسال إشعار للمورد بفاتورة الشراء الآجل', true),
-          ('nClientVoucher', 'إرسال إشعارات بسندات العملاء', 'لإرسال إشعار للعميل عند عمل سند القبض أو السلفة', true),
-          ('nSupplierVoucher', 'إرسال إشعارات بسندات الموردين', 'لإرسال إشعار للمورد عند عمل سند قبض أو صرف', true),
-          ('nEmployee', 'إرسال إشعارات بسحبيات الموظف', 'لإرسال إشعار للموظف عند عملية سحب مبلغ', false),
-          ('nMaintDone', 'إرسال إشعارات عند انتهاء الصيانة', 'لإرسال إشعار للعميل عند تغيير حالة الصيانة إلى منتهي', false),
-        ],
-        footer: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-          child: GradBtn('إضغط لاختيار نص رسالة الانتهاء من الصيانة', height: 42, onTap: () => editDoneText(context)),
-        ),
-        header: Container(
-          margin: const EdgeInsets.all(8),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-          child: const Text('يمكن إرسال إشعارات للعملاء والموردين برسالة نصية sms أو عبر الواتس اب عند كل عملية وتتمثل الرسالة بإجمالي الفاتورة/السند والمديونية الحالية على العميل أو الرصيد الحالي للمورد.', style: TextStyle(color: Colors.black87, fontSize: 12)),
-        ),
-      );
 }
 
 class LockSettings extends StatelessWidget {

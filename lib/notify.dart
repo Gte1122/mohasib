@@ -11,6 +11,12 @@ Uri noticeUri(String phone, String? via, String text) {
   return Uri.parse('https://wa.me/${digits.replaceFirst(RegExp(r'^00'), '')}?text=${Uri.encodeComponent(text)}');
 }
 
+/// The text the owner added under this kind of notice.
+List<String> _custom(String group) {
+  final t = Prefs.s('nText$group');
+  return [if (t.isNotEmpty) t];
+}
+
 /// Opens the messaging app; the user presses send there.
 Future<void> _send(Map<String, Object?> party, String text) async {
   final phone = '${party['phone'] ?? ''}'.trim();
@@ -58,7 +64,9 @@ Future<void> _invoice(Kind k, int partyId, int invoiceId, String cashKey, String
   final d = await Db.get();
   final inv = (await d.query(k.invTable, where: '_id = ?', whereArgs: [invoiceId])).first;
   final cash = inv['type'] == 1;
-  if (!Prefs.b(cash ? cashKey : creditKey, true)) return;
+  // an invoice with instalments has its own switch
+  final instalments = !cash && k == Kind.sale && (await d.query('installments', where: 'inv_id = ?', whereArgs: [invoiceId], limit: 1)).isNotEmpty;
+  if (!Prefs.b(instalments ? 'nSaleInstall' : (cash ? cashKey : creditKey), true)) return;
   final p = (await d.query(k.partyTable, where: '_id = ?', whereArgs: [partyId])).first;
   final currency = '${inv['currency'] ?? Prefs.currency}';
   num v(String column) => (p[column] as num?) ?? 0;
@@ -72,6 +80,7 @@ Future<void> _invoice(Kind k, int partyId, int invoiceId, String cashKey, String
     'فاتورة رقم : ${inv['invoiceNum']}',
     for (final l in items) '- ${l['brandname']}: ${money(l['quantity'] as num)} ${l['unitName'] ?? ''}',
     ...balanceLines(k, balance, currency),
+    ..._custom(k == Kind.sale ? 'Sale' : 'Buy'),
     Prefs.shopName,
   ].join('\n'));
 }
@@ -99,6 +108,7 @@ Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {requir
     if (number != null) 'سند رقم : $number',
     'إجمالي الرصيد الحالي ${owedByThem ? 'عليكم' : 'لكم'}',
     '${money(balance.abs())} $currency',
+    ..._custom(k == Kind.sale ? 'Client' : 'Supplier'),
     Prefs.shopName,
   ].join('\n'));
 }
@@ -106,7 +116,7 @@ Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {requir
 /// Notice for money drawn by an employee.
 Future<void> notifyEmployeePay(Map<String, Object?> emp, double amount) async {
   if (!Prefs.b('nEmployee')) return;
-  await _send(emp, '${Prefs.shopName}\nتم صرف مبلغ ${moneyC(amount)} لكم');
+  await _send(emp, [Prefs.shopName, 'تم صرف مبلغ ${moneyC(amount)} لكم', ..._custom('Employee')].join('\n'));
 }
 
 const serviceDoneText = 'عزيزنا العميل، تم الانتهاء من صيانة جهازكم، يمكنكم استلامه.';

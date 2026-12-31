@@ -6,6 +6,7 @@ import '../alerts.dart';
 import 'import_screen.dart';
 import '../db.dart';
 import '../lock.dart';
+import '../names.dart';
 import '../prefs.dart';
 import '../sections.dart';
 import '../services.dart';
@@ -178,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         TileIcon(t.$1, size: 58),
                         const SizedBox(height: 8),
-                        Text(t.$1, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+                        Text(tileName(t.$1), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
                       ]),
                     ),
                       ),
