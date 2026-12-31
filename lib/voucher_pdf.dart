@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'money_words.dart';
 import 'pdf_fonts.dart';
 import 'prefs.dart';
+import 'names.dart';
 import 'thermal.dart';
 
 /// A receipt or payment voucher: boxed form on A4, short slip on a 58/80 mm roll.
@@ -20,6 +21,7 @@ Future<Uint8List> voucherPdf({
   required double balance,
   bool roll = false,
 }) async {
+  title = rn(title);
   final (regular, bold) = await PdfFontService.chosen(roll: roll);
   final shop = Prefs.s('shopName', 'المحاسب المالي');
   final day = '${date.day}-${date.month}-${date.year}';

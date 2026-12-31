@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import '../names.dart';
 import '../thermal.dart';
 import 'package:flutter/material.dart';
 import '../stat_cards.dart';
@@ -15,7 +16,7 @@ class ReportSection {
   final String? title;
   final List<String> head;
   final List<List<String>> rows;
-  ReportSection(this.head, this.rows, {this.title});
+  ReportSection(List<String> head, this.rows, {this.title}) : head = [for (final h in head) rn(h)];
 }
 
 class ReportDoc {
@@ -24,7 +25,7 @@ class ReportDoc {
   final List<ReportSection> sections;
   /// A document with its own layout, instead of the table one.
   final Future<Uint8List> Function(bool roll)? pdf;
-  ReportDoc(this.title, {this.stats = const [], this.sections = const [], this.pdf});
+  ReportDoc(String title, {this.stats = const [], this.sections = const [], this.pdf}) : title = rn(title);
 
   List<List<String>> get asSheet => [
         [title],

@@ -38,6 +38,7 @@ class _NotifySettingsState extends State<NotifySettings> {
           builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             WField(c: text, lines: 2, hint: example, dense: false),
             // the long explanation opens from «؟» only
+            if (group != 'Employee')
             Row(children: [
               Expanded(child: Text('إرسال صورة الإشعار بالواتساب؟', style: const TextStyle(color: Colors.white, fontSize: 13))),
               IconButton(
@@ -46,13 +47,13 @@ class _NotifySettingsState extends State<NotifySettings> {
               ),
               Switch(value: image, activeTrackColor: C.blue2, onChanged: (v) => set(() => image = v)),
             ]),
-            if (image) ...[
+            if (image && group != 'Employee') ...[
               const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('اختر مقاس صورة الإشعار:', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 12))),
               Row(children: [
                 for (final s in const [('A4', 'A4'), ('80', '80 مم'), ('58', '58 مم')])
                   Expanded(child: Padding(padding: const EdgeInsets.all(3), child: GradBtn(s.$2, height: 36, outlined: true, on: size == s.$1, onTap: () => set(() => size = s.$1)))),
               ]),
-              const Text('إرسال الصورة لم يُربط بعد، وتُرسل الرسالة نصاً.', textAlign: TextAlign.center, style: TextStyle(color: Colors.amber, fontSize: 11)),
+              const Text('تُفتح قائمة المشاركة لاختيار المحادثة.', textAlign: TextAlign.center, style: TextStyle(color: Colors.amber, fontSize: 11)),
             ],
           ]),
         ));

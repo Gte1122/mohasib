@@ -1,5 +1,6 @@
 import '../statement_pdf.dart';
 import 'boxes_screen.dart';
+import '../names.dart';
 import '../notify.dart';
 import '../voucher_pdf.dart';
 import 'invoices_list.dart' show InvoiceDetail;
@@ -493,7 +494,8 @@ class _PartyStatementState extends State<PartyStatement> {
     showDialog(
       context: context,
       builder: (c) => StatefulBuilder(builder: (c, set) {
-        const head = ['التاريخ', 'العملة', 'البيان', 'له', 'عليه'];
+        final side = client ? 'client' : 'supplier';
+        final head = ['التاريخ', 'العملة', 'البيان', term('${side}_for'), term('${side}_on')];
         List<List<String>> rows() => [
               for (final e in merge ? ledger : shown)
                 [_day(e['time']), '${e['currency'] ?? Prefs.currency}', describe(e), money((e['forHim'] as num?) ?? 0), money((e['onHim'] as num?) ?? 0)]

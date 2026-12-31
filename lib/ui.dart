@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'names.dart';
 import 'prefs.dart';
 import 'app_theme.dart';
 
@@ -76,7 +77,7 @@ class AppPage extends StatelessWidget {
   const AppPage({super.key, required this.title, required this.body, this.actions, this.fab, this.bottom, this.leading});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title), actions: actions, leading: leading),
+        appBar: AppBar(title: Text(rn(title)), actions: actions, leading: leading),
         floatingActionButton: fab,
         body: body,
         bottomNavigationBar: bottom,
@@ -119,7 +120,7 @@ class GradBtn extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                 if (icon != null) ...[Icon(icon, size: 18, color: Colors.white), const SizedBox(width: 6)],
-                Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)))),
+                Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(rn(label), maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)))),
               ]),
             ),
           ),
@@ -413,7 +414,7 @@ class THead extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         child: Row(children: [
           for (var i = 0; i < cols.length; i++)
-            Expanded(flex: flex?[i] ?? 1, child: Text(cols[i], textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white))),
+            Expanded(flex: flex?[i] ?? 1, child: Text(rn(cols[i]), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white))),
         ]),
       ));
 }

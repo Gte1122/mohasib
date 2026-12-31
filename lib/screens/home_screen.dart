@@ -144,7 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ListTile(
                 dense: true,
                 leading: Icon(d.$2, color: const Color(0xFF29B6F6), size: 20),
-                title: Text(d.$1, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                title: Text(rn(d.$1), style: const TextStyle(color: Colors.white, fontSize: 13)),
                 onTap: () {
                   Navigator.pop(context);
                   d.$3();

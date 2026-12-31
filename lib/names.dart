@@ -47,9 +47,56 @@ String tileName(String tile) {
     'فاتورة مشتريات': 'buyInvoice',
   };
   final key = keys[tile];
-  if (key == null) return tile;
+  if (key == null) return rn(tile);
   final custom = Prefs.s('nm_$key');
   if (custom.isEmpty) return tile;
   final article = const {'clients', 'suppliers', 'employees'}.contains(key) && !custom.startsWith('ال');
   return article ? 'ال$custom' : custom;
+}
+
+/// The word chosen for [key], or the built-in one.
+String term(String key) {
+  final def = [for (final g in nameGroups) ...g.$2].firstWhere((f) => f.$1 == key).$3;
+  try {
+    final v = Prefs.s('nm_$key');
+    return v.isEmpty ? def : v;
+  } catch (_) {
+    return def; // settings not loaded (tests)
+  }
+}
+
+/// Words that are safe to replace wherever they appear as a whole word. «له», «عليه»
+/// and «الرصيد» differ per screen, so those screens ask for them with [term].
+const _everywhere = [
+  'saleInvoices', 'saleInvoice', 'buyInvoices', 'buyInvoice', 'salePrice', 'buyPrice', 'client', 'clients', 'supplier', 'suppliers', //
+  'item', 'items', 'quantity', 'box', 'boxIn', 'boxOut', 'expenses', 'expense', 'employee', 'employees', 'salary', 'client_receipt', 'client_payment',
+];
+
+/// [text] with the renamed words in it. [custom] gives the new word of a key, empty when unchanged.
+String renameWith(String text, String Function(String key) custom) {
+  final words = <String, String>{};
+  for (final key in _everywhere) {
+    // supplier screens use the supplier's voucher names
+    var from = key;
+    if (text.contains('مورد') && (key == 'client_receipt' || key == 'client_payment')) from = key.replaceFirst('client', 'supplier');
+    final value = custom(from);
+    if (value.isEmpty) continue;
+    final def = [for (final g in nameGroups) ...g.$2].firstWhere((f) => f.$1 == key).$3;
+    words[def] = value;
+    if (!def.contains(' ') && !def.startsWith('ال')) words['ال$def'] = value.startsWith('ال') ? value : 'ال$value';
+  }
+  if (words.isEmpty) return text;
+  // longest first, in one pass, so a new word is never renamed again
+  final keys = words.keys.toList()..sort((a, b) => b.length.compareTo(a.length));
+  final pattern = RegExp('(?<![\u0621-\u064A])(${keys.map(RegExp.escape).join('|')})(?![\u0621-\u064A])');
+  return text.replaceAllMapped(pattern, (m) => words[m[1]]!);
+}
+
+/// [renameWith] the saved words.
+String rn(String text) {
+  try {
+    return renameWith(text, (key) => Prefs.s('nm_$key'));
+  } catch (_) {
+    return text;
+  }
 }

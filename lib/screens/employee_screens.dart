@@ -2,6 +2,7 @@ import '../voucher_pdf.dart';
 import 'package:flutter/material.dart';
 import '../db.dart';
 import '../lock.dart';
+import '../names.dart';
 import '../notify.dart';
 import '../prefs.dart';
 import '../services.dart';
@@ -192,7 +193,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
     await printReport(
       context,
       () => ReportDoc('كشف حساب ${emp['name']}', sections: [
-        ReportSection(['التاريخ', 'البيان', 'له', 'عليه'], [
+        ReportSection(['التاريخ', 'البيان', term('employee_for'), term('employee_on')], [
           for (final l in shown) ['${_day(l.time)} ${_clock(l.time)}', l.text, l.money < 0 ? money(-l.money) : '', l.money > 0 ? money(l.money) : '']
         ])
       ]),
@@ -286,7 +287,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
         ),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: WField(hint: 'البحث بالبيان/الرقم', center: true, onChanged: (v) => setState(() => q = v))),
         PeriodBar(onChanged: (r) => setState(() => range = r)),
-        const THead(['التاريخ', 'البيان', 'له', 'عليه']),
+        THead(['التاريخ', 'البيان', term('employee_for'), term('employee_on')]),
         Expanded(
           child: ListView.builder(
             itemCount: list.length,

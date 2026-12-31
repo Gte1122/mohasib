@@ -1,5 +1,10 @@
+import 'dart:typed_data';
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'db.dart';
+import 'pdf_service.dart';
+import 'voucher_pdf.dart';
 import 'prefs.dart';
 import 'services.dart';
 import 'widgets.dart';
@@ -9,6 +14,25 @@ Uri noticeUri(String phone, String? via, String text) {
   final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
   if (via == 'sms') return Uri.parse('sms:$digits?body=${Uri.encodeComponent(text)}');
   return Uri.parse('https://wa.me/${digits.replaceFirst(RegExp(r'^00'), '')}?text=${Uri.encodeComponent(text)}');
+}
+
+/// Sends the notice as a picture of the document when that is switched on for [group].
+/// The share sheet opens and the chat is picked there. False means send the text instead.
+Future<bool> _sendImage(String group, Map<String, Object?> party, String text, Future<List<int>> Function(bool roll, double? mm) build) async {
+  if (!Prefs.b('nImg$group') || party['notifyVia'] == 'sms') return false;
+  try {
+    final size = Prefs.s('nSize$group', 'A4');
+    final pdf = Uint8List.fromList(await build(size != 'A4', size == 'A4' ? null : double.parse(size)));
+    final files = <XFile>[];
+    await for (final page in Printing.raster(pdf, dpi: 160)) {
+      files.add(XFile.fromData(await page.toPng(), mimeType: 'image/png'));
+    }
+    if (files.isEmpty) return false;
+    await SharePlus.instance.share(ShareParams(files: files, text: text, fileNameOverrides: [for (var i = 0; i < files.length; i++) 'notice_${i + 1}.png']));
+    return true;
+  } catch (_) {
+    return false; // the operation is saved: fall back to the text notice
+  }
 }
 
 /// The text the owner added under this kind of notice.
@@ -73,7 +97,7 @@ Future<void> _invoice(Kind k, int partyId, int invoiceId, String cashKey, String
   final balance = p['cur2'] == currency ? v('bal2') : (p['cur3'] == currency ? v('bal3') : v('totalremainOne'));
   final items = Prefs.b('nItems') ? await d.query(k.transTable, where: 'invoice_id = ?', whereArgs: [invoiceId]) : const <Map<String, Object?>>[];
   final total = '${money(inv['total'] as num)} $currency';
-  await _send(p, [
+  final text = [
     cash ? 'قيمة الفاتورة : $total' : '${k == Kind.sale ? 'عليكم' : 'لكم'} مبلغ : $total',
     'مقابل فاتورة ${k == Kind.sale ? 'مبيعات' : 'مشتريات'} ${cash ? 'نقدية' : 'آجلة'}',
     'بتاريخ : ${noticeWhen(DateTime.tryParse('${inv['time']}') ?? DateTime.now())}',
@@ -82,7 +106,8 @@ Future<void> _invoice(Kind k, int partyId, int invoiceId, String cashKey, String
     ...balanceLines(k, balance, currency),
     ..._custom(k == Kind.sale ? 'Sale' : 'Buy'),
     Prefs.shopName,
-  ].join('\n'));
+  ].join('\n');
+  if (!await _sendImage(k == Kind.sale ? 'Sale' : 'Buy', p, text, (roll, mm) => PdfService.invoice(k, invoiceId, roll: roll, rollMm: mm))) await _send(p, text);
 }
 
 Future<void> notifySupplierInvoice(int supplierId, int invoiceId) => _invoice(Kind.buy, supplierId, invoiceId, 'nBuyCash', 'nBuyCredit');
@@ -90,7 +115,7 @@ Future<void> notifySupplierInvoice(int supplierId, int invoiceId) => _invoice(Ki
 Future<void> notifyClientInvoice(int clientId, int invoiceId) => _invoice(Kind.sale, clientId, invoiceId, 'nSaleCash', 'nSaleCredit');
 
 /// Notice for a voucher ([slot] 1 = main currency).
-Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {required bool receipt, int? number, String note = '', DateTime? date}) async {
+Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {required bool receipt, int? number, int? boxId, String note = '', DateTime? date}) async {
   if (!Prefs.b(k == Kind.sale ? 'nClientVoucher' : 'nSupplierVoucher', true)) return;
   final d = await Db.get();
   final p = (await d.query(k.partyTable, where: '_id = ?', whereArgs: [partyId])).first;
@@ -101,7 +126,7 @@ Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {requir
   final when = '${t.day}/${t.month}/${t.year} - $hour:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'ص' : 'م'}';
   // money received is credited to them, money paid is charged to them
   final owedByThem = k == Kind.sale ? balance >= 0 : balance < 0;
-  await _send(p, [
+  final text = [
     '${receipt ? 'لكم' : 'عليكم'} مبلغ : ${money(amount)} $currency',
     if (note.isNotEmpty) 'مقابل $note',
     'بتاريخ : $when',
@@ -110,7 +135,23 @@ Future<void> notifyVoucher(Kind k, int partyId, double amount, int slot, {requir
     '${money(balance.abs())} $currency',
     ..._custom(k == Kind.sale ? 'Client' : 'Supplier'),
     Prefs.shopName,
-  ].join('\n'));
+  ].join('\n');
+  final group = k == Kind.sale ? 'Client' : 'Supplier';
+  final sent = await _sendImage(group, p, text, (roll, mm) async {
+    final boxes = boxId == null ? const <Map<String, Object?>>[] : await d.query('moneyboxes', where: '_id = ?', whereArgs: [boxId]);
+    return voucherPdf(
+        title: receipt ? 'سند قبض' : 'سند صرف',
+        number: number ?? 0,
+        date: t,
+        account: '${p['name']}',
+        box: boxes.isEmpty ? '-' : '${boxes.first['name']}',
+        amount: amount,
+        currency: currency,
+        statement: note,
+        balance: balance.toDouble(),
+        roll: roll);
+  });
+  if (!sent) await _send(p, text);
 }
 
 /// Notice for money drawn by an employee.

@@ -14,6 +14,7 @@ import 'open_file.dart';
 import 'pdf_fonts.dart';
 import 'prefs.dart';
 import 'services.dart';
+import 'names.dart';
 import 'thermal.dart';
 import 'widgets.dart';
 
@@ -436,6 +437,8 @@ class PdfService {
 
   /// Generic table report as PDF (used by the report screens).
   static Future<void> report(String title, List<String> head, List<List<String>> rows, {required bool preview, bool image = false, String note = '', bool roll = false, bool printer = false}) async {
+    title = rn(title);
+    head = [for (final h in head) rn(h)];
     _mono = roll;
     final (font, bold) = await PdfFontService.cairo();
     final doc = pw.Document(theme: PdfFontService.theme(font, bold));

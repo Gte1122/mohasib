@@ -231,7 +231,7 @@ Future<void> voucherDialog(BuildContext context, Kind kind, {required bool recei
   if (number != null && number >= shown!) await Prefs.setI(kind == Kind.sale ? 'clientVoucher' : 'supplierVoucher', number);
   SoundService.scan(); // the beep of a saved voucher
   if (context.mounted) toast(context, 'تم حفظ السند');
-  await notifyVoucher(kind, id, value, slot, receipt: receipt, number: number, note: notes.text.trim(), date: date);
+  await notifyVoucher(kind, id, value, slot, receipt: receipt, number: number, boxId: boxId, note: notes.text.trim(), date: date);
 }
 
 /// The "+" button of the home screen with the four vouchers above it.
