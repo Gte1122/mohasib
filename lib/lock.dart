@@ -36,7 +36,11 @@ Future<void> migrateLocks() async {
 
 /// Asks for the lock code, or the fingerprint (or device PIN). A device with no
 /// screen lock at all passes, otherwise the owner could never get back in.
-Future<bool> unlock(BuildContext context) async {
+Future<bool>? _asking;
+
+Future<bool> unlock(BuildContext context) => _asking ??= _unlock(context).whenComplete(() => _asking = null);
+
+Future<bool> _unlock(BuildContext context) async {
   final pin = Prefs.s('lockPin');
   if (lockMethod == 'pin' && pin.isNotEmpty) {
     final code = TextEditingController();
@@ -51,7 +55,7 @@ Future<bool> unlock(BuildContext context) async {
       if (context.mounted) toast(context, 'لا يوجد قفل شاشة في الجهاز، القفل لن يعمل');
       return true;
     }
-    return await auth.authenticate(localizedReason: 'أكد هويتك للمتابعة', options: const AuthenticationOptions(stickyAuth: true));
+    return await auth.authenticate(localizedReason: 'أكد هويتك للمتابعة', options: const AuthenticationOptions(stickyAuth: false));
   } catch (_) {
     if (context.mounted) blockToast(context, 'خطأ أثناء استخدام البصمة');
     return false;
