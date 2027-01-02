@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_assets.dart';
 import '../db.dart';
+import '../lock.dart';
 import '../money_words.dart';
 import '../notify.dart';
 import '../open_file.dart';
