@@ -151,4 +151,19 @@ void main() {
     final s = await Svc.summary(DateTime(2000), DateTime(2100));
     expect(s['maintenance'], 75);
   });
+
+  test('a service amount goes into the box once and follows edits', () async {
+    final d = await Db.get();
+    final box = (await d.query('moneyboxes')).first['_id'] as int;
+    Future<double> total() async => ((await row('moneyboxes', box))['total'] as num).toDouble();
+    final before = await total();
+    final job = <String, Object?>{'kind': 'tailoring', 'name': 'j', 'status': 'جديد', 'time': nowIso()};
+    await Svc.saveServiceJob(null, job, 100, box);
+    expect(await total(), before + 100);
+    final saved = (await d.query('service_orders', where: "name = 'j'")).first;
+    await Svc.saveServiceJob(saved, {...job, 'status': 'منتهي'}, 100, box);
+    expect(await total(), before + 100);
+    await Svc.saveServiceJob((await d.query('service_orders', where: "name = 'j'")).first, job, 40, box);
+    expect(await total(), before + 40);
+  });
 }

@@ -121,6 +121,28 @@ class Svc {
     });
   }
 
+  /// Saves a service operation and keeps its money in step with the box: what was
+  /// collected before is taken back and the new amount goes in.
+  static Future<void> saveServiceJob(Map<String, Object?>? old, Map<String, Object?> values, double amount, int boxId) async {
+    final d = await Db.get();
+    await d.transaction((t) async {
+      final before = (old?['amount'] as num?)?.toDouble() ?? 0;
+      final beforeBox = old?['boxId'] as int?;
+      final moved = before != amount || (amount > 0 && beforeBox != boxId);
+      final time = nowIso();
+      final label = values['kind'] == 'tailoring' ? 'إيراد خياطة' : (values['kind'] == 'rental' ? 'إيراد تأجير' : 'إيراد صيانة');
+      final row = {...values, 'amount': amount, 'boxId': boxId, 'paidAt': amount > 0 ? (moved ? time : old?['paidAt'] ?? time) : null};
+      if (old == null) {
+        await t.insert('service_orders', row);
+      } else {
+        await t.update('service_orders', row, where: '_id = ?', whereArgs: [old['_id']]);
+      }
+      if (!moved) return;
+      if (before > 0 && beforeBox != null) await _box(t, beforeBox, -before, 'تعديل $label', null, time: time);
+      if (amount > 0) await _box(t, boxId, amount, label, null, time: time);
+    });
+  }
+
   // ---------- cash boxes ----------
   /// Adds a signed [amount] to a box and writes a ledger row.
   static Future<void> _box(DatabaseExecutor t, int boxId, double amount, String process, String? notes, {String? time, int? method}) async {
